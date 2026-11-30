@@ -92,25 +92,38 @@ final class Downloader: ObservableObject {
             else if name.isEmpty || name == videoId || name.hasPrefix("http") { name = await YtFind.title(of: videoId) ?? videoId }
             j.title = name
             j.status = "Preparando…"
-            // 3) stream: si el vídeo elegido no da audio, se prueban otros resultados
+            // 3) se prueban fuentes (cliente VR y YouTubeKit) y, si ninguna va, otros resultados
             var candidates = [videoId]
-            var picked: (URL, String, String)?
             var tried = 0
-            while picked == nil && tried < candidates.count {
+            var got: (URL, String)?    // (archivo temporal, extensión)
+            var lastErr: Error = DLError.msg("YouTube no deja bajarla ahora")
+            while got == nil && tried < candidates.count {
                 let cid = candidates[tried]; tried += 1
-                picked = await Downloader.stream(for: cid, audio: j.audio)
-                if picked == nil && tried == candidates.count && candidates.count == 1 {
+                for method in 0..<2 where got == nil {
+                    let src = method == 0 ? await Downloader.vrStream(cid, audio: j.audio) : await Downloader.kitStream(cid, audio: j.audio)
+                    guard let sv = src else { continue }
+                    let u = sv.0, ext = sv.1, ua = sv.2
+                    j.status = "Descargando"
+                    let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + ext)
+                    do {
+                        try await chunked(u, ua: ua, to: tmp) { p in Task { @MainActor in j.progress = p } }
+                        got = (tmp, ext)
+                    } catch {
+                        NSLog("SURCO fuente %d de %@ falló: %@", method, cid, String(describing: error))
+                        lastErr = error
+                        try? FileManager.default.removeItem(at: tmp)
+                        j.progress = 0
+                    }
+                }
+                if got == nil && tried == candidates.count && candidates.count == 1 {
+                    j.status = "Buscando otra versión…"
                     let q = j.query.map { (($0.1 ?? "") + " " + $0.0) } ?? name
                     let more = await YtFind.webSearch(q).map { $0.id }.filter { $0 != videoId }.prefix(3)
                     candidates.append(contentsOf: more)
                 }
             }
-            guard let pk = picked else { throw DLError.msg("Sin audio disponible") }
-            let streamURL = pk.0, ext = pk.1, ua = pk.2
-            // 4) descarga por trozos (YouTube limita la velocidad sin «Range»)
-            j.status = "Descargando"
-            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + ext)
-            try await chunked(streamURL, ua: ua, to: tmp) { p in Task { @MainActor in j.progress = p } }
+            guard let g = got else { throw lastErr }
+            let tmp = g.0, ext = g.1
             let folder = Library.shared.folder(for: j.list)
             let dest = Library.shared.uniqueURL(folder.appendingPathComponent(Library.clean(name) + "." + ext))
             try FileManager.default.moveItem(at: tmp, to: dest)
@@ -125,7 +138,7 @@ final class Downloader: ObservableObject {
         } catch {
             NSLog("SURCO descarga fallida %@: %@", j.title, String(describing: error))
             j.failed = true
-            if case DLError.msg(let m) = error { j.status = m } else { j.status = "Error: " + error.localizedDescription }
+            if case DLError.msg(let m) = error { j.status = m } else { j.status = "YouTube no la deja bajar ahora · reintenta" }
             objectWillChange.send()
         }
     }
@@ -137,8 +150,7 @@ final class Downloader: ObservableObject {
 
     /// Mejor stream de un vídeo: primero como yt-dlp (cliente de YouTube VR, enlaces directos),
     /// y si no, YouTubeKit. Devuelve (url, extensión, user-agent para bajarlo).
-    nonisolated static func stream(for id: String, audio: Bool) async -> (URL, String, String)? {
-        if let r = await vrStream(id, audio: audio) { return r }
+    nonisolated static func kitStream(_ id: String, audio: Bool) async -> (URL, String, String)? {
         for attempt in 0..<2 {
             let yt = attempt == 0 ? YouTube(videoID: id, methods: [.local]) : YouTube(videoID: id, methods: [.remote])
             let streams: [YouTubeKit.Stream]

@@ -57,7 +57,9 @@ enum Transcode {
         let queue = DispatchQueue(label: "transcode")
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             var finished = false
+            var resumed = false
             input.requestMediaDataWhenReady(on: queue) {
+                if resumed { return }
                 while input.isReadyForMoreMediaData && !finished {
                     if let buf = out.copyNextSampleBuffer() {
                         if !input.append(buf) { reader.cancelReading(); finished = true }
@@ -65,7 +67,8 @@ enum Transcode {
                         finished = true
                     }
                 }
-                if finished {
+                if finished && !resumed {
+                    resumed = true
                     input.markAsFinished()
                     c.resume()
                 }

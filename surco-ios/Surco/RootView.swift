@@ -61,6 +61,12 @@ struct SurcoApp: App {
                         }
                     }
                     if a.contains("-surcoImport") { ui.showImport = true }
+                    if a.contains("-surcoCompress") {
+                        UserDefaults.standard.set(2, forKey: "calidad")
+                        Compressor.shared.start()
+                        ui.tab = 3
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 50) { NSLog("SURCO compresión: %@", Compressor.shared.status) }
+                    }
                     if a.contains("-surcoTestDL") {
                         _ = Downloader.shared.add(videoId: "dQw4w9WgXcQ", title: "", list: Library.shared.createList("Prueba"))
                         _ = Downloader.shared.add(query: ("Do I Wanna Know", "Arctic Monkeys"), title: "Arctic Monkeys - Do I Wanna Know", list: "Prueba")

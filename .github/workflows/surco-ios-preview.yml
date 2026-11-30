@@ -46,7 +46,12 @@ jobs:
           xcrun simctl launch $UDID com.gille.surco -surcoTestDL; sleep 75
           xcrun simctl io $UDID screenshot shots/10-descargando.png
           xcrun simctl terminate $UDID com.gille.surco || true
-          xcrun simctl launch $UDID com.gille.surco -surcoOpen mix:1; sleep 120
+          ls -la "$DATA/Documents/Listas/Prueba" > shots/antes.txt
+          xcrun simctl launch $UDID com.gille.surco -surcoCompress; sleep 60
+          ls -la "$DATA/Documents/Listas/Prueba" > shots/despues.txt
+          xcrun simctl terminate $UDID com.gille.surco || true
+          xcrun simctl terminate $UDID com.gille.surco || true
+          xcrun simctl launch $UDID com.gille.surco -surcoOpen mix:1; sleep 60
           xcrun simctl io $UDID screenshot shots/11-mix-nuevas.png
           xcrun simctl launch $UDID com.gille.surco -surcoOpen descargas; sleep 5
           xcrun simctl io $UDID screenshot shots/12-cola-descargas.png

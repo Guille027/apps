@@ -10,6 +10,13 @@ struct DetailView: View {
     @State private var photo: PhotosPickerItem?
     @State private var showPhoto = false
     @State private var editing = false
+    @State private var selecting = false
+    @State private var selected: Set<String> = []
+    @State private var listsFor: [Track] = []
+    @State private var showLists = false
+    @State private var moveMode = false
+    @State private var picking = false
+    @State private var confirmDelete = false
 
     var coll: Coll? { app.snap.byKey[key] }
 
@@ -56,11 +63,17 @@ struct DetailView: View {
                                          sub: ns.map { ($0.savedId != nil ? "Guardada · " : "Nueva · ") + $0.artist },
                                          subColor: ns == nil || ns?.savedId != nil ? T.t2 : T.warmText,
                                          trailing: (ns != nil && ns?.savedId == nil && t.temp) ? AnyView(Button { saveMenu(ns!, t) } label: { Pill(text: "Guardar") }.buttonStyle(.plain)) : nil,
+                                         selected: selecting ? selected.contains(t.id) : nil,
                                          onTap: {
+                                            if selecting { toggle(t); return }
                                             let i = c.tracks.firstIndex(of: t) ?? 0
                                             app.play(c.tracks, start: i, label: c.idx >= 0 ? c.name : Library.shared.label(c.key), source: c.key)
                                          },
-                                         onMore: { trackMenu(t, from: c) })
+                                         onMore: { trackMenu(t, from: c) },
+                                         onLong: {
+                                            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+                                            if !selecting { selecting = true; selected = [t.id] } else { toggle(t) }
+                                         })
                             case .pending(let ns):
                                 pendingRow(ns, n + 1, c)
                             }
@@ -69,6 +82,7 @@ struct DetailView: View {
                     .padding(.bottom, 170)
                 }
                 .onAppear { if c.idx >= 0 { app.mixDownload(c, force: false) } }
+                if selecting { selectionBars(c) }
             } else {
                 VStack { BackBar(); Spacer(); Text("Esta lista ya no existe").foregroundColor(T.t2); Spacer() }
             }
@@ -82,6 +96,74 @@ struct DetailView: View {
             }
         }
         .sheet(isPresented: $editing) { if let c = coll { ReorderView(c: c).environmentObject(app) } }
+        .sheet(isPresented: $showLists) {
+            ListsSheet(tracks: listsFor, move: moveMode) { selecting = false; selected = [] }.environmentObject(app)
+        }
+        .sheet(isPresented: $picking) { SongPicker(list: key).environmentObject(app) }
+        .confirmationDialog("¿Borrar \(songs(selected.count)) del iPhone?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button("Borrar", role: .destructive) {
+                for id in selected { if let t = app.snap.byId[id] { Library.shared.delete(t.item) } }
+                app.toast("\(songs(selected.count)) borradas")
+                selecting = false; selected = []
+                app.reload()
+            }
+            Button("Cancelar", role: .cancel) {}
+        }
+    }
+
+    func toggle(_ t: Track) {
+        if selected.contains(t.id) { selected.remove(t.id) } else { selected.insert(t.id) }
+    }
+
+    var chosenTracks: [Track] { coll?.tracks.filter { selected.contains($0.id) } ?? [] }
+
+    /// Barras del modo selección (arriba: cuántas; abajo: acciones)
+    @ViewBuilder func selectionBars(_ c: Coll) -> some View {
+        VStack(spacing: 0) {
+            HStack {
+                Button("Cancelar") { selecting = false; selected = [] }.foregroundColor(T.pl)
+                Spacer()
+                Text(selected.isEmpty ? "Elige canciones" : songs(selected.count)).font(.dm(16, .bold)).foregroundColor(T.t1)
+                Spacer()
+                Button(selected.count == c.tracks.count ? "Ninguna" : "Todas") {
+                    selected = selected.count == c.tracks.count ? [] : Set(c.tracks.map { $0.id })
+                }.foregroundColor(T.pl)
+            }
+            .font(.dm(15, .semibold))
+            .padding(.horizontal, 18).padding(.vertical, 12)
+            .background(T.bg.opacity(0.97).ignoresSafeArea(edges: .top))
+            Spacer()
+            HStack(spacing: 0) {
+                selAction("text.badge.plus", "A una lista") { listsFor = chosenTracks; moveMode = false; showLists = true }
+                selAction("text.line.first.and.arrowtriangle.forward", "A la cola") {
+                    Player.shared.add(app.qitems(chosenTracks)); app.toast("\(songs(selected.count)) a la cola"); selecting = false
+                }
+                selAction("folder", "Mover") { listsFor = chosenTracks; moveMode = true; showLists = true }
+                if !c.special {
+                    selAction("minus.circle", "Quitar") {
+                        for t in chosenTracks { Library.shared.removeFromList(t.item, list: c.key) }
+                        app.toast("Quitadas de «\(c.name)»"); selecting = false; selected = []; app.reload()
+                    }
+                }
+                selAction("trash", "Borrar", tint: T.pink) { confirmDelete = true }
+            }
+            .padding(.vertical, 10).padding(.bottom, 4)
+            .background(RoundedRectangle(cornerRadius: 18).fill(Color(hex: 0x17302F)))
+            .padding(.horizontal, 8)
+            .padding(.bottom, 150)
+            .disabled(selected.isEmpty)
+            .opacity(selected.isEmpty ? 0.5 : 1)
+        }
+    }
+
+    func selAction(_ icon: String, _ label: String, tint: Color = T.t1, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            VStack(spacing: 4) {
+                Image(systemName: icon).font(.system(size: 19, weight: .semibold))
+                Text(label).font(.dm(11.5, .medium))
+            }
+            .foregroundColor(tint).frame(maxWidth: .infinity)
+        }.buttonStyle(.plain)
     }
 
     func header(_ c: Coll) -> some View {
@@ -200,6 +282,8 @@ struct DetailView: View {
             ActionItem(title: "Aleatorio") { app.playColl(c, shuffle: true) },
             ActionItem(title: "Añadir a la cola") { Player.shared.add(app.qitems(c.tracks)); app.toast("Añadida a la cola") },
         ]
+        if !c.special { items.append(ActionItem(title: "Añadir canciones…") { picking = true }) }
+        if !c.tracks.isEmpty { items.append(ActionItem(title: "Seleccionar canciones") { selecting = true; selected = [] }) }
         if !c.special {
             items.append(ActionItem(title: "Cambiar portada") { showPhoto = true })
             items.append(ActionItem(title: "Cambiar nombre") {

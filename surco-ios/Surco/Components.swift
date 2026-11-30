@@ -71,12 +71,17 @@ struct TrackRow: View {
     var sub: String? = nil
     var subColor: Color = T.t2
     var trailing: AnyView? = nil
+    var selected: Bool? = nil          // en modo selección: marcada o no
     var onTap: () -> Void
     var onMore: () -> Void
+    var onLong: (() -> Void)? = nil
     var body: some View {
         let playing = player.current?.id == t.id
         HStack(spacing: 12) {
-            if let n = number {
+            if let sel = selected {
+                Image(systemName: sel ? "checkmark.circle.fill" : "circle")
+                    .font(.system(size: 22)).foregroundColor(sel ? T.p : T.t3).frame(width: 26)
+            } else if let n = number {
                 Text("\(n)").font(.dm(13.5, .medium)).foregroundColor(playing ? T.pl : T.t2).frame(width: 24)
             }
             TrackThumb(t: t, ctx: ctx)
@@ -86,16 +91,19 @@ struct TrackRow: View {
                     .font(.dm(12.5)).foregroundColor(subColor).lineLimit(1)
             }
             Spacer(minLength: 4)
-            if let tr = trailing { tr }
+            if selected == nil, let tr = trailing { tr }
             if t.dur > 0 { Text(fmtDur(t.dur)).font(.dm(12.5)).foregroundColor(T.t3) }
-            Button(action: onMore) {
-                Image(systemName: "ellipsis").rotationEffect(.degrees(90)).foregroundColor(T.t3).frame(width: 32, height: 40)
-            }.buttonStyle(.plain)
+            if selected == nil {
+                Button(action: onMore) {
+                    Image(systemName: "ellipsis").rotationEffect(.degrees(90)).foregroundColor(T.t3).frame(width: 32, height: 40)
+                }.buttonStyle(.plain)
+            } else { Spacer().frame(width: 10) }
         }
         .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
+        .background(selected == true ? T.p.opacity(0.12) : Color.clear)
         .contentShape(Rectangle())
         .onTapGesture(perform: onTap)
-        .onLongPressGesture(perform: onMore)
+        .onLongPressGesture(perform: onLong ?? onMore)
     }
 }
 

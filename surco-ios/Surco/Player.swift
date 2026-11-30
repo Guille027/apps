@@ -75,8 +75,12 @@ final class Player: ObservableObject {
 
     // MARK: control
 
+    /// Lo que sonaba antes de la cola actual (para «anterior» desde la primera canción)
+    private var history: [QItem] = []
+
     func play(_ items: [QItem], start: Int, label: String, source: String?, shuffle sh: Bool) {
         guard !items.isEmpty else { return }
+        if let c = current { history.append(c); if history.count > 50 { history.removeFirst() } }
         leaveCurrent()
         queue = items
         fromLabel = label
@@ -127,12 +131,28 @@ final class Player: ObservableObject {
         load(autoplay: true)
     }
 
+    /// Atrás: si lleva más de 3 s, vuelve al principio; si no, a la canción anterior
+    /// (aunque fuera de otra lista).
     func prev() {
-        if time > 4 { seek(0); return }
-        guard pos > 0 || repeatMode == 1 else { seek(0); return }
-        leaveCurrent()
-        pos = pos > 0 ? pos - 1 : order.count - 1
-        load(autoplay: true)
+        if time > 3 { seek(0); return }
+        if pos > 0 {
+            leaveCurrent()
+            pos -= 1
+            load(autoplay: true)
+            return
+        }
+        if let h = history.popLast() {
+            leaveCurrent()
+            queue.append(h)
+            order.insert(queue.count - 1, at: 0)
+            pos = 0
+            load(autoplay: true)
+            return
+        }
+        if repeatMode == 1 && order.count > 1 {
+            leaveCurrent(); pos = order.count - 1; load(autoplay: true); return
+        }
+        seek(0)
     }
 
     func jump(toOrder p: Int) {

@@ -142,6 +142,26 @@ final class AppModel: ObservableObject {
         return nil
     }
 
+    // MARK: Favoritas
+
+    static let favs = "Favoritas"
+
+    func isFav(_ id: String) -> Bool { snap.byKey[AppModel.favs]?.tracks.contains { $0.id == id } ?? false }
+
+    func toggleFav(_ id: String) {
+        guard let t = snap.byId[id] else { return }
+        let L = Library.shared
+        if isFav(id) {
+            L.removeFromList(t.item, list: AppModel.favs)
+            toast("Quitada de Favoritas")
+        } else {
+            if !L.listNames().contains(AppModel.favs) { L.createList(AppModel.favs) }
+            _ = L.addRef(t.item, to: AppModel.favs)
+            toast("Añadida a Favoritas")
+        }
+        reload()
+    }
+
     // MARK: Mix con canciones nuevas
 
     func pendingNew(_ c: Coll) -> Bool { c.nuevas?.contains { !$0.requested && $0.track == nil && $0.savedId == nil } ?? false }

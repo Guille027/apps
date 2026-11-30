@@ -8,6 +8,8 @@ struct PlayerView: View {
     @ObservedObject var p = Player.shared
     @State private var scrub: Double?
     @State private var showQueue = false
+    @State private var addTo: [Track] = []
+    @State private var showLists = false
     @State private var dragY: CGFloat = 0
 
     var body: some View {
@@ -36,16 +38,32 @@ struct PlayerView: View {
                     }
                     Spacer(minLength: 10)
 
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(Engine.song(q.title)).font(.dm(28, .bold)).foregroundColor(T.t1).lineLimit(2)
-                        HStack(spacing: 6) {
-                            Text(Engine.titleArtist(q.title) ?? q.sub).lineLimit(1)
-                            if p.queue.count > 1 { Text("·"); Text("\(p.pos + 1) de \(p.order.count)") }
+                    HStack(alignment: .center, spacing: 6) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(Engine.song(q.title)).font(.dm(28, .bold)).foregroundColor(T.t1).lineLimit(2)
+                            HStack(spacing: 6) {
+                                Text(Engine.titleArtist(q.title) ?? q.sub).lineLimit(1)
+                                if p.queue.count > 1 { Text("·"); Text("\(p.pos + 1) de \(p.order.count)") }
+                            }
+                            .font(.dm(16)).foregroundColor(T.t2)
                         }
-                        .font(.dm(16)).foregroundColor(T.t2)
+                        Spacer(minLength: 4)
+                        if app.snap.byId[q.id] != nil {
+                            Button {
+                                if let t = app.snap.byId[q.id] { addTo = [t]; showLists = true }
+                            } label: {
+                                Image(systemName: "plus.circle").font(.system(size: 24)).foregroundColor(T.t2).frame(width: 42, height: 42)
+                            }.buttonStyle(.plain)
+                            Button {
+                                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                                app.toggleFav(q.id)
+                            } label: {
+                                Image(systemName: app.isFav(q.id) ? "heart.fill" : "heart").font(.system(size: 23))
+                                    .foregroundColor(app.isFav(q.id) ? T.pink : T.t2).frame(width: 42, height: 42)
+                            }.buttonStyle(.plain)
+                        }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 26)
+                    .padding(.leading, 26).padding(.trailing, 16)
 
                     VStack(spacing: 4) {
                         Slider(value: Binding(get: { scrub ?? p.time }, set: { scrub = $0 }), in: 0...max(1, p.duration)) { editing in
@@ -91,6 +109,14 @@ struct PlayerView: View {
             }
         }
         .sheet(isPresented: $showQueue) { QueueView().environmentObject(app) }
+        .sheet(isPresented: $showLists) { ListsSheet(tracks: addTo).environmentObject(app) }
+        .overlay(alignment: .top) {
+            if let t = app.toastText {
+                Text(t).font(.dm(14, .medium)).foregroundColor(T.bg)
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(Capsule().fill(T.mint)).padding(.top, 60)
+            }
+        }
     }
 }
 

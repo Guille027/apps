@@ -22,6 +22,7 @@ jobs:
             -destination 'generic/platform=iOS Simulator' -derivedDataPath sim build 2>&1 | tee sim.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
           grep -q "BUILD SUCCEEDED" sim.log
       - name: Capturas
+        timeout-minutes: 25
         run: |
           cd surco-ios
           UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 16')][0])")
@@ -30,7 +31,8 @@ jobs:
           DATA=$(xcrun simctl get_app_container $UDID com.gille.surco data)
           ./tools/seed.sh "$DATA"
           mkdir -p shots
-          shot() { xcrun simctl terminate $UDID com.gille.surco || true; xcrun simctl launch $UDID com.gille.surco "${@:2}"; sleep 12; xcrun simctl io $UDID screenshot shots/$1.png; }
+          t() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          shot() { t 30 xcrun simctl terminate $UDID com.gille.surco || true; t 60 xcrun simctl launch $UDID com.gille.surco "${@:2}"; sleep 12; t 30 xcrun simctl io $UDID screenshot shots/$1.png; }
           shot 1-inicio
           shot 2-descubrir -surcoTab 1
           shot 3-biblioteca -surcoTab 2
@@ -52,8 +54,9 @@ jobs:
           xcrun simctl launch $UDID com.gille.surco -surcoOpen descargas; sleep 5
           xcrun simctl io $UDID screenshot shots/12-cola-descargas.png
           ls -R "$DATA/Documents/Listas" > shots/archivos.txt
-          xcrun simctl spawn $UDID log show --predicate 'process == "Surco" AND eventMessage CONTAINS "SURCO"' --style compact --last 15m > shots/log.txt 2>&1 || true
+          t 120 xcrun simctl spawn $UDID log show --predicate 'process == "Surco" AND eventMessage CONTAINS "SURCO"' --style compact --last 15m > shots/log.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: capturas
           path: surco-ios/shots

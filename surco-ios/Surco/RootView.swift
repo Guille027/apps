@@ -64,6 +64,8 @@ struct SurcoApp: App {
                     if a.contains("-surcoTestDL") {
                         _ = Downloader.shared.add(videoId: "dQw4w9WgXcQ", title: "", list: Library.shared.createList("Prueba"))
                         _ = Downloader.shared.add(query: ("Do I Wanna Know", "Arctic Monkeys"), title: "Arctic Monkeys - Do I Wanna Know", list: "Prueba")
+                        _ = Downloader.shared.add(videoId: "bpOSxM0rNPM", title: "", list: "Prueba")
+                        _ = Downloader.shared.add(videoId: "kJQP7kiw5Fk", title: "", list: "Prueba")
                         ui.push(.downloads(nil))
                     }
                 }

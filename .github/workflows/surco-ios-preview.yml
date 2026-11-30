@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [surco-ios]
-    paths: ['surco-ios/**']
+    paths: ['surco-ios/**', '.github/workflows/surco-ios-preview.yml']
 concurrency:
   group: surco-ios-preview
   cancel-in-progress: true
@@ -33,6 +33,7 @@ jobs:
           mkdir -p shots
           t() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           shot() { t 30 xcrun simctl terminate $UDID com.gille.surco || true; t 60 xcrun simctl launch $UDID com.gille.surco "${@:2}"; sleep 12; t 30 xcrun simctl io $UDID screenshot shots/$1.png; }
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
           shot 1-inicio
           shot 2-descubrir -surcoTab 1
           shot 3-biblioteca -surcoTab 2
@@ -42,14 +43,13 @@ jobs:
           shot 7-reproductor -surcoPlay
           shot 8-descargas -surcoOpen descargas
           shot 9-pasar -surcoImport
+          fi
           # descargas y Mix con internet (más tiempo)
           xcrun simctl terminate $UDID com.gille.surco || true
           xcrun simctl launch $UDID com.gille.surco -surcoTestDL; sleep 75
           xcrun simctl io $UDID screenshot shots/10-descargando.png
           xcrun simctl terminate $UDID com.gille.surco || true
-          xcrun simctl launch $UDID com.gille.surco; sleep 60
-          xcrun simctl terminate $UDID com.gille.surco || true
-          xcrun simctl launch $UDID com.gille.surco -surcoOpen mix:1; sleep 90
+          xcrun simctl launch $UDID com.gille.surco -surcoOpen mix:1; sleep 120
           xcrun simctl io $UDID screenshot shots/11-mix-nuevas.png
           xcrun simctl launch $UDID com.gille.surco -surcoOpen descargas; sleep 5
           xcrun simctl io $UDID screenshot shots/12-cola-descargas.png

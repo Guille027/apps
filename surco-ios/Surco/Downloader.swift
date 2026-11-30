@@ -136,7 +136,12 @@ final class Downloader: ObservableObject {
     nonisolated static func stream(for id: String, audio: Bool) async -> (YouTubeKit.Stream, String)? {
         for attempt in 0..<2 {
             let yt = attempt == 0 ? YouTube(videoID: id, methods: [.local]) : YouTube(videoID: id, methods: [.remote])
-            guard let streams = try? await yt.streams, !streams.isEmpty else { continue }
+            let streams: [YouTubeKit.Stream]
+            do { streams = try await yt.streams } catch {
+                NSLog("SURCO streams %@ intento %d error: %@", id, attempt, String(describing: error)); continue
+            }
+            NSLog("SURCO streams %@ intento %d: %d total, %d audio, %d progresivos", id, attempt, streams.count, streams.filterAudioOnly().count, streams.filterVideoAndAudio().count)
+            if streams.isEmpty { continue }
             if audio {
                 if let s = streams.filterAudioOnly().filter({ $0.fileExtension == .m4a }).highestAudioBitrateStream() { return (s, "m4a") }
                 if let s = streams.filterAudioOnly().highestAudioBitrateStream(), s.isNativelyPlayable { return (s, s.fileExtension.rawValue) }

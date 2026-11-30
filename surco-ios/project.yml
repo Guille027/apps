@@ -1,0 +1,46 @@
+name: Surco
+options:
+  bundleIdPrefix: com.gille
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  YouTubeKit:
+    url: https://github.com/alexeichhorn/YouTubeKit
+    from: "0.2.0"
+targets:
+  Surco:
+    type: application
+    platform: iOS
+    sources:
+      - path: Surco
+    dependencies:
+      - package: YouTubeKit
+    info:
+      path: Surco/Info.plist
+      properties:
+        CFBundleDisplayName: Surco
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UIBackgroundModes: [audio]
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIAppFonts: [surco_sans.ttf]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+        NSPhotoLibraryUsageDescription: Para poner una foto como portada de una lista.
+        NSLocalNetworkUsageDescription: Para pasar tu música desde Surco del Android por WiFi.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+          NSAllowsLocalNetworking: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gille.surco
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_BITCODE: NO

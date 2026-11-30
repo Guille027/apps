@@ -1,0 +1,366 @@
+import Foundation
+import AVFoundation
+import MediaPlayer
+import UIKit
+
+/// Reproductor con cola, aleatorio, repetir, controles de la pantalla de bloqueo y
+/// registro de escuchas. La cola puede crecer mientras suena (descargas en curso).
+@MainActor
+final class Player: ObservableObject {
+    static let shared = Player()
+
+    struct QItem: Codable, Equatable {
+        let id: String       // id de la canción (ruta relativa)
+        let path: String     // ruta absoluta del archivo
+        let title: String
+        let sub: String
+        let isAudio: Bool
+        var url: URL { URL(fileURLWithPath: path) }
+    }
+
+    @Published private(set) var queue: [QItem] = []
+    @Published private(set) var order: [Int] = []
+    @Published private(set) var pos = 0
+    @Published private(set) var isPlaying = false
+    @Published var time: Double = 0
+    @Published var duration: Double = 0
+    @Published private(set) var shuffle = false
+    @Published var repeatMode = 0       // 0 no, 1 toda la cola, 2 una
+    @Published private(set) var fromLabel = ""
+    @Published private(set) var sourceKey: String?
+
+    let av = AVPlayer()
+    private var timeObs: Any?
+    private var endObs: NSObjectProtocol?
+
+    // registro de escuchas
+    private var curId: String?
+    private var accum: Double = 0
+    private var startedAt: Date?
+    private var counted = false
+    private var flushed: Double = 0
+    private var lastCounted: String?
+    private var lastCountedAt: Date?
+
+    var current: QItem? { order.indices.contains(pos) && queue.indices.contains(order[pos]) ? queue[order[pos]] : nil }
+    var currentIndex: Int? { order.indices.contains(pos) ? order[pos] : nil }
+
+    private init() {
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
+        av.automaticallyWaitsToMinimizeStalling = false
+        timeObs = av.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { [weak self] t in
+            Task { @MainActor in
+                guard let s = self else { return }
+                s.time = t.seconds.isFinite ? t.seconds : 0
+                if let d = s.av.currentItem?.duration.seconds, d.isFinite, d > 0, abs(d - s.duration) > 0.5 { s.duration = d; s.updateNowPlaying() }
+                s.evaluate(leaving: false)
+            }
+        }
+        endObs = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] n in
+            Task { @MainActor in
+                guard let s = self, (n.object as? AVPlayerItem) === s.av.currentItem else { return }
+                s.ended()
+            }
+        }
+        NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] n in
+            Task { @MainActor in
+                guard let s = self, let raw = n.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt, let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+                if type == .began { s.markPaused() }
+                else if let o = n.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt, AVAudioSession.InterruptionOptions(rawValue: o).contains(.shouldResume) { s.resume() }
+            }
+        }
+        setupRemote()
+        restore()
+    }
+
+    // MARK: control
+
+    func play(_ items: [QItem], start: Int, label: String, source: String?, shuffle sh: Bool) {
+        guard !items.isEmpty else { return }
+        leaveCurrent()
+        queue = items
+        fromLabel = label
+        sourceKey = source
+        shuffle = sh
+        let s = max(0, min(start, items.count - 1))
+        if sh {
+            var rest = Array(0..<items.count).filter { $0 != s }
+            rest.shuffle()
+            order = [s] + rest
+        } else { order = Array(0..<items.count) }
+        pos = sh ? 0 : s
+        load(autoplay: true)
+    }
+
+    func toggle() { isPlaying ? pause() : resume() }
+
+    func resume() {
+        guard current != nil else { return }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        if av.currentItem == nil { load(autoplay: true); return }
+        if duration > 0 && time >= duration - 0.3 { av.seek(to: .zero) }
+        av.play()
+        isPlaying = true
+        if startedAt == nil { startedAt = Date() }
+        updateNowPlaying()
+    }
+
+    func pause() {
+        av.pause()
+        markPaused()
+    }
+
+    private func markPaused() {
+        isPlaying = false
+        if let st = startedAt { accum += Date().timeIntervalSince(st) * 1000; startedAt = nil }
+        evaluate(leaving: false); flush()
+        updateNowPlaying()
+        persist()
+    }
+
+    func next() {
+        guard !order.isEmpty else { return }
+        leaveCurrent()
+        if pos + 1 < order.count { pos += 1 }
+        else if repeatMode == 1 { pos = 0 }
+        else { av.pause(); av.seek(to: .zero); isPlaying = false; updateNowPlaying(); return }
+        load(autoplay: true)
+    }
+
+    func prev() {
+        if time > 4 { seek(0); return }
+        guard pos > 0 || repeatMode == 1 else { seek(0); return }
+        leaveCurrent()
+        pos = pos > 0 ? pos - 1 : order.count - 1
+        load(autoplay: true)
+    }
+
+    func jump(toOrder p: Int) {
+        guard order.indices.contains(p) else { return }
+        leaveCurrent()
+        pos = p
+        load(autoplay: true)
+    }
+
+    func seek(_ t: Double) {
+        av.seek(to: CMTime(seconds: t, preferredTimescale: 600))
+        time = t
+        updateNowPlaying()
+    }
+
+    func setShuffle(_ on: Bool) {
+        guard on != shuffle, let cur = currentIndex else { shuffle = on; return }
+        shuffle = on
+        if on {
+            var rest = Array(0..<queue.count).filter { $0 != cur }
+            rest.shuffle()
+            order = [cur] + rest
+            pos = 0
+        } else {
+            order = Array(0..<queue.count)
+            pos = cur
+        }
+        persist()
+    }
+
+    func cycleRepeat() { repeatMode = (repeatMode + 1) % 3; persist() }
+
+    /// Añade canciones al final (o justo después de la actual). En aleatorio van siempre por delante.
+    func add(_ items: [QItem], next: Bool = false) {
+        let fresh = items.filter { it in !queue.contains { $0.id == it.id } }
+        guard !fresh.isEmpty else { return }
+        if queue.isEmpty {
+            play(fresh, start: 0, label: "Tu cola", source: nil, shuffle: false)
+            return
+        }
+        let base = queue.count
+        queue.append(contentsOf: fresh)
+        let newIdx = Array(base..<queue.count)
+        if next {
+            order.insert(contentsOf: newIdx, at: pos + 1)
+        } else if shuffle {
+            for i in newIdx {
+                let at = Int.random(in: (pos + 1)...order.count)
+                order.insert(i, at: at)
+            }
+        } else {
+            order.append(contentsOf: newIdx)
+        }
+        persist()
+    }
+
+    func remove(atOrder p: Int) {
+        guard order.indices.contains(p), p != pos else { return }
+        order.remove(at: p)
+        if p < pos { pos -= 1 }
+        persist()
+    }
+
+    func move(fromOrder a: Int, to b: Int) {
+        guard order.indices.contains(a), a != pos else { return }
+        let v = order.remove(at: a)
+        var t = b
+        if a < pos { pos -= 1 }
+        t = max(pos + 1, min(t, order.count))
+        order.insert(v, at: t)
+        persist()
+    }
+
+    /// Cuando un archivo cambia de sitio (Guardar una nueva del Mix), actualiza la cola.
+    func relocate(oldId: String, newId: String, newPath: String) {
+        for i in queue.indices where queue[i].id == oldId {
+            let q = queue[i]
+            queue[i] = QItem(id: newId, path: newPath, title: q.title, sub: q.sub, isAudio: q.isAudio)
+        }
+        if curId == oldId { curId = newId }
+    }
+
+    func stop() {
+        leaveCurrent()
+        av.replaceCurrentItem(with: nil)
+        queue = []; order = []; pos = 0; isPlaying = false
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        persist()
+    }
+
+    private func ended() {
+        evaluate(leaving: true); flush()
+        if repeatMode == 2 { av.seek(to: .zero); av.play(); resetTracking(); return }
+        if pos + 1 < order.count || repeatMode == 1 {
+            pos = pos + 1 < order.count ? pos + 1 : 0
+            load(autoplay: true)
+        } else {
+            isPlaying = false
+            av.seek(to: .zero)
+            if let st = startedAt { accum += Date().timeIntervalSince(st) * 1000; startedAt = nil }
+            updateNowPlaying()
+        }
+    }
+
+    private func load(autoplay: Bool) {
+        guard let q = current else { return }
+        if !FileManager.default.fileExists(atPath: q.path) {
+            // archivo borrado o movido: saltar
+            if pos + 1 < order.count { pos += 1; load(autoplay: autoplay) } else { isPlaying = false }
+            return
+        }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        av.replaceCurrentItem(with: AVPlayerItem(url: q.url))
+        time = 0
+        duration = 0
+        curId = q.id
+        resetTracking()
+        if autoplay { av.play(); isPlaying = true; startedAt = Date() } else { isPlaying = false }
+        updateNowPlaying()
+        loadArtwork(q)
+        persist()
+    }
+
+    // MARK: registro de escuchas
+
+    private func resetTracking() { accum = 0; counted = false; flushed = 0; startedAt = isPlaying ? Date() : nil }
+
+    private func played() -> Double { accum + (startedAt.map { Date().timeIntervalSince($0) * 1000 } ?? 0) }
+
+    private func evaluate(leaving: Bool) {
+        guard let id = curId else { return }
+        let ms = played()
+        let dur = duration * 1000
+        let enough = ms >= 30000 || (dur > 0 && ms >= dur / 2 && ms >= 8000)
+        if !counted && enough {
+            counted = true
+            PlayLog.shared.count(id, prev: lastCounted, prevAt: lastCountedAt)
+            lastCounted = id; lastCountedAt = Date()
+        } else if leaving && !counted && ms > 1500 && ms < 20000 {
+            PlayLog.shared.skip(id)
+        }
+        if ms - flushed > 15000 { flush() }
+    }
+
+    private func flush() {
+        guard let id = curId else { return }
+        let p = played()
+        if p > flushed { PlayLog.shared.listened(id, ms: p - flushed); flushed = p }
+    }
+
+    private func leaveCurrent() {
+        if let st = startedAt { accum += Date().timeIntervalSince(st) * 1000; startedAt = nil }
+        evaluate(leaving: true); flush()
+    }
+
+    // MARK: pantalla de bloqueo
+
+    private var artwork: MPMediaItemArtwork?
+
+    private func setupRemote() {
+        let c = MPRemoteCommandCenter.shared()
+        c.playCommand.addTarget { [weak self] _ in Task { @MainActor in self?.resume() }; return .success }
+        c.pauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.pause() }; return .success }
+        c.togglePlayPauseCommand.addTarget { [weak self] _ in Task { @MainActor in self?.toggle() }; return .success }
+        c.nextTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.next() }; return .success }
+        c.previousTrackCommand.addTarget { [weak self] _ in Task { @MainActor in self?.prev() }; return .success }
+        c.changePlaybackPositionCommand.addTarget { [weak self] e in
+            if let e = e as? MPChangePlaybackPositionCommandEvent { let t = e.positionTime; Task { @MainActor in self?.seek(t) } }
+            return .success
+        }
+    }
+
+    private func updateNowPlaying() {
+        guard let q = current else { MPNowPlayingInfoCenter.default().nowPlayingInfo = nil; return }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: Engine.song(q.title),
+            MPMediaItemPropertyArtist: Engine.titleArtist(q.title) ?? q.sub,
+            MPMediaItemPropertyAlbumTitle: fromLabel,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+        ]
+        if duration > 0 { info[MPMediaItemPropertyPlaybackDuration] = duration }
+        if let a = artwork { info[MPMediaItemPropertyArtwork] = a }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    private func loadArtwork(_ q: QItem) {
+        artwork = nil
+        let key = AppModel.shared.artKey(forTrackId: q.id)
+        Task {
+            var img: UIImage?
+            if let k = key { img = await ImageCache.shared.load(k) }
+            if img == nil { img = await ImageCache.shared.load("embedded:" + q.path) }
+            if img == nil { img = Player.vinylImage() }
+            guard let i = img, self.current?.id == q.id else { return }
+            self.artwork = MPMediaItemArtwork(boundsSize: i.size) { _ in i }
+            self.updateNowPlaying()
+        }
+    }
+
+    static func vinylImage() -> UIImage {
+        let s = CGSize(width: 600, height: 600)
+        return UIGraphicsImageRenderer(size: s).image { ctx in
+            UIColor(red: 0.04, green: 0.12, blue: 0.13, alpha: 1).setFill(); ctx.fill(CGRect(origin: .zero, size: s))
+            UIColor(red: 0.08, green: 0.09, blue: 0.10, alpha: 1).setFill()
+            ctx.cgContext.fillEllipse(in: CGRect(x: 60, y: 60, width: 480, height: 480))
+            UIColor(red: 0.30, green: 0.71, blue: 0.66, alpha: 1).setFill()
+            ctx.cgContext.fillEllipse(in: CGRect(x: 200, y: 200, width: 200, height: 200))
+        }
+    }
+
+    // MARK: guardar la cola para la próxima vez
+
+    private struct Saved: Codable { var queue: [QItem]; var order: [Int]; var pos: Int; var time: Double; var shuffle: Bool; var repeatMode: Int; var from: String; var source: String? }
+
+    func persist() {
+        let s = Saved(queue: queue, order: order, pos: pos, time: time, shuffle: shuffle, repeatMode: repeatMode, from: fromLabel, source: sourceKey)
+        if let d = try? JSONEncoder().encode(s) { UserDefaults.standard.set(d, forKey: "cola") }
+    }
+
+    private func restore() {
+        guard let d = UserDefaults.standard.data(forKey: "cola"), let s = try? JSONDecoder().decode(Saved.self, from: d), !s.queue.isEmpty else { return }
+        queue = s.queue; order = s.order; pos = s.pos; shuffle = s.shuffle; repeatMode = s.repeatMode; fromLabel = s.from; sourceKey = s.source
+        guard let q = current, FileManager.default.fileExists(atPath: q.path) else { queue = []; order = []; return }
+        av.replaceCurrentItem(with: AVPlayerItem(url: q.url))
+        curId = q.id
+        if s.time > 1 { av.seek(to: CMTime(seconds: s.time, preferredTimescale: 600)); time = s.time }
+        updateNowPlaying()
+        loadArtwork(q)
+    }
+}

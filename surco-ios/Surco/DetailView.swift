@@ -1,0 +1,272 @@
+import SwiftUI
+import PhotosUI
+
+/// Detalle de una lista, álbum, Mix, artista o colección.
+struct DetailView: View {
+    @EnvironmentObject var app: AppModel
+    @EnvironmentObject var ui: UiState
+    @ObservedObject var player = Player.shared
+    let key: String
+    @State private var photo: PhotosPickerItem?
+    @State private var showPhoto = false
+    @State private var editing = false
+
+    var coll: Coll? { app.snap.byKey[key] }
+
+    enum Row: Identifiable {
+        case track(Track, NewSong?)
+        case pending(NewSong)
+        var id: String {
+            switch self {
+            case .track(let t, _): return t.id
+            case .pending(let n): return "p:\(n.dz):\(n.title)"
+            }
+        }
+    }
+
+    func rows(_ c: Coll) -> [Row] {
+        guard c.idx >= 0, let news = c.nuevas, !news.isEmpty, let own = c.own else { return c.tracks.map { .track($0, nil) } }
+        var out: [Row] = []
+        var i = 0, j = 0
+        while i < own.count || j < news.count {
+            if i < own.count { out.append(.track(own[i], nil)); i += 1 }
+            if j < news.count {
+                let ns = news[j]; j += 1
+                if let t = ns.track { out.append(.track(t, ns)) } else { out.append(.pending(ns)) }
+            }
+        }
+        return out
+    }
+
+    var body: some View {
+        ZStack {
+            T.bg.ignoresSafeArea()
+            if let c = coll {
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        header(c)
+                        let rs = rows(c)
+                        if rs.isEmpty {
+                            Text("Aún no hay canciones aquí.").font(.dm(14)).foregroundColor(T.t2).padding(20)
+                        }
+                        ForEach(Array(rs.enumerated()), id: \.element.id) { n, r in
+                            switch r {
+                            case .track(let t, let ns):
+                                TrackRow(t: t, number: n + 1, ctx: c.special ? nil : c.key,
+                                         sub: ns.map { ($0.savedId != nil ? "Guardada · " : "Nueva · ") + $0.artist },
+                                         subColor: ns == nil || ns?.savedId != nil ? T.t2 : T.warmText,
+                                         trailing: (ns != nil && ns?.savedId == nil && t.temp) ? AnyView(Button { saveMenu(ns!, t) } label: { Pill(text: "Guardar") }.buttonStyle(.plain)) : nil,
+                                         onTap: {
+                                            let i = c.tracks.firstIndex(of: t) ?? 0
+                                            app.play(c.tracks, start: i, label: c.idx >= 0 ? c.name : Library.shared.label(c.key), source: c.key)
+                                         },
+                                         onMore: { trackMenu(t, from: c) })
+                            case .pending(let ns):
+                                pendingRow(ns, n + 1, c)
+                            }
+                        }
+                    }
+                    .padding(.bottom, 170)
+                }
+                .onAppear { if c.idx >= 0 { app.mixDownload(c, force: false) } }
+            } else {
+                VStack { BackBar(); Spacer(); Text("Esta lista ya no existe").foregroundColor(T.t2); Spacer() }
+            }
+        }
+        .photosPicker(isPresented: $showPhoto, selection: $photo, matching: .images)
+        .onChange(of: photo) { item in
+            guard let item = item else { return }
+            Task {
+                if let d = try? await item.loadTransferable(type: Data.self) { Library.shared.setCover(key, data: d); app.reload() }
+                photo = nil
+            }
+        }
+        .sheet(isPresented: $editing) { if let c = coll { ReorderView(c: c).environmentObject(app) } }
+    }
+
+    func header(_ c: Coll) -> some View {
+        let base: Color = c.idx >= 0 ? T.mix(c.idx).0 : c.artist ? T.pair(for: c.name).0 : c.key == Library.ALL ? T.p : T.pair(for: c.key).0
+        let disc = c.album || c.idx >= 0
+        return ZStack(alignment: .top) {
+            LinearGradient(colors: [base.opacity(0.8), base.opacity(0.33), T.bg], startPoint: .top, endPoint: .bottom)
+            VStack(alignment: .leading, spacing: 0) {
+                BackBar {
+                    if !c.special || c.idx >= 0 {
+                        Button { collMenu(c) } label: {
+                            Image(systemName: "ellipsis").rotationEffect(.degrees(90)).font(.system(size: 18, weight: .bold)).foregroundColor(T.t1).frame(width: 44, height: 44)
+                        }.buttonStyle(.plain)
+                    }
+                }
+                ZStack(alignment: .leading) {
+                    if disc {
+                        Vinyl(label: c.idx >= 0 ? T.mix(c.idx).1 : T.pair(for: c.key).1, spinning: player.isPlaying && player.sourceKey == c.key)
+                            .frame(width: 206, height: 206).offset(x: 84)
+                    }
+                    Group {
+                        if c.artist {
+                            LetterTile(key: c.name, name: c.name, radius: 110)
+                        } else {
+                            CollCover(c: c, radius: 10)
+                        }
+                    }
+                    .frame(width: 220, height: 220)
+                    .shadow(color: .black.opacity(0.4), radius: 14, y: 8)
+                }
+                .frame(width: disc ? 290 : 220, height: 234, alignment: .leading)
+                .frame(maxWidth: .infinity)
+                .offset(x: disc ? 30 : 0)
+                Text(c.name).font(.dm(26, .bold)).foregroundColor(T.t1).lineLimit(2).padding(.horizontal, 20).padding(.top, 10)
+                Text(kind(c) + " · " + meta(c)).font(.dm(13)).foregroundColor(T.t2).padding(.horizontal, 20).padding(.top, 5)
+                if let d = c.desc {
+                    Text(d + " · cambia cada día").font(.dm(12.5)).foregroundColor(T.t3).lineLimit(1).padding(.horizontal, 20).padding(.top, 3)
+                }
+                if c.idx >= 0 { mixBanner(c).padding(.horizontal, 20).padding(.top, 6) }
+                Wave(seed: Int(Engine.stableHash(c.key)), bars: 46).frame(height: 30).padding(.horizontal, 20).padding(.top, 12)
+                HStack(spacing: 10) {
+                    if !c.special || c.key == Library.ALL || c.key == Library.LOOSE {
+                        RoundIcon(system: "arrow.up.arrow.down", size: 48) { editing = true }
+                    }
+                    Button { app.playColl(c, shuffle: false) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "play.fill")
+                            Text("Reproducir").font(.dm(15, .bold))
+                        }
+                        .foregroundColor(T.bg).frame(maxWidth: .infinity).frame(height: 48)
+                        .background(Capsule().fill(T.mint))
+                    }.buttonStyle(.plain)
+                    RoundIcon(system: "shuffle", size: 48) { app.playColl(c, shuffle: true) }
+                }
+                .padding(.horizontal, 18).padding(.top, 14).padding(.bottom, 10)
+            }
+        }
+    }
+
+    func kind(_ c: Coll) -> String { c.idx >= 0 ? "Mix diario" : c.artist ? "Artista" : c.album ? "Álbum" : c.special ? "Colección" : "Lista" }
+
+    func meta(_ c: Coll) -> String {
+        var s = songs(c.tracks.count)
+        if c.dur > 0 { s += " · " + fmtLong(c.dur) }
+        if c.plays > 0 { s += " · \(c.plays) escuchas" }
+        return s
+    }
+
+    @ViewBuilder func mixBanner(_ c: Coll) -> some View {
+        if let news = c.nuevas, !news.isEmpty {
+            let have = news.filter { $0.track != nil || $0.savedId != nil }.count
+            let saved = news.filter { $0.savedId != nil }.count
+            VStack(alignment: .leading, spacing: 2) {
+                Text("\(news.count) canciones nuevas (\(have) en el móvil)" + (saved > 0 ? " · \(saved) guardadas" : ""))
+                    .font(.dm(12.5)).foregroundColor(T.warmText)
+                Text("Las que no guardes se borran mañana, al crearse los Mix nuevos.").font(.dm(11.5)).foregroundColor(T.t3)
+                if app.pendingNew(c) && app.mixWifi && !MixStore.onWifi {
+                    Button { app.mixDownload(c, force: true) } label: {
+                        Text("Sin WiFi · Bajar ahora igualmente").font(.dm(12.5, .bold)).foregroundColor(T.mint).padding(.top, 6)
+                    }.buttonStyle(.plain)
+                }
+            }
+        } else if !MixStore.shared.plan.fetched {
+            Text("Buscando canciones nuevas para este Mix…").font(.dm(12.5)).foregroundColor(T.t3)
+        }
+    }
+
+    func pendingRow(_ ns: NewSong, _ n: Int, _ c: Coll) -> some View {
+        let st: String = ns.notFound ? "No se encontró en YouTube"
+            : ns.requested ? "Descargando…"
+            : (app.mixWifi && !MixStore.onWifi) ? "Se bajará con WiFi" : "Por descargar"
+        return HStack(spacing: 12) {
+            Text("\(n)").font(.dm(13.5, .medium)).foregroundColor(T.t3).frame(width: 24)
+            AsyncCover(key: ns.cover) { RoundedRectangle(cornerRadius: 6).fill(T.card) }
+                .frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(ns.title).font(.dm(15, .semibold)).foregroundColor(T.t1).lineLimit(1)
+                Text(ns.artist + " · " + st).font(.dm(12.5)).foregroundColor(T.t3).lineLimit(1)
+            }
+            Spacer()
+        }
+        .padding(.horizontal, 16).padding(.vertical, 6)
+        .opacity(0.55)
+    }
+
+    func saveMenu(_ ns: NewSong, _ t: Track) {
+        let all = (app.snap.lists + app.snap.albums).filter { $0.key != "Descubiertas" }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        var items = [ActionItem(title: "Descubiertas") { app.saveNew(ns, t, to: "Descubiertas") }]
+        items += all.map { c in ActionItem(title: (c.album ? "Álbum · " : "") + c.name) { app.saveNew(ns, t, to: c.key) } }
+        ui.actions("Guardar «\(t.song)» en…", items)
+    }
+
+    func collMenu(_ c: Coll) {
+        var items: [ActionItem] = [
+            ActionItem(title: "Reproducir") { app.playColl(c, shuffle: false) },
+            ActionItem(title: "Aleatorio") { app.playColl(c, shuffle: true) },
+            ActionItem(title: "Añadir a la cola") { Player.shared.add(app.qitems(c.tracks)); app.toast("Añadida a la cola") },
+        ]
+        if !c.special {
+            items.append(ActionItem(title: "Cambiar portada") { showPhoto = true })
+            items.append(ActionItem(title: "Cambiar nombre") {
+                ui.prompt("Cambiar nombre", initial: c.name) { n in
+                    if let nn = Library.shared.renameList(c.key, to: n) {
+                        app.reload()
+                        ui.paths[ui.tab].removeLast()
+                        ui.push(.coll(nn))
+                    }
+                }
+            })
+            items.append(ActionItem(title: c.album ? "Pasar a Listas" : "Pasar a Álbumes") { Library.shared.setAlbum(c.key, !c.album); app.reload() })
+            if c.album { items.append(ActionItem(title: "Mover a una carpeta…") { folderChooser(c) }) }
+            items.append(ActionItem(title: "Borrar lista", role: .destructive) {
+                ui.actions("¿Borrar «\(c.name)»?", [
+                    ActionItem(title: "Borrar la lista y sus canciones", role: .destructive) {
+                        Library.shared.deleteList(c.key, keepFiles: false); app.reload(); ui.paths[ui.tab].removeLast()
+                    },
+                    ActionItem(title: "Borrar solo la lista (las canciones pasan a «Sin lista»)") {
+                        Library.shared.deleteList(c.key, keepFiles: true); app.reload(); ui.paths[ui.tab].removeLast()
+                    },
+                ])
+            })
+        }
+        ui.actions(c.name, items)
+    }
+}
+
+/// Reordenar canciones de una lista
+struct ReorderView: View {
+    @EnvironmentObject var app: AppModel
+    @Environment(\.dismiss) var dismiss
+    let c: Coll
+    @State private var tracks: [Track] = []
+    var body: some View {
+        NavigationStack {
+            List {
+                ForEach(tracks) { t in
+                    VStack(alignment: .leading) {
+                        Text(t.song).font(.dm(15, .semibold))
+                        Text(t.artist ?? "").font(.dm(12)).foregroundColor(T.t2)
+                    }
+                }
+                .onMove { from, to in tracks.move(fromOffsets: from, toOffset: to) }
+            }
+            .environment(\.editMode, .constant(.active))
+            .navigationTitle("Ordenar")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Guardar") {
+                        Library.shared.saveOrder(c.key, ids: tracks.map { $0.id })
+                        app.reload(); dismiss()
+                    }
+                }
+                ToolbarItem(placement: .bottomBar) {
+                    Menu("Ordenar por…") {
+                        Button("Título") { tracks.sort { $0.song.localizedCaseInsensitiveCompare($1.song) == .orderedAscending } }
+                        Button("Artista") { tracks.sort { ($0.artist ?? "").localizedCaseInsensitiveCompare($1.artist ?? "") == .orderedAscending } }
+                        Button("Más recientes primero") { tracks.sort { $0.added > $1.added } }
+                        Button("Más antiguas primero") { tracks.sort { $0.added < $1.added } }
+                        Button("Más escuchadas") { tracks.sort { $0.plays > $1.plays } }
+                    }
+                }
+            }
+        }
+        .onAppear { tracks = c.tracks }
+    }
+}

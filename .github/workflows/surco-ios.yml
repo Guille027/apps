@@ -1,0 +1,54 @@
+name: Surco iOS
+on:
+  push:
+    branches: [surco-ios]
+    paths: ['surco-ios/**', '.github/workflows/surco-ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: surco-ios
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: XcodeGen
+        run: brew install xcodegen && cd surco-ios && xcodegen generate
+      - name: Compilar
+        run: |
+          cd surco-ios
+          VER="1.0.${{ github.run_number }}"
+          set -o pipefail
+          xcodebuild -project Surco.xcodeproj -scheme Surco -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION=$VER CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Errores
+        if: failure()
+        run: cd surco-ios && grep -E "error:" build.log | sort -u | head -80
+      - name: IPA
+        run: |
+          cd surco-ios
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Surco.app Payload/
+          zip -qry Surco.ipa Payload
+          VER="1.0.${{ github.run_number }}"
+          SIZE=$(stat -f%z Surco.ipa)
+          DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cat > source.json <<JSON
+          {"name":"Surco de Gille","identifier":"com.gille.surco.source","apps":[{"name":"Surco","bundleIdentifier":"com.gille.surco","developerName":"Gille","subtitle":"Tu música, tu mundo","localizedDescription":"Reproductor y descargador de música.","iconURL":"https://raw.githubusercontent.com/Guille027/apps/surco-ios/surco-ios/Surco/Assets.xcassets/AppIcon.appiconset/icon.png","tintColor":"4DB6A9","versions":[{"version":"$VER","date":"$DATE","size":$SIZE,"downloadURL":"https://github.com/Guille027/apps/releases/download/surco-ios-latest/Surco.ipa","minOSVersion":"16.0"}],"version":"$VER","versionDate":"$DATE","size":$SIZE,"downloadURL":"https://github.com/Guille027/apps/releases/download/surco-ios-latest/Surco.ipa"}],"news":[]}
+          JSON
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd surco-ios
+          gh release view surco-ios-latest >/dev/null 2>&1 || gh release create surco-ios-latest --target surco-ios --title "Surco para iPhone" --notes "Última versión de Surco para iPhone (instálala con SideStore)."
+          gh release upload surco-ios-latest Surco.ipa source.json --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Surco-ipa
+          path: surco-ios/Surco.ipa

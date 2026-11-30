@@ -13,6 +13,7 @@ final class Downloader: ObservableObject {
         var query: (String, String?)?      // (título, artista) a buscar en YouTube
         let list: String?
         let audio: Bool
+        var cover: String?
         @Published var title: String
         @Published var status = "En cola"
         @Published var progress: Double = 0
@@ -33,8 +34,9 @@ final class Downloader: ObservableObject {
 
     var activeCount: Int { jobs.filter { !$0.done && !$0.failed }.count }
 
-    func add(videoId: String? = nil, query: (String, String?)? = nil, title: String, list: String?, audio: Bool = true, onDone: ((Job) -> Void)? = nil) -> Job {
+    func add(videoId: String? = nil, query: (String, String?)? = nil, title: String, list: String?, audio: Bool = true, cover: String? = nil, onDone: ((Job) -> Void)? = nil) -> Job {
         let j = Job(videoId: videoId, query: query, title: title, list: list, audio: audio)
+        j.cover = cover
         j.onDone = onDone
         jobs.insert(j, at: 0)
         pump()
@@ -129,7 +131,8 @@ final class Downloader: ObservableObject {
                 j.status = "Ajustando calidad…"
                 let conv = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
                 do {
-                    try await Transcode.convert(tmp, to: conv, kbps: Quality.current.encode)
+                    let art = await Downloader.artwork(cover: j.cover, videoId: videoId)
+                    try await Transcode.convert(tmp, to: conv, kbps: Quality.current.encode, art: art, title: name)
                     try? FileManager.default.removeItem(at: tmp)
                     tmp = conv; ext = "m4a"
                 } catch {
@@ -157,6 +160,27 @@ final class Downloader: ObservableObject {
     }
 
     enum DLError: Error { case msg(String) }
+
+    /// Carátula para meter en el archivo: la del álbum/Mix (Deezer) o la imagen de YouTube recortada en cuadrado.
+    nonisolated static func artwork(cover: String?, videoId: String) async -> Data? {
+        var urls: [String] = []
+        if let c = cover { urls.append(c.replacingOccurrences(of: "250x250", with: "500x500")); urls.append(c) }
+        urls += ["https://i.ytimg.com/vi/\(videoId)/maxresdefault.jpg", "https://i.ytimg.com/vi/\(videoId)/hqdefault.jpg"]
+        for u in urls {
+            guard let url = URL(string: u), let r = try? await URLSession.shared.data(from: url),
+                  (r.1 as? HTTPURLResponse)?.statusCode == 200, let img = UIImage(data: r.0), img.size.width > 130 else { continue }
+            let side = min(img.size.width, img.size.height)
+            // las miniaturas de YouTube llevan bandas: se recorta el centro
+            let crop = CGRect(x: (img.size.width - side) / 2, y: (img.size.height - side) / 2, width: side, height: side)
+            let out = UIGraphicsImageRenderer(size: CGSize(width: 500, height: 500)).image { _ in
+                if let cg = img.cgImage?.cropping(to: CGRect(x: crop.minX * img.scale, y: crop.minY * img.scale, width: crop.width * img.scale, height: crop.height * img.scale)) {
+                    UIImage(cgImage: cg).draw(in: CGRect(x: 0, y: 0, width: 500, height: 500))
+                } else { img.draw(in: CGRect(x: 0, y: 0, width: 500, height: 500)) }
+            }
+            return out.jpegData(compressionQuality: 0.85)
+        }
+        return nil
+    }
 
     static let safariUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
     static let vrUA = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"

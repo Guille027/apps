@@ -113,7 +113,9 @@ struct RootView: View {
         .fullScreenCover(isPresented: $ui.showPlayer) { PlayerView().environmentObject(app).environmentObject(ui) }
         .sheet(isPresented: $ui.showImport) { ImportView().environmentObject(app) }
         .confirmationDialog(ui.menuTitle, isPresented: $ui.showMenu, titleVisibility: .visible) {
-            ForEach(ui.menu) { m in Button(m.title, role: m.role) { m.run() } }
+            // la acción se lanza cuando el menú ya se ha cerrado (si no, iOS ignora
+            // el siguiente menú, diálogo o selector de fotos que se abra desde ella)
+            ForEach(ui.menu) { m in Button(m.title, role: m.role) { let r = m.run; DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { r() } } }
             Button("Cancelar", role: .cancel) {}
         }
         .alert(ui.promptTitle, isPresented: $ui.showPrompt) {

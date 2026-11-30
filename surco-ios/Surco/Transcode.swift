@@ -15,7 +15,17 @@ enum Quality: Int, CaseIterable {
 
 enum Transcode {
     /// Convierte `src` a AAC .m4a en `dst`. Si kbps es nil, solo reempaqueta (sin perder calidad).
-    static func convert(_ src: URL, to dst: URL, kbps: Int?) async throws {
+    static func convert(_ src: URL, to dst: URL, kbps: Int?, art: Data? = nil, title: String? = nil) async throws {
+        var extra: [AVMetadataItem] = []
+        if let a = art {
+            let m = AVMutableMetadataItem()
+            m.identifier = .commonIdentifierArtwork; m.value = a as NSData; m.dataType = kCMMetadataBaseDataType_JPEG as String
+            extra.append(m)
+        }
+        if let t = title {
+            let m = AVMutableMetadataItem(); m.identifier = .commonIdentifierTitle; m.value = Engine.song(t) as NSString; extra.append(m)
+            if let a = Engine.titleArtist(t) { let n = AVMutableMetadataItem(); n.identifier = .commonIdentifierArtist; n.value = a as NSString; extra.append(n) }
+        }
         try? FileManager.default.removeItem(at: dst)
         let asset = AVURLAsset(url: src)
         guard let track = try await asset.loadTracks(withMediaType: .audio).first else { throw URLError(.cannotDecodeContentData) }
@@ -23,6 +33,7 @@ enum Transcode {
             guard let ex = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetPassthrough) else { throw URLError(.cannotCreateFile) }
             ex.outputURL = dst
             ex.outputFileType = .m4a
+            if !extra.isEmpty { ex.metadata = extra }
             await ex.export()
             if ex.status != .completed { throw ex.error ?? URLError(.cannotWriteToFile) }
             return
@@ -52,6 +63,7 @@ enum Transcode {
         writer.add(input)
         // etiquetas (artista, carátula…) se conservan
         if let md = try? await asset.load(.commonMetadata) { writer.metadata = md }
+        if !extra.isEmpty { writer.metadata = extra }
         guard reader.startReading(), writer.startWriting() else { throw reader.error ?? writer.error ?? URLError(.cannotWriteToFile) }
         writer.startSession(atSourceTime: .zero)
         let queue = DispatchQueue(label: "transcode")

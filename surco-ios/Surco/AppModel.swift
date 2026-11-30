@@ -134,8 +134,11 @@ final class AppModel: ObservableObject {
     }
 
     func collCover(_ c: Coll) -> String? {
-        if c.idx >= 0 || c.artist { return nil }
-        if let u = Library.shared.coverURL(c.key) { return u.path }
+        if c.idx >= 0 { return nil }
+        if !c.artist, let u = Library.shared.coverURL(c.key) { return u.path }
+        // sin foto puesta: la carátula de su primera canción (como en Android)
+        if c.key == Library.ALL || c.key == Library.LOOSE { return nil }
+        if let t = c.tracks.first { return "embedded:" + t.item.url.path }
         return nil
     }
 
@@ -151,7 +154,7 @@ final class AppModel: ObservableObject {
         let list = Library.shared.createList(MixStore.tempList(c.idx + 1))
         for ns in MixStore.shared.pending(c.idx) {
             ns.requested = true
-            let job = Downloader.shared.add(query: (ns.title, ns.artist), title: "\(ns.artist) - \(ns.title)", list: list) { j in
+            let job = Downloader.shared.add(query: (ns.title, ns.artist), title: "\(ns.artist) - \(ns.title)", list: list, cover: ns.cover) { j in
                 _ = j
             }
             _ = job

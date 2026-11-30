@@ -316,7 +316,7 @@ struct AlbumDownloadView: View {
         let prev = Library.shared.state.order[list] ?? []
         Library.shared.saveOrder(list, ids: prev + expected.filter { !prev.contains($0) })
         for s in chosen {
-            _ = Downloader.shared.add(query: (s.title, s.artist), title: "\(s.artist) - \(s.title)", list: list)
+            _ = Downloader.shared.add(query: (s.title, s.artist), title: "\(s.artist) - \(s.title)", list: list, cover: rec.cover)
         }
         app.reload()
         app.toast("\(songs(chosen.count)) de «\(name)» en cola")

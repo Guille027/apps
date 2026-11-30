@@ -388,9 +388,26 @@ final class ImageCache {
 
     private func embeddedArtwork(_ url: URL) async -> UIImage? {
         let asset = AVURLAsset(url: url)
-        guard let md = try? await asset.load(.commonMetadata) else { return nil }
-        for m in md where m.commonKey == .commonKeyArtwork {
+        var items: [AVMetadataItem] = []
+        if let md = try? await asset.load(.commonMetadata) { items += md }
+        if let md = try? await asset.load(.metadata) { items += md }
+        if let fmts = try? await asset.load(.availableMetadataFormats) {
+            for f in fmts { if let md = try? await asset.loadMetadata(for: f) { items += md } }
+        }
+        let ids: Set<AVMetadataIdentifier> = [.commonIdentifierArtwork, .id3MetadataAttachedPicture, .iTunesMetadataCoverArt, .quickTimeMetadataArtwork]
+        for m in items where m.commonKey == .commonKeyArtwork || (m.identifier.map { ids.contains($0) } ?? false) {
             if let d = try? await m.load(.dataValue), let i = UIImage(data: d) { return i }
+            if let v = try? await m.load(.value) {
+                if let d = v as? Data, let i = UIImage(data: d) { return i }
+                if let dict = v as? [String: Any], let d = dict["data"] as? Data, let i = UIImage(data: d) { return i }
+            }
+        }
+        // vídeos: un fotograma
+        if !Library.audioExt.contains(url.pathExtension.lowercased()) {
+            let g = AVAssetImageGenerator(asset: asset)
+            g.appliesPreferredTrackTransform = true
+            g.maximumSize = CGSize(width: 480, height: 480)
+            if let cg = try? g.copyCGImage(at: CMTime(seconds: 5, preferredTimescale: 600), actualTime: nil) { return UIImage(cgImage: cg) }
         }
         return nil
     }

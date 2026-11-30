@@ -1,9 +1,6 @@
 name: Surco iOS capturas
 on:
   workflow_dispatch:
-  push:
-    branches: [surco-ios]
-    paths: ['surco-ios/**', '.github/workflows/surco-ios-preview.yml']
 concurrency:
   group: surco-ios-preview
   cancel-in-progress: true

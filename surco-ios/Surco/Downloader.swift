@@ -94,7 +94,7 @@ final class Downloader: ObservableObject {
             j.status = "Preparando…"
             // 3) stream: si el vídeo elegido no da audio, se prueban otros resultados
             var candidates = [videoId]
-            var picked: (YouTubeKit.Stream, String)?
+            var picked: (URL, String, String)?
             var tried = 0
             while picked == nil && tried < candidates.count {
                 let cid = candidates[tried]; tried += 1
@@ -106,11 +106,11 @@ final class Downloader: ObservableObject {
                 }
             }
             guard let pk = picked else { throw DLError.msg("Sin audio disponible") }
-            let st = pk.0, ext = pk.1
+            let streamURL = pk.0, ext = pk.1, ua = pk.2
             // 4) descarga por trozos (YouTube limita la velocidad sin «Range»)
             j.status = "Descargando"
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + ext)
-            try await chunked(st.url, to: tmp) { p in Task { @MainActor in j.progress = p } }
+            try await chunked(streamURL, ua: ua, to: tmp) { p in Task { @MainActor in j.progress = p } }
             let folder = Library.shared.folder(for: j.list)
             let dest = Library.shared.uniqueURL(folder.appendingPathComponent(Library.clean(name) + "." + ext))
             try FileManager.default.moveItem(at: tmp, to: dest)
@@ -132,8 +132,13 @@ final class Downloader: ObservableObject {
 
     enum DLError: Error { case msg(String) }
 
-    /// Mejor stream de un vídeo: audio m4a, otro audio o, si no hay, el vídeo con sonido.
-    nonisolated static func stream(for id: String, audio: Bool) async -> (YouTubeKit.Stream, String)? {
+    static let safariUA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+    static let vrUA = "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+
+    /// Mejor stream de un vídeo: primero como yt-dlp (cliente de YouTube VR, enlaces directos),
+    /// y si no, YouTubeKit. Devuelve (url, extensión, user-agent para bajarlo).
+    nonisolated static func stream(for id: String, audio: Bool) async -> (URL, String, String)? {
+        if let r = await vrStream(id, audio: audio) { return r }
         for attempt in 0..<2 {
             let yt = attempt == 0 ? YouTube(videoID: id, methods: [.local]) : YouTube(videoID: id, methods: [.remote])
             let streams: [YouTubeKit.Stream]
@@ -143,17 +148,45 @@ final class Downloader: ObservableObject {
             NSLog("SURCO streams %@ intento %d: %d total, %d audio, %d progresivos", id, attempt, streams.count, streams.filterAudioOnly().count, streams.filterVideoAndAudio().count)
             if streams.isEmpty { continue }
             if audio {
-                if let s = streams.filterAudioOnly().filter({ $0.fileExtension == .m4a }).highestAudioBitrateStream() { return (s, "m4a") }
-                if let s = streams.filterAudioOnly().highestAudioBitrateStream(), s.isNativelyPlayable { return (s, s.fileExtension.rawValue) }
-                if let s = streams.filterVideoAndAudio().filter({ $0.isNativelyPlayable }).highestResolutionStream() { return (s, "m4a") }
+                if let s = streams.filterAudioOnly().filter({ $0.fileExtension == .m4a }).highestAudioBitrateStream() { return (s.url, "m4a", safariUA) }
+                if let s = streams.filterAudioOnly().highestAudioBitrateStream(), s.isNativelyPlayable { return (s.url, s.fileExtension.rawValue, safariUA) }
+                if let s = streams.filterVideoAndAudio().filter({ $0.isNativelyPlayable }).highestResolutionStream() { return (s.url, "m4a", safariUA) }
             } else {
-                if let s = streams.filterVideoAndAudio().filter({ $0.isNativelyPlayable }).highestResolutionStream() { return (s, "mp4") }
+                if let s = streams.filterVideoAndAudio().filter({ $0.isNativelyPlayable }).highestResolutionStream() { return (s.url, "mp4", safariUA) }
             }
         }
         return nil
     }
 
-    nonisolated private func chunked(_ url: URL, to file: URL, progress: @escaping (Double) -> Void) async throws {
+    nonisolated static func vrStream(_ id: String, audio: Bool) async -> (URL, String, String)? {
+        let client: [String: Any] = ["clientName": "ANDROID_VR", "clientVersion": "1.65.10", "deviceMake": "Oculus", "deviceModel": "Quest 3",
+                                     "androidSdkVersion": 32, "osName": "Android", "osVersion": "12L", "hl": "es", "gl": "ES"]
+        let body: [String: Any] = ["context": ["client": client], "videoId": id, "contentCheckOk": true, "racyCheckOk": true]
+        var req = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false")!, timeoutInterval: 15)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(vrUA, forHTTPHeaderField: "User-Agent")
+        req.setValue("28", forHTTPHeaderField: "X-YouTube-Client-Name")
+        req.setValue("1.65.10", forHTTPHeaderField: "X-YouTube-Client-Version")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        guard let res = try? await URLSession.shared.data(for: req),
+              let o = try? JSONSerialization.jsonObject(with: res.0) as? [String: Any] else { return nil }
+        let ps = o["playabilityStatus"] as? [String: Any]
+        let sd = o["streamingData"] as? [String: Any]
+        NSLog("SURCO vr %@: %@ %@", id, (ps?["status"] as? String) ?? "-", (ps?["reason"] as? String) ?? "")
+        guard (ps?["status"] as? String) == "OK", let sd = sd else { return nil }
+        if audio {
+            let fmts = (sd["adaptiveFormats"] as? [[String: Any]] ?? [])
+                .filter { ($0["mimeType"] as? String ?? "").hasPrefix("audio/mp4") && $0["url"] != nil }
+                .sorted { (($0["bitrate"] as? NSNumber)?.intValue ?? 0) > (($1["bitrate"] as? NSNumber)?.intValue ?? 0) }
+            if let f = fmts.first, let u = URL(string: f["url"] as? String ?? "") { return (u, "m4a", vrUA) }
+        }
+        let prog = (sd["formats"] as? [[String: Any]] ?? []).filter { ($0["mimeType"] as? String ?? "").hasPrefix("video/mp4") && $0["url"] != nil }
+        if let f = prog.last, let u = URL(string: f["url"] as? String ?? "") { return (u, audio ? "m4a" : "mp4", vrUA) }
+        return nil
+    }
+
+    nonisolated private func chunked(_ url: URL, ua: String, to file: URL, progress: @escaping (Double) -> Void) async throws {
         FileManager.default.createFile(atPath: file.path, contents: nil)
         let h = try FileHandle(forWritingTo: file)
         defer { try? h.close() }
@@ -164,7 +197,7 @@ final class Downloader: ObservableObject {
         while total < 0 || start < total {
             var req = URLRequest(url: url, timeoutInterval: 30)
             req.setValue("bytes=\(start)-\(start + chunk - 1)", forHTTPHeaderField: "Range")
-            req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)", forHTTPHeaderField: "User-Agent")
+            req.setValue(ua, forHTTPHeaderField: "User-Agent")
             do {
                 let (d, resp) = try await URLSession.shared.data(for: req)
                 guard let http = resp as? HTTPURLResponse, http.statusCode == 206 || http.statusCode == 200 else { throw URLError(.badServerResponse) }

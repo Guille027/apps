@@ -116,12 +116,14 @@ final class Downloader: ObservableObject {
             try FileManager.default.moveItem(at: tmp, to: dest)
             j.resultId = dest.path.replacingOccurrences(of: Library.shared.root.path + "/", with: "")
             j.progress = 1
+            NSLog("SURCO descarga hecha %@", j.title)
             j.status = "Hecho"
             j.done = true
             objectWillChange.send()
             j.onDone?(j)
             onFinished?(j)
         } catch {
+            NSLog("SURCO descarga fallida %@: %@", j.title, String(describing: error))
             j.failed = true
             if case DLError.msg(let m) = error { j.status = m } else { j.status = "Error: " + error.localizedDescription }
             objectWillChange.send()

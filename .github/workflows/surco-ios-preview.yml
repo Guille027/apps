@@ -40,7 +40,19 @@ jobs:
           shot 7-reproductor -surcoPlay
           shot 8-descargas -surcoOpen descargas
           shot 9-pasar -surcoImport
-          xcrun simctl spawn $UDID log show --last 5m --predicate 'process == "Surco"' --style compact > shots/log.txt 2>&1 || true
+          # descargas y Mix con internet (más tiempo)
+          xcrun simctl terminate $UDID com.gille.surco || true
+          xcrun simctl launch $UDID com.gille.surco -surcoTestDL; sleep 75
+          xcrun simctl io $UDID screenshot shots/10-descargando.png
+          xcrun simctl terminate $UDID com.gille.surco || true
+          xcrun simctl launch $UDID com.gille.surco; sleep 60
+          xcrun simctl terminate $UDID com.gille.surco || true
+          xcrun simctl launch $UDID com.gille.surco -surcoOpen mix:1; sleep 90
+          xcrun simctl io $UDID screenshot shots/11-mix-nuevas.png
+          xcrun simctl launch $UDID com.gille.surco -surcoOpen descargas; sleep 5
+          xcrun simctl io $UDID screenshot shots/12-cola-descargas.png
+          ls -R "$DATA/Documents/Listas" > shots/archivos.txt
+          xcrun simctl spawn $UDID log show --predicate 'process == "Surco" AND eventMessage CONTAINS "SURCO"' --style compact --last 15m > shots/log.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         with:
           name: capturas

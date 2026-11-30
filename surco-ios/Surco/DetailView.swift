@@ -88,7 +88,7 @@ struct DetailView: View {
         let base: Color = c.idx >= 0 ? T.mix(c.idx).0 : c.artist ? T.pair(for: c.name).0 : c.key == Library.ALL ? T.p : T.pair(for: c.key).0
         let disc = c.album || c.idx >= 0
         return ZStack(alignment: .top) {
-            LinearGradient(colors: [base.opacity(0.8), base.opacity(0.33), T.bg], startPoint: .top, endPoint: .bottom)
+            LinearGradient(colors: [base.opacity(0.8), base.opacity(0.33), T.bg], startPoint: .top, endPoint: .bottom).padding(.top, -120)
             VStack(alignment: .leading, spacing: 0) {
                 BackBar {
                     if !c.special || c.idx >= 0 {

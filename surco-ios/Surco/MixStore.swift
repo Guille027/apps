@@ -142,6 +142,7 @@ final class MixStore {
             self.fetching = false
             self.lock.unlock()
             self.save()
+            NSLog("SURCO mix nuevas: %@", extra.map { "\($0.count)" }.joined(separator: ","))
             if added { await MainActor.run { done() } }
         }
     }

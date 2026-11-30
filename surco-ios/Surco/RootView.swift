@@ -61,6 +61,11 @@ struct SurcoApp: App {
                         }
                     }
                     if a.contains("-surcoImport") { ui.showImport = true }
+                    if a.contains("-surcoTestDL") {
+                        _ = Downloader.shared.add(videoId: "dQw4w9WgXcQ", title: "", list: Library.shared.createList("Prueba"))
+                        _ = Downloader.shared.add(query: ("Do I Wanna Know", "Arctic Monkeys"), title: "Arctic Monkeys - Do I Wanna Know", list: "Prueba")
+                        ui.push(.downloads(nil))
+                    }
                 }
                 .onChange(of: phase) { p in if p == .active { app.reload() } }
         }
@@ -158,7 +163,11 @@ struct TabBar: View {
         }
         .padding(.top, 8)
         .padding(.bottom, 2)
-        .background(T.bg.opacity(0.97).ignoresSafeArea(edges: .bottom))
+        .background(
+            Rectangle().fill(T.bg)
+                .shadow(color: .black.opacity(0.35), radius: 10, y: -4)
+                .ignoresSafeArea(edges: .bottom)
+        )
     }
 }
 

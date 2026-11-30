@@ -46,7 +46,22 @@ struct SurcoApp: App {
                 .environmentObject(app)
                 .environmentObject(ui)
                 .preferredColorScheme(.dark)
-                .onAppear { app.reload() }
+                .onAppear {
+                    app.reload()
+                    // argumentos de prueba (capturas automáticas)
+                    let a = ProcessInfo.processInfo.arguments
+                    if let i = a.firstIndex(of: "-surcoTab"), i + 1 < a.count, let t = Int(a[i + 1]) { ui.tab = t }
+                    if let i = a.firstIndex(of: "-surcoOpen"), i + 1 < a.count {
+                        let k = a[i + 1]
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { ui.push(k == "descargas" ? .downloads(nil) : .coll(k)) }
+                    }
+                    if a.contains("-surcoPlay") {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
+                            if let c = app.snap.lists.first { app.playColl(c, shuffle: false); ui.showPlayer = true }
+                        }
+                    }
+                    if a.contains("-surcoImport") { ui.showImport = true }
+                }
                 .onChange(of: phase) { p in if p == .active { app.reload() } }
         }
     }

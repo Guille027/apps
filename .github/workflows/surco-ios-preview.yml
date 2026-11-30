@@ -1,0 +1,47 @@
+name: Surco iOS capturas
+on:
+  workflow_dispatch:
+  push:
+    branches: [surco-ios]
+    paths: ['surco-ios/**']
+concurrency:
+  group: surco-ios-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && cd surco-ios && xcodegen generate
+      - name: Compilar para simulador
+        run: |
+          cd surco-ios
+          set -o pipefail
+          xcodebuild -project Surco.xcodeproj -scheme Surco -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim build 2>&1 | tee sim.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" sim.log
+      - name: Capturas
+        run: |
+          cd surco-ios
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 16')][0])")
+          xcrun simctl boot $UDID; sleep 25
+          xcrun simctl install $UDID sim/Build/Products/Debug-iphonesimulator/Surco.app
+          DATA=$(xcrun simctl get_app_container $UDID com.gille.surco data)
+          ./tools/seed.sh "$DATA"
+          mkdir -p shots
+          shot() { xcrun simctl terminate $UDID com.gille.surco || true; xcrun simctl launch $UDID com.gille.surco "${@:2}"; sleep 12; xcrun simctl io $UDID screenshot shots/$1.png; }
+          shot 1-inicio
+          shot 2-descubrir -surcoTab 1
+          shot 3-biblioteca -surcoTab 2
+          shot 4-tu -surcoTab 3
+          shot 5-mix -surcoOpen mix:1
+          shot 6-album -surcoOpen "Random Access Memories"
+          shot 7-reproductor -surcoPlay
+          shot 8-descargas -surcoOpen descargas
+          shot 9-pasar -surcoImport
+          xcrun simctl spawn $UDID log show --last 5m --predicate 'process == "Surco"' --style compact > shots/log.txt 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: capturas
+          path: surco-ios/shots

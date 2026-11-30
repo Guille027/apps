@@ -92,21 +92,21 @@ final class Downloader: ObservableObject {
             else if name.isEmpty || name == videoId || name.hasPrefix("http") { name = await YtFind.title(of: videoId) ?? videoId }
             j.title = name
             j.status = "Preparando…"
-            // 3) stream
-            let yt = YouTube(videoID: videoId, methods: [.local, .remote])
-            let streams = try await yt.streams
-            var stream: YouTubeKit.Stream?
-            var ext = "m4a"
-            if j.audio {
-                stream = streams.filterAudioOnly().filter { $0.fileExtension == .m4a }.highestAudioBitrateStream()
-                    ?? streams.filterAudioOnly().highestAudioBitrateStream()
-                if let s = stream, s.fileExtension != .m4a { ext = s.fileExtension.rawValue }
-            } else {
-                stream = streams.filterVideoAndAudio().filter { $0.isNativelyPlayable }.highestResolutionStream()
-                    ?? streams.filterVideoAndAudio().highestResolutionStream()
-                ext = "mp4"
+            // 3) stream: si el vídeo elegido no da audio, se prueban otros resultados
+            var candidates = [videoId]
+            var picked: (YouTubeKit.Stream, String)?
+            var tried = 0
+            while picked == nil && tried < candidates.count {
+                let cid = candidates[tried]; tried += 1
+                picked = await Downloader.stream(for: cid, audio: j.audio)
+                if picked == nil && tried == candidates.count && candidates.count == 1 {
+                    let q = j.query.map { (($0.1 ?? "") + " " + $0.0) } ?? name
+                    let more = await YtFind.webSearch(q).map { $0.id }.filter { $0 != videoId }.prefix(3)
+                    candidates.append(contentsOf: more)
+                }
             }
-            guard let st = stream else { throw DLError.msg("Sin audio disponible") }
+            guard let pk = picked else { throw DLError.msg("Sin audio disponible") }
+            let st = pk.0, ext = pk.1
             // 4) descarga por trozos (YouTube limita la velocidad sin «Range»)
             j.status = "Descargando"
             let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + "." + ext)
@@ -131,6 +131,22 @@ final class Downloader: ObservableObject {
     }
 
     enum DLError: Error { case msg(String) }
+
+    /// Mejor stream de un vídeo: audio m4a, otro audio o, si no hay, el vídeo con sonido.
+    nonisolated static func stream(for id: String, audio: Bool) async -> (YouTubeKit.Stream, String)? {
+        for attempt in 0..<2 {
+            let yt = attempt == 0 ? YouTube(videoID: id, methods: [.local]) : YouTube(videoID: id, methods: [.remote])
+            guard let streams = try? await yt.streams, !streams.isEmpty else { continue }
+            if audio {
+                if let s = streams.filterAudioOnly().filter({ $0.fileExtension == .m4a }).highestAudioBitrateStream() { return (s, "m4a") }
+                if let s = streams.filterAudioOnly().highestAudioBitrateStream(), s.isNativelyPlayable { return (s, s.fileExtension.rawValue) }
+                if let s = streams.filterVideoAndAudio().filter({ $0.isNativelyPlayable }).highestResolutionStream() { return (s, "m4a") }
+            } else {
+                if let s = streams.filterVideoAndAudio().filter({ $0.isNativelyPlayable }).highestResolutionStream() { return (s, "mp4") }
+            }
+        }
+        return nil
+    }
 
     nonisolated private func chunked(_ url: URL, to file: URL, progress: @escaping (Double) -> Void) async throws {
         FileManager.default.createFile(atPath: file.path, contents: nil)

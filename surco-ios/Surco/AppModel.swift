@@ -49,7 +49,16 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private var resumed = false
+
     private func afterLoad() {
+        // descargas del Mix que se cortaron al cerrar la app: se vuelven a pedir
+        if !resumed {
+            resumed = true
+            var changed = false
+            for m in snap.mixes { for ns in m.nuevas ?? [] where ns.requested && !ns.notFound && ns.track == nil && ns.savedId == nil { ns.requested = false; changed = true } }
+            if changed { MixStore.shared.save() }
+        }
         if discover == nil { discover = Discover.cached() }
         refreshDiscover(force: false)
         MixStore.shared.fetch(snap) { [weak self] in self?.reload() }

@@ -304,7 +304,9 @@ struct AlbumDownloadView: View {
         let list = Library.shared.createList(name, album: true)
         if Library.shared.coverURL(list) == nil, let c = rec.cover ?? rec.pic {
             Task {
-                if let img = await ImageCache.shared.load(c.replacingOccurrences(of: "250x250", with: "500x500")) ?? (await ImageCache.shared.load(c)) {
+                var img = await ImageCache.shared.load(c.replacingOccurrences(of: "250x250", with: "500x500"))
+                if img == nil { img = await ImageCache.shared.load(c) }
+                if let img = img {
                     Library.shared.setCover(list, image: img); app.reload()
                 }
             }

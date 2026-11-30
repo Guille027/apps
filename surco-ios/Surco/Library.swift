@@ -296,11 +296,11 @@ final class Library {
         }
     }
 
-    private func renameId(_ old: String, to new: String) {
+    func renameId(_ old: String, to new: String) {
         mutate { s in
+            s.meta[old] = nil
             for k in s.refs.keys { s.refs[k] = s.refs[k]?.map { $0 == old ? new : $0 } }
             for k in s.order.keys { s.order[k] = s.order[k]?.map { $0 == old ? new : $0 } }
-            if let m = s.meta.removeValue(forKey: old) { s.meta[new] = m }
         }
         PlayLog.shared.rename(old, to: new)
     }

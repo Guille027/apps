@@ -123,7 +123,20 @@ final class Downloader: ObservableObject {
                 }
             }
             guard let g = got else { throw lastErr }
-            let tmp = g.0, ext = g.1
+            var tmp = g.0, ext = g.1
+            // calidad elegida (y archivo «normal» con la duración bien)
+            if j.audio {
+                j.status = "Ajustando calidad…"
+                let conv = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
+                do {
+                    try await Transcode.convert(tmp, to: conv, kbps: Quality.current.encode)
+                    try? FileManager.default.removeItem(at: tmp)
+                    tmp = conv; ext = "m4a"
+                } catch {
+                    NSLog("SURCO conversión falló: %@", String(describing: error))
+                    try? FileManager.default.removeItem(at: conv)
+                }
+            }
             let folder = Library.shared.folder(for: j.list)
             let dest = Library.shared.uniqueURL(folder.appendingPathComponent(Library.clean(name) + "." + ext))
             try FileManager.default.moveItem(at: tmp, to: dest)

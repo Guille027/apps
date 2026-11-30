@@ -178,6 +178,7 @@ struct MeView: View {
             }
             .tint(T.p)
             .padding(16).cardBg(16).padding(.horizontal, 18)
+            QualityCard().padding(.horizontal, 18)
             Button { ui.showImport = true } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -229,5 +230,36 @@ struct HourStrip: View {
                     .frame(height: max(4, 54 * Double(hours[h]) / mx))
             }
         }
+    }
+}
+
+
+struct QualityCard: View {
+    @AppStorage("calidad") var calidad = 0
+    @ObservedObject var c = Compressor.shared
+    @State private var used: Int64 = 0
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Calidad de las descargas").font(.dm(15, .semibold)).foregroundColor(T.t1)
+            Picker("", selection: $calidad) {
+                ForEach(Quality.allCases, id: \.rawValue) { q in Text(q.name).tag(q.rawValue) }
+            }.pickerStyle(.segmented)
+            Text(Quality(rawValue: calidad)?.detail ?? "").font(.dm(12.5)).foregroundColor(T.t2)
+            Divider().background(T.stroke)
+            HStack {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Tu música ocupa \(ByteCountFormatter.string(fromByteCount: used, countStyle: .file))").font(.dm(14, .semibold)).foregroundColor(T.t1)
+                    Text("Pasa lo que ya tienes a esta calidad y arregla las duraciones mal puestas.").font(.dm(12.5)).foregroundColor(T.t2)
+                }
+                Spacer()
+                Button { c.running ? c.stop() : c.start() } label: {
+                    Pill(text: c.running ? "Parar" : "Comprimir", fill: c.running ? T.card : T.mint, fg: c.running ? T.t1 : T.bg)
+                }.buttonStyle(.plain)
+            }
+            if c.running && c.total > 0 { ProgressView(value: Double(c.done), total: Double(c.total)).tint(T.p) }
+            if !c.status.isEmpty { Text(c.status).font(.dm(12.5)).foregroundColor(T.t2).lineLimit(2) }
+        }
+        .padding(16).cardBg(16)
+        .task(id: c.running) { used = Library.shared.allItems().reduce(0) { $0 + $1.size } }
     }
 }

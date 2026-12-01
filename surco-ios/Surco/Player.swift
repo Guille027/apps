@@ -24,6 +24,8 @@ final class Player: ObservableObject {
     }
 
     @Published private(set) var buffering = false
+    /// Duración real en streaming (YouTube la manda en el enlace; el archivo «troceado» la calcula mal)
+    private var durOverride: Double?
     private var streamToken = UUID()
 
     @Published private(set) var queue: [QItem] = []
@@ -60,7 +62,8 @@ final class Player: ObservableObject {
             Task { @MainActor in
                 guard let s = self else { return }
                 s.time = t.seconds.isFinite ? t.seconds : 0
-                if let d = s.av.currentItem?.duration.seconds, d.isFinite, d > 0, abs(d - s.duration) > 0.5 { s.duration = d; s.updateNowPlaying() }
+                if let o = s.durOverride { if abs(o - s.duration) > 0.5 { s.duration = o; s.updateNowPlaying() } }
+                else if let d = s.av.currentItem?.duration.seconds, d.isFinite, d > 0, abs(d - s.duration) > 0.5 { s.duration = d; s.updateNowPlaying() }
                 s.evaluate(leaving: false)
             }
         }
@@ -279,6 +282,7 @@ final class Player: ObservableObject {
         }
         try? AVAudioSession.sharedInstance().setActive(true)
         streamToken = UUID()
+        durOverride = nil
         time = 0
         duration = 0
         curId = q.id
@@ -304,6 +308,8 @@ final class Player: ObservableObject {
                     return
                 }
                 if q.id.hasPrefix("nube:") { Library.shared.setCloudVideo(q.id, videoId: r.2) }
+                if let dur = URLComponents(url: r.0, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "dur" })?.value,
+                   let d = Double(dur), d > 0 { self.durOverride = d; self.duration = d }
                 let asset = AVURLAsset(url: r.0, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": r.1]])
                 self.av.replaceCurrentItem(with: AVPlayerItem(asset: asset))
                 if autoplay { self.av.play(); self.isPlaying = true; self.startedAt = Date() }

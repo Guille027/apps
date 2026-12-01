@@ -125,9 +125,11 @@ struct MixTile: View {
 }
 
 /// Disco de vinilo
-struct Vinyl: View {
+struct Vinyl<Center: View>: View {
     var label: Color = T.p
     var spinning: Bool = false
+    /// lo que va en la etiqueta del centro (la portada); gira con el disco
+    @ViewBuilder var center: () -> Center
     @State private var angle: Double = 0
     var body: some View {
         GeometryReader { g in
@@ -144,6 +146,7 @@ struct Vinyl: View {
                     .frame(width: s * 0.78, height: s * 0.78)
                 Circle().fill(LinearGradient(colors: [label, label.opacity(0.65)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .frame(width: s * 0.42, height: s * 0.42)
+                center().frame(width: s * 0.42, height: s * 0.42).clipShape(Circle())
                 Circle().fill(T.bg).frame(width: s * 0.045, height: s * 0.045)
             }
             .frame(width: s, height: s)
@@ -156,6 +159,10 @@ struct Vinyl: View {
     private func spin() {
         withAnimation(.linear(duration: 4).repeatForever(autoreverses: false)) { angle += 360 }
     }
+}
+
+extension Vinyl where Center == EmptyView {
+    init(label: Color = T.p, spinning: Bool = false) { self.label = label; self.spinning = spinning; self.center = { EmptyView() } }
 }
 
 /// Ondas de colores (como el «Wave» de Android)

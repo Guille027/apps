@@ -190,6 +190,7 @@ struct MeView: View {
             }
             .padding(16).cardBg(16).padding(.horizontal, 18)
             QualityCard().padding(.horizontal, 18)
+            SpeedCard().padding(.horizontal, 18)
             Button { ui.showImport = true } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -272,5 +273,30 @@ struct QualityCard: View {
         }
         .padding(16).cardBg(16)
         .task(id: c.running) { used = Library.shared.allItems().reduce(0) { $0 + $1.size } }
+    }
+}
+
+
+/// Qué método de YouTube contesta y cuánto tarda (para afinar el arranque al escuchar sin descargar).
+struct SpeedCard: View {
+    @State private var open = false
+    @State private var lines: [String] = []
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button { lines = Streamer.diag; withAnimation { open.toggle() } } label: {
+                HStack {
+                    Text("Velocidad al escuchar").font(.dm(15, .semibold)).foregroundColor(T.t1)
+                    Spacer()
+                    Image(systemName: open ? "chevron.up" : "chevron.down").foregroundColor(T.t3)
+                }
+            }.buttonStyle(.plain)
+            if open {
+                if lines.isEmpty { Text("Pon una canción sin descargar y vuelve aquí.").font(.dm(12.5)).foregroundColor(T.t2) }
+                ForEach(Array(lines.reversed().enumerated()), id: \.offset) { l in
+                    Text(l.element).font(.system(size: 12.5, design: .monospaced)).foregroundColor(l.element.hasPrefix("✓") ? T.pl : T.t2)
+                }
+            }
+        }
+        .padding(16).frame(maxWidth: .infinity, alignment: .leading).cardBg(16)
     }
 }

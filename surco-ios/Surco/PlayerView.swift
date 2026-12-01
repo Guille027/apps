@@ -147,11 +147,8 @@ struct Turntable: View {
         GeometryReader { g in
             let s = min(g.size.width - 60, g.size.height)
             ZStack {
-                ZStack {
-                    Vinyl(label: T.p, spinning: playing)
+                Vinyl(label: T.p, spinning: playing) {
                     AsyncCover(key: artKey) { AsyncCover(key: "embedded:" + path) { Color.clear } }
-                        .frame(width: s * 0.42, height: s * 0.42).clipShape(Circle())
-                        .rotationEffect(.degrees(0))
                 }
                 .frame(width: s, height: s)
                 .shadow(color: .black.opacity(0.5), radius: 20, y: 10)

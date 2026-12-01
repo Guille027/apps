@@ -331,6 +331,11 @@ final class Player: ObservableObject {
                 let asset = Streamer.asset(r.2, url: r.0, ua: r.1)
                 let item = AVPlayerItem(asset: asset)
                 item.preferredForwardBufferDuration = 3
+                if r.0.absoluteString.contains("m3u8") || r.0.absoluteString.contains("hls_") {
+                    // lista HLS (cliente de iPhone): la variante más ligera, solo hace falta el audio
+                    item.preferredPeakBitRate = 200_000
+                    item.preferredMaximumResolution = CGSize(width: 256, height: 144)
+                }
                 self.av.replaceCurrentItem(with: item)
                 // si el enlace falla, se pide otro una vez
                 self.failObs = item.observe(\.status) { it, _ in

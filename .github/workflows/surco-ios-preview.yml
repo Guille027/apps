@@ -29,8 +29,12 @@ jobs:
           ./tools/seed.sh "$DATA"
           mkdir -p shots
           t() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          t 60 xcrun simctl launch $UDID com.gille.surco -surcoTestStream; sleep 35
+          t 30 xcrun simctl io $UDID screenshot shots/0-stream.png
+          t 30 xcrun simctl terminate $UDID com.gille.surco || true
+          t() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           shot() { t 30 xcrun simctl terminate $UDID com.gille.surco || true; t 60 xcrun simctl launch $UDID com.gille.surco "${@:2}"; sleep 12; t 30 xcrun simctl io $UDID screenshot shots/$1.png; }
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ github.event_name }}" = "nunca" ]; then
           shot 1-inicio
           shot 2-descubrir -surcoTab 1
           shot 3-biblioteca -surcoTab 2
@@ -41,7 +45,7 @@ jobs:
           shot 8-descargas -surcoOpen descargas
           shot 9-pasar -surcoImport
           fi
-          # descargas y Mix con internet (más tiempo)
+          if false; then
           xcrun simctl terminate $UDID com.gille.surco || true
           xcrun simctl launch $UDID com.gille.surco -surcoTestDL; sleep 75
           xcrun simctl io $UDID screenshot shots/10-descargando.png
@@ -55,7 +59,9 @@ jobs:
           xcrun simctl io $UDID screenshot shots/11-mix-nuevas.png
           xcrun simctl launch $UDID com.gille.surco -surcoOpen descargas; sleep 5
           xcrun simctl io $UDID screenshot shots/12-cola-descargas.png
-          ls -R "$DATA/Documents/Listas" > shots/archivos.txt
+          fi
+          shot 5-mix -surcoOpen mix:1
+          shot 3-biblioteca -surcoTab 2
           t 120 xcrun simctl spawn $UDID log show --predicate 'process == "Surco" AND eventMessage CONTAINS "SURCO"' --style compact --last 15m > shots/log.txt 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()

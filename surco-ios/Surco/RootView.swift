@@ -62,6 +62,16 @@ struct SurcoApp: App {
                         }
                     }
                     if a.contains("-surcoImport") { ui.showImport = true }
+                    if a.contains("-surcoTestStream") {
+                        let q = app.streamItem(title: "Never Gonna Give You Up", artist: "Rick Astley", cover: nil, videoId: "dQw4w9WgXcQ", list: nil)
+                        app.playStreams([q], start: 0, label: "Prueba")
+                        ui.showPlayer = true
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 25) { NSLog("SURCO stream tiempo %.1f sonando %d", Player.shared.time, Player.shared.isPlaying ? 1 : 0) }
+                        Task {
+                            do { let r = try await SpotifyImport.fetch("https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M"); NSLog("SURCO spotify %@ %d %@", r.name, r.songs.count, r.songs.first.map { $0.artist + " - " + $0.title } ?? "") }
+                            catch { NSLog("SURCO spotify error %@", String(describing: error)) }
+                        }
+                    }
                     if a.contains("-surcoCompress") {
                         UserDefaults.standard.set(2, forKey: "calidad")
                         Compressor.shared.start()

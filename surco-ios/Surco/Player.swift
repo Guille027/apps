@@ -26,6 +26,11 @@ final class Player: ObservableObject {
     @Published private(set) var buffering = false
     /// Duración real en streaming (YouTube la manda en el enlace; el archivo «troceado» la calcula mal)
     private var durOverride: Double?
+    private var endFired = false
+    private var failObs: NSKeyValueObservation?
+    private var retried = false
+    private var stallCheck: Date?
+    private var lastT: Double = 0
     private var streamToken = UUID()
 
     @Published private(set) var queue: [QItem] = []
@@ -62,14 +67,25 @@ final class Player: ObservableObject {
             Task { @MainActor in
                 guard let s = self else { return }
                 s.time = t.seconds.isFinite ? t.seconds : 0
-                if let o = s.durOverride { if abs(o - s.duration) > 0.5 { s.duration = o; s.updateNowPlaying() } }
+                if let o = s.durOverride {
+                    if abs(o - s.duration) > 0.5 { s.duration = o; s.updateNowPlaying() }
+                    // en streaming el aviso de «fin» a veces no llega: se pasa a la siguiente al llegar al final
+                    if s.isPlaying && s.time >= o - 0.35 && !s.endFired { s.endFired = true; s.ended() }
+                    // atascada cerca del final (YouTube a veces corta unos segundos antes)
+                    if s.isPlaying && abs(s.time - s.lastT) < 0.05 && s.time > o - 10 {
+                        if s.stallCheck == nil { s.stallCheck = Date() }
+                        else if Date().timeIntervalSince(s.stallCheck!) > 3, !s.endFired { s.endFired = true; s.ended() }
+                    } else { s.stallCheck = nil }
+                    s.lastT = s.time
+                }
                 else if let d = s.av.currentItem?.duration.seconds, d.isFinite, d > 0, abs(d - s.duration) > 0.5 { s.duration = d; s.updateNowPlaying() }
                 s.evaluate(leaving: false)
             }
         }
         endObs = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil, queue: .main) { [weak self] n in
             Task { @MainActor in
-                guard let s = self, (n.object as? AVPlayerItem) === s.av.currentItem else { return }
+                guard let s = self, (n.object as? AVPlayerItem) === s.av.currentItem, !s.endFired else { return }
+                s.endFired = true
                 s.ended()
             }
         }
@@ -135,6 +151,7 @@ final class Player: ObservableObject {
 
     func next() {
         guard !order.isEmpty else { return }
+        retried = false
         leaveCurrent()
         if pos + 1 < order.count { pos += 1 }
         else if repeatMode == 1 { pos = 0 }
@@ -256,7 +273,7 @@ final class Player: ObservableObject {
 
     private func ended() {
         evaluate(leaving: true); flush()
-        if repeatMode == 2 { av.seek(to: .zero); av.play(); resetTracking(); return }
+        if repeatMode == 2 { av.seek(to: .zero); av.play(); resetTracking(); endFired = false; return }
         if pos + 1 < order.count || repeatMode == 1 {
             pos = pos + 1 < order.count ? pos + 1 : 0
             load(autoplay: true)
@@ -283,6 +300,7 @@ final class Player: ObservableObject {
         try? AVAudioSession.sharedInstance().setActive(true)
         streamToken = UUID()
         durOverride = nil
+        endFired = false
         time = 0
         duration = 0
         curId = q.id
@@ -311,7 +329,19 @@ final class Player: ObservableObject {
                 if let dur = URLComponents(url: r.0, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "dur" })?.value,
                    let d = Double(dur), d > 0 { self.durOverride = d; self.duration = d }
                 let asset = AVURLAsset(url: r.0, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": r.1]])
-                self.av.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+                let item = AVPlayerItem(asset: asset)
+                item.preferredForwardBufferDuration = 4
+                self.av.replaceCurrentItem(with: item)
+                // si el enlace falla, se pide otro una vez
+                self.failObs = item.observe(\.status) { it, _ in
+                    guard it.status == .failed else { return }
+                    Task { @MainActor in
+                        guard self.current?.id == q.id, !self.retried else { return }
+                        self.retried = true
+                        Streamer.forget(r.2)
+                        self.load(autoplay: true)
+                    }
+                }
                 if autoplay { self.av.play(); self.isPlaying = true; self.startedAt = Date() }
                 self.updateNowPlaying()
                 // modo «descargar»: mientras suena, se baja para tenerla

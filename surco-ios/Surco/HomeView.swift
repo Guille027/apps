@@ -250,7 +250,6 @@ func trackMenu(_ t: Track, from: Coll?) {
     if let k = t.artistKey, app.snap.byKey["artist:" + k] != nil {
         items.append(ActionItem(title: "Ir al artista") { ui.push(.coll("artist:" + k)) })
     }
-    if t.item.cloud { items.append(ActionItem(title: "Descargar al iPhone") { app.downloadCloud(t.id); app.toast("Descargando «\(t.song)»") }) }
     items.append(ActionItem(title: "Añadir a una lista…") { addToListMenu(t) })
     items.append(ActionItem(title: "Mover a otra lista…") { moveMenu(t) })
     if let f = from, !f.special, t.lists.contains(f.key) {

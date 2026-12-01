@@ -9,6 +9,8 @@ enum Streamer {
 
     /// Devuelve (url del audio, user-agent, id del vídeo)
     static func resolve(vid: String?, query: String?) async -> (URL, String, String)? {
+        lock.lock(); let first = !loaded; loaded = true; lock.unlock()
+        if first { loadDisk() }
         var id = vid
         if id == nil, let q = query {
             lock.lock(); id = ids[q]; lock.unlock()
@@ -39,8 +41,34 @@ enum Streamer {
         }
         guard let res = r else { return nil }
         lock.lock(); cache[v] = (res.0, res.1, Date()); lock.unlock()
+        save()
         return (res.0, res.1, v)
     }
+
+    static func forget(_ v: String) { lock.lock(); cache[v] = nil; lock.unlock(); save() }
+
+    // los enlaces valen unas horas: se guardan para que lo ya escuchado arranque al instante
+    private static let store = "surco_enlaces"
+    static func loadDisk() {
+        guard let d = UserDefaults.standard.dictionary(forKey: store) as? [String: [String: Any]] else { return }
+        lock.lock()
+        for (k, v) in d {
+            if let u = (v["u"] as? String).flatMap(URL.init(string:)), let ua = v["a"] as? String, let t = v["t"] as? Double,
+               Date().timeIntervalSince1970 - t < 4 * 3600 { cache[k] = (u, ua, Date(timeIntervalSince1970: t)) }
+        }
+        if let i = UserDefaults.standard.dictionary(forKey: store + "_ids") as? [String: String] { ids = i }
+        lock.unlock()
+    }
+    static func save() {
+        lock.lock()
+        var d: [String: [String: Any]] = [:]
+        for (k, v) in cache where Date().timeIntervalSince(v.2) < 4 * 3600 { d[k] = ["u": v.0.absoluteString, "a": v.1, "t": v.2.timeIntervalSince1970] }
+        let i = ids
+        lock.unlock()
+        UserDefaults.standard.set(d, forKey: store)
+        UserDefaults.standard.set(i.count > 3000 ? [:] : i, forKey: store + "_ids")
+    }
+    private static var loaded = false
 
     /// ¿El enlace deja leer? (YouTube a veces da enlaces que luego responden 403)
     private static func ok(_ u: URL, ua: String) async -> Bool {

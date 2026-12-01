@@ -95,6 +95,11 @@ struct TrackRow: View {
             }
             Spacer(minLength: 4)
             if selected == nil, let tr = trailing { tr }
+            if selected == nil && t.item.cloud {
+                Button { AppModel.shared.downloadCloud(t.id); AppModel.shared.toast("Descargando «\(t.song)»") } label: {
+                    Image(systemName: "arrow.down.circle").font(.system(size: 21)).foregroundColor(T.pl).frame(width: 34, height: 40)
+                }.buttonStyle(.plain)
+            }
             if t.dur > 0 { Text(fmtDur(t.dur)).font(.dm(12.5)).foregroundColor(T.t3) }
             if selected == nil {
                 Button(action: onMore) {

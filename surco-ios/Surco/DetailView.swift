@@ -82,7 +82,11 @@ struct DetailView: View {
                     }
                     .padding(.bottom, 170)
                 }
-                .onAppear { if c.idx >= 0 { app.mixDownload(c, force: false) } }
+                .onAppear {
+                    if c.idx >= 0 { app.mixDownload(c, force: false) }
+                    // las primeras que suenan desde internet, preparadas
+                    for q in app.qitems(Array(c.tracks.filter { $0.item.cloud }.prefix(3))) { Streamer.warm(vid: q.vid, query: q.query) }
+                }
                 if selecting { selectionBars(c) }
             } else {
                 VStack { BackBar(); Spacer(); Text("Esta lista ya no existe").foregroundColor(T.t2); Spacer() }

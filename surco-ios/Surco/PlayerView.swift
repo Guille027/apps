@@ -73,7 +73,9 @@ struct PlayerView: View {
                         HStack {
                             Text(fmtDur(scrub ?? p.time).isEmpty ? "0:00" : fmtDur(scrub ?? p.time))
                             Spacer()
+                            if p.buffering { Text("Cargando…") } else {
                             Text(p.duration > 0 ? "-" + fmtDur(max(0, p.duration - (scrub ?? p.time))) : "")
+                        }
                         }
                         .font(.dm(13)).foregroundColor(T.t2)
                     }

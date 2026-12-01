@@ -55,9 +55,12 @@ struct OnlineSearchView: View {
                 Text((Engine.titleArtist(v.title) ?? v.channel) + (v.length.isEmpty ? "" : " · " + v.length)).font(.dm(12.5)).foregroundColor(T.t2).lineLimit(1)
             }
             Spacer(minLength: 4)
+            Button { save(v, list: nil, cloud: app.nube) } label: {
+                Image(systemName: app.nube ? "plus.circle" : "arrow.down.circle").font(.system(size: 22)).foregroundColor(T.pl).frame(width: 36, height: 44)
+            }.buttonStyle(.plain)
             Button {
                 ui.actions(Engine.song(v.title), [
-                    ActionItem(title: app.nube ? "Guardar (sin descargar)" : "Descargar") { save(v, list: nil) },
+                    ActionItem(title: app.nube ? "Descargar" : "Guardar sin descargar") { save(v, list: nil, cloud: !app.nube) },
                     ActionItem(title: "Guardar en una lista…") { chooseList(v) },
                     ActionItem(title: "Reproducir a continuación") { Player.shared.add([item(v)], next: true); app.toast("Sonará a continuación") },
                     ActionItem(title: "Añadir a la cola") { Player.shared.add([item(v)]); app.toast("Añadida a la cola") },
@@ -80,8 +83,8 @@ struct OnlineSearchView: View {
         Player.QItem(id: "tmp:" + v.id, path: "", title: v.title, sub: v.channel, isAudio: true, vid: v.id, cover: v.thumb, dlList: nil)
     }
 
-    func save(_ v: YtFind.Video, list: String?) {
-        if app.nube {
+    func save(_ v: YtFind.Video, list: String?, cloud: Bool? = nil) {
+        if cloud ?? app.nube {
             Library.shared.addCloud(title: v.title, cover: v.thumb, videoId: v.id, list: list)
             app.reload(); app.toast(list.map { "Guardada en «\($0)»" } ?? "Guardada")
         } else {

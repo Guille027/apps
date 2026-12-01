@@ -328,9 +328,9 @@ final class Player: ObservableObject {
                 if q.id.hasPrefix("nube:") { Library.shared.setCloudVideo(q.id, videoId: r.2) }
                 if let dur = URLComponents(url: r.0, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "dur" })?.value,
                    let d = Double(dur), d > 0 { self.durOverride = d; self.duration = d }
-                let asset = AVURLAsset(url: r.0, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": r.1]])
+                let asset = Streamer.asset(r.2, url: r.0, ua: r.1)
                 let item = AVPlayerItem(asset: asset)
-                item.preferredForwardBufferDuration = 4
+                item.preferredForwardBufferDuration = 3
                 self.av.replaceCurrentItem(with: item)
                 // si el enlace falla, se pide otro una vez
                 self.failObs = item.observe(\.status) { it, _ in

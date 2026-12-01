@@ -11,6 +11,8 @@ struct PlayerView: View {
     @State private var addTo: [Track] = []
     @State private var showLists = false
     @State private var dragY: CGFloat = 0
+    @State private var showSave = false
+    @State private var saved: Set<String> = []
 
     var body: some View {
         ZStack {
@@ -31,7 +33,7 @@ struct PlayerView: View {
 
                     Spacer(minLength: 10)
                     if q.isAudio {
-                        Turntable(playing: p.isPlaying, artKey: app.artKey(forTrackId: q.id), path: q.path)
+                        Turntable(playing: p.isPlaying, artKey: app.artKey(forTrackId: q.id) ?? q.cover ?? q.vid.map { "https://i.ytimg.com/vi/\($0)/hqdefault.jpg" }, path: q.path)
                             .frame(maxWidth: .infinity).frame(height: 360)
                     } else {
                         VideoPlayer(player: p.av).frame(height: 240).clipShape(RoundedRectangle(cornerRadius: 14)).padding(.horizontal, 16)
@@ -48,6 +50,17 @@ struct PlayerView: View {
                             .font(.dm(16)).foregroundColor(T.t2)
                         }
                         Spacer(minLength: 4)
+                        if app.snap.byId[q.id] == nil && q.isStream {
+                            // suena desde internet y no está guardada: guardarla desde aquí
+                            Button { showSave = true } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: saved.contains(q.id) ? "checkmark" : "plus").font(.system(size: 14, weight: .bold))
+                                    Text(saved.contains(q.id) ? "Guardada" : "Guardar").font(.dm(14, .bold))
+                                }
+                                .foregroundColor(T.bg).padding(.horizontal, 14).padding(.vertical, 9)
+                                .background(Capsule().fill(saved.contains(q.id) ? T.pl.opacity(0.6) : T.mint))
+                            }.buttonStyle(.plain)
+                        }
                         if app.snap.byId[q.id] != nil {
                             Button {
                                 if let t = app.snap.byId[q.id] { addTo = [t]; showLists = true }
@@ -112,6 +125,9 @@ struct PlayerView: View {
         }
         .sheet(isPresented: $showQueue) { QueueView().environmentObject(app) }
         .sheet(isPresented: $showLists) { ListsSheet(tracks: addTo).environmentObject(app) }
+        .sheet(isPresented: $showSave) {
+            if let q = p.current { SaveStreamSheet(q: q) { saved.insert(q.id) }.environmentObject(app) }
+        }
         .overlay(alignment: .top) {
             if let t = app.toastText {
                 Text(t).font(.dm(14, .medium)).foregroundColor(T.bg)

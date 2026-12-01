@@ -85,7 +85,7 @@ struct DetailView: View {
                 .onAppear {
                     if c.idx >= 0 { app.mixDownload(c, force: false) }
                     // las primeras que suenan desde internet, preparadas
-                    for q in app.qitems(Array(c.tracks.filter { $0.item.cloud }.prefix(3))) { Streamer.warm(vid: q.vid, query: q.query) }
+                    for q in app.qitems(Array(c.tracks.filter { $0.item.cloud }.prefix(6))) { Streamer.warm(vid: q.vid, query: q.query) }
                 }
                 if selecting { selectionBars(c) }
             } else {

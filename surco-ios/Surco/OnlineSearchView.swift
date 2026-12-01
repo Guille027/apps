@@ -116,7 +116,8 @@ struct OnlineSearchView: View {
             results = r
             loading = false
             if r.isEmpty { msg = "Sin resultados (¿hay internet?)." }
-            for v in r.prefix(2) { Streamer.warm(vid: v.id, query: nil) }
+            // los primeros resultados quedan listos para sonar al tocarlos
+            for (i, v) in r.prefix(6).enumerated() { Streamer.warm(vid: v.id, query: nil, preload: i < 3) }
         }
     }
 }

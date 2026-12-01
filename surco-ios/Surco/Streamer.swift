@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 
 /// Consigue el enlace para escuchar una canción desde YouTube sin descargarla.
 /// Prueba a la vez el cliente VR (muy rápido) y YouTubeKit, y se queda con el primero que responda.
@@ -9,6 +10,20 @@ enum Streamer {
 
     /// Devuelve (url del audio, user-agent, id del vídeo)
     static func resolve(vid: String?, query: String?) async -> (URL, String, String)? {
+        // si ya se está preparando (p. ej. al salir los resultados), se espera a esa misma petición
+        let key = vid ?? query ?? ""
+        lock.lock()
+        if let t = inflight[key] { lock.unlock(); return await t.value }
+        let t = Task<(URL, String, String)?, Never> { await resolveNow(vid: vid, query: query) }
+        inflight[key] = t
+        lock.unlock()
+        let r = await t.value
+        lock.lock(); inflight[key] = nil; lock.unlock()
+        return r
+    }
+    private static var inflight: [String: Task<(URL, String, String)?, Never>] = [:]
+
+    private static func resolveNow(vid: String?, query: String?) async -> (URL, String, String)? {
         lock.lock(); let first = !loaded; loaded = true; lock.unlock()
         if first { loadDisk() }
         var id = vid
@@ -26,11 +41,14 @@ enum Streamer {
         lock.lock()
         if let c = cache[v], Date().timeIntervalSince(c.2) < 4 * 3600 { lock.unlock(); return (c.0, c.1, v) }
         lock.unlock()
+        lock.lock(); let skipVR = badVR.contains(v); lock.unlock()
         let r: (URL, String)? = await withTaskGroup(of: (URL, String)?.self) { g in
-            g.addTask {
-                // cliente VR: una sola petición; se comprueba que el enlace responde
-                guard let s = await Downloader.vrStream(v, audio: true), await ok(s.0, ua: s.2) else { return nil }
-                return (s.0, s.2)
+            if !skipVR {
+                g.addTask {
+                    // cliente VR: una sola petición, sin comprobaciones extra (si luego falla, se reintenta sin él)
+                    guard let s = await Downloader.vrStream(v, audio: true) else { return nil }
+                    return (s.0, s.2)
+                }
             }
             g.addTask {
                 guard let s = await Downloader.kitStream(v, audio: true) else { return nil }
@@ -45,7 +63,30 @@ enum Streamer {
         return (res.0, res.1, v)
     }
 
-    static func forget(_ v: String) { lock.lock(); cache[v] = nil; lock.unlock(); save() }
+    static func forget(_ v: String) {
+        lock.lock(); cache[v] = nil; assets[v] = nil; badVR.insert(v); lock.unlock(); save()
+    }
+    private static var badVR: Set<String> = []
+
+    // reproductor medio preparado: el audio ya conectado y comprobado antes de tocarlo
+    private static var assets: [String: (AVURLAsset, URL, Date)] = [:]
+
+    /// El AVURLAsset ya cargado para ese enlace (si se preparó antes), o uno nuevo.
+    static func asset(_ v: String, url: URL, ua: String) -> AVURLAsset {
+        lock.lock(); defer { lock.unlock() }
+        if let a = assets[v], a.1 == url { return a.0 }
+        return AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": ua]])
+    }
+
+    private static func preload(_ v: String, url: URL, ua: String) async {
+        lock.lock()
+        if let a = assets[v], a.1 == url { lock.unlock(); return }
+        let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": ua]])
+        assets[v] = (asset, url, Date())
+        if assets.count > 8, let old = assets.min(by: { $0.value.2 < $1.value.2 })?.key { assets[old] = nil }
+        lock.unlock()
+        _ = try? await asset.load(.isPlayable, .duration)
+    }
 
     // los enlaces valen unas horas: se guardan para que lo ya escuchado arranque al instante
     private static let store = "surco_enlaces"
@@ -80,7 +121,10 @@ enum Streamer {
     }
 
     /// Prepara de antemano (la siguiente de la cola, los primeros resultados de una búsqueda…)
-    static func warm(vid: String?, query: String?) {
-        Task.detached(priority: .utility) { _ = await resolve(vid: vid, query: query) }
+    static func warm(vid: String?, query: String?, preload: Bool = true) {
+        Task.detached(priority: .userInitiated) {
+            guard let r = await resolve(vid: vid, query: query) else { return }
+            if preload { await Self.preload(r.2, url: r.0, ua: r.1) }
+        }
     }
 }

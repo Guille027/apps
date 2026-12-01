@@ -137,3 +137,82 @@ struct SongPicker: View {
 
     func toggle(_ t: Track) { if chosen.contains(t.id) { chosen.remove(t.id) } else { chosen.insert(t.id) } }
 }
+
+/// Guardar algo que suena desde internet (búsqueda, Spotify, nuevas del Mix…) sin salir del reproductor.
+struct SaveStreamSheet: View {
+    @EnvironmentObject var app: AppModel
+    @Environment(\.dismiss) var dismiss
+    let q: Player.QItem
+    var onSaved: () -> Void
+    @State private var cloud = AppModel.shared.nube
+    @State private var newName = ""
+    @State private var askNew = false
+
+    var body: some View {
+        let all = (app.snap.lists + app.snap.albums).filter { !MixStore.isTemp($0.key) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        NavigationStack {
+            List {
+                Section {
+                    Picker("", selection: $cloud) {
+                        Text("Sin descargar").tag(true)
+                        Text("Descargar").tag(false)
+                    }.pickerStyle(.segmented)
+                }
+                Section {
+                    Button { askNew = true } label: { Label("Nueva lista", systemImage: "plus").foregroundColor(T.pl) }
+                    row("Descubiertas", icon: "sparkles", key: "Descubiertas")
+                    row(AppModel.favs, icon: "heart.fill", key: AppModel.favs)
+                }
+                Section("Guardar en") {
+                    ForEach(all.filter { $0.key != AppModel.favs && $0.key != "Descubiertas" }) { c in
+                        row(c.name, icon: c.album ? "opticaldisc" : "music.note.list", key: c.key)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(T.bg)
+            .navigationTitle(Engine.song(q.title))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancelar") { dismiss() } } }
+            .alert("Nueva lista", isPresented: $askNew) {
+                TextField("Nombre", text: $newName)
+                Button("Cancelar", role: .cancel) {}
+                Button("Crear") {
+                    let n = newName.trimmingCharacters(in: .whitespaces)
+                    guard !n.isEmpty else { return }
+                    save(Library.shared.createList(n))
+                }
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+
+    func row(_ name: String, icon: String, key: String) -> some View {
+        Button { save(key) } label: {
+            HStack {
+                Image(systemName: icon).foregroundColor(key == AppModel.favs ? T.pink : T.p).frame(width: 26)
+                Text(name).foregroundColor(T.t1)
+            }
+        }
+    }
+
+    func save(_ list: String?) {
+        var artist = "", title = q.title
+        if let qq = q.query, let bar = qq.firstIndex(of: "|") {
+            artist = String(qq[..<bar]); title = String(qq[qq.index(after: bar)...])
+        }
+        let full = q.vid != nil || artist.isEmpty ? q.title : "\(artist) - \(title)"
+        if cloud {
+            _ = Library.shared.addCloud(title: full, cover: q.cover, videoId: q.vid, list: list, secs: Player.shared.duration)
+            app.reload()
+            app.toast("Guardada en «\(list ?? "Tu música")» ☁")
+        } else {
+            if let v = q.vid { _ = Downloader.shared.add(videoId: v, title: full, list: list, cover: q.cover) }
+            else { _ = Downloader.shared.add(query: (title, artist.isEmpty ? nil : artist), title: full, list: list, cover: q.cover) }
+            app.toast("Descargando en «\(list ?? "Tu música")»")
+        }
+        onSaved()
+        dismiss()
+    }
+}

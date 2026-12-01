@@ -1,0 +1,119 @@
+import SwiftUI
+
+/// Buscador de Inicio: busca canciones en internet y suenan al tocarlas.
+/// (Para buscar entre las tuyas está la lupa de la Biblioteca.)
+struct OnlineSearchView: View {
+    @EnvironmentObject var app: AppModel
+    @EnvironmentObject var ui: UiState
+    @ObservedObject var player = Player.shared
+    @State private var q = ""
+    @State private var results: [YtFind.Video] = []
+    @State private var loading = false
+    @State private var msg: String?
+    @State private var task: Task<Void, Never>?
+    @FocusState private var focus: Bool
+
+    var body: some View {
+        ZStack {
+            GlowBg()
+            VStack(spacing: 0) {
+                HStack(spacing: 4) {
+                    BackBar().frame(width: 50)
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundColor(T.t2)
+                        TextField("", text: $q, prompt: Text("¿Qué quieres escuchar?").foregroundColor(T.t3))
+                            .font(.dm(16)).foregroundColor(T.t1).focused($focus).submitLabel(.search)
+                            .autocorrectionDisabled()
+                            .onSubmit { run(now: true) }
+                            .onChange(of: q) { _ in run(now: false) }
+                        if !q.isEmpty { Button { q = ""; results = [] } label: { Image(systemName: "xmark.circle.fill").foregroundColor(T.t3) }.buttonStyle(.plain) }
+                    }
+                    .padding(.horizontal, 14).frame(height: 46)
+                    .background(Capsule().fill(Color.white.opacity(0.09)))
+                }
+                .padding(.trailing, 16).padding(.top, 4)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        if loading && results.isEmpty { ProgressView().tint(T.pl).padding(30).frame(maxWidth: .infinity) }
+                        if let m = msg { Text(m).font(.dm(14)).foregroundColor(T.t2).padding(20) }
+                        ForEach(Array(results.enumerated()), id: \.element.id) { i, v in row(v, i) }
+                    }
+                    .padding(.top, 8).padding(.bottom, 170)
+                }
+            }
+        }
+        .onAppear { focus = true }
+    }
+
+    func row(_ v: YtFind.Video, _ i: Int) -> some View {
+        let playing = player.current?.vid == v.id
+        return HStack(spacing: 12) {
+            AsyncCover(key: v.thumb) { RoundedRectangle(cornerRadius: 6).fill(T.card) }
+                .frame(width: 54, height: 54).clipShape(RoundedRectangle(cornerRadius: 6))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Engine.song(v.title)).font(.dm(15, .semibold)).foregroundColor(playing ? T.pl : T.t1).lineLimit(1)
+                Text((Engine.titleArtist(v.title) ?? v.channel) + (v.length.isEmpty ? "" : " · " + v.length)).font(.dm(12.5)).foregroundColor(T.t2).lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            Button {
+                ui.actions(Engine.song(v.title), [
+                    ActionItem(title: app.nube ? "Guardar (sin descargar)" : "Descargar") { save(v, list: nil) },
+                    ActionItem(title: "Guardar en una lista…") { chooseList(v) },
+                    ActionItem(title: "Reproducir a continuación") { Player.shared.add([item(v)], next: true); app.toast("Sonará a continuación") },
+                    ActionItem(title: "Añadir a la cola") { Player.shared.add([item(v)]); app.toast("Añadida a la cola") },
+                ])
+            } label: {
+                Image(systemName: "ellipsis").rotationEffect(.degrees(90)).foregroundColor(T.t3).frame(width: 34, height: 44)
+            }.buttonStyle(.plain)
+        }
+        .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focus = false
+            // suena desde esa y siguen las demás resultados
+            let items = results.map(item)
+            app.playStreams(items, start: i, label: "Búsqueda: \(q)")
+        }
+    }
+
+    func item(_ v: YtFind.Video) -> Player.QItem {
+        Player.QItem(id: "tmp:" + v.id, path: "", title: v.title, sub: v.channel, isAudio: true, vid: v.id, cover: v.thumb, dlList: nil)
+    }
+
+    func save(_ v: YtFind.Video, list: String?) {
+        if app.nube {
+            Library.shared.addCloud(title: v.title, cover: v.thumb, videoId: v.id, list: list)
+            app.reload(); app.toast(list.map { "Guardada en «\($0)»" } ?? "Guardada")
+        } else {
+            _ = Downloader.shared.add(videoId: v.id, title: v.title, list: list)
+            app.toast("Descargando «\(Engine.song(v.title))»")
+        }
+    }
+
+    func chooseList(_ v: YtFind.Video) {
+        let all = (app.snap.lists + app.snap.albums).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        var items = all.map { c in ActionItem(title: (c.album ? "Álbum · " : "") + c.name) { save(v, list: c.key) } }
+        items.insert(ActionItem(title: "Nueva lista…") {
+            ui.prompt("Nueva lista", placeholder: "Nombre") { n in if !n.isEmpty { save(v, list: Library.shared.createList(n)) } }
+        }, at: 0)
+        ui.actions("Guardar en…", items)
+    }
+
+    /// Busca mientras escribes (con una pequeña pausa) y deja preparados los primeros resultados.
+    func run(now: Bool) {
+        task?.cancel()
+        let s = q.trimmingCharacters(in: .whitespaces)
+        guard s.count >= 2 else { if s.isEmpty { results = [] }; return }
+        task = Task {
+            if !now { try? await Task.sleep(nanoseconds: 450_000_000) }
+            if Task.isCancelled { return }
+            loading = true; msg = nil
+            let r = await YtFind.webSearch(s)
+            if Task.isCancelled { return }
+            results = r
+            loading = false
+            if r.isEmpty { msg = "Sin resultados (¿hay internet?)." }
+            for v in r.prefix(2) { Streamer.warm(vid: v.id, query: nil) }
+        }
+    }
+}

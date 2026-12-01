@@ -1,31 +1,57 @@
 import Foundation
 
 /// Consigue el enlace para escuchar una canción desde YouTube sin descargarla.
+/// Prueba a la vez el cliente VR (muy rápido) y YouTubeKit, y se queda con el primero que responda.
 enum Streamer {
     private static var cache: [String: (URL, String, Date)] = [:]
+    private static var ids: [String: String] = [:]          // búsqueda → vídeo
     private static let lock = NSLock()
 
     /// Devuelve (url del audio, user-agent, id del vídeo)
     static func resolve(vid: String?, query: String?) async -> (URL, String, String)? {
         var id = vid
         if id == nil, let q = query {
-            let parts = q.components(separatedBy: "|")
-            let artist = parts.count > 1 ? parts[0] : nil
-            let title = parts.count > 1 ? parts[1] : q
-            id = await YtFind.find(title: title, artist: artist)?.id
+            lock.lock(); id = ids[q]; lock.unlock()
+            if id == nil {
+                let parts = q.components(separatedBy: "|")
+                let artist = parts.count > 1 ? parts[0] : nil
+                let title = parts.count > 1 ? parts[1] : q
+                id = await YtFind.find(title: title, artist: artist?.isEmpty == true ? nil : artist)?.id
+                if let v = id { lock.lock(); ids[q] = v; lock.unlock() }
+            }
         }
         guard let v = id else { return nil }
         lock.lock()
         if let c = cache[v], Date().timeIntervalSince(c.2) < 4 * 3600 { lock.unlock(); return (c.0, c.1, v) }
         lock.unlock()
-        let s: (URL, String, String)?
-        if let k = await Downloader.kitStream(v, audio: true) { s = k } else { s = await Downloader.vrStream(v, audio: true) }
-        guard let r = s else { return nil }
-        lock.lock(); cache[v] = (r.0, r.2, Date()); lock.unlock()
-        return (r.0, r.2, v)
+        let r: (URL, String)? = await withTaskGroup(of: (URL, String)?.self) { g in
+            g.addTask {
+                // cliente VR: una sola petición; se comprueba que el enlace responde
+                guard let s = await Downloader.vrStream(v, audio: true), await ok(s.0, ua: s.2) else { return nil }
+                return (s.0, s.2)
+            }
+            g.addTask {
+                guard let s = await Downloader.kitStream(v, audio: true) else { return nil }
+                return (s.0, s.2)
+            }
+            for await x in g { if let x = x { g.cancelAll(); return x } }
+            return nil
+        }
+        guard let res = r else { return nil }
+        lock.lock(); cache[v] = (res.0, res.1, Date()); lock.unlock()
+        return (res.0, res.1, v)
     }
 
-    /// Prepara de antemano la siguiente (para que no haya espera entre canciones).
+    /// ¿El enlace deja leer? (YouTube a veces da enlaces que luego responden 403)
+    private static func ok(_ u: URL, ua: String) async -> Bool {
+        var req = URLRequest(url: u, timeoutInterval: 5)
+        req.setValue("bytes=0-1023", forHTTPHeaderField: "Range")
+        req.setValue(ua, forHTTPHeaderField: "User-Agent")
+        guard let r = try? await URLSession.shared.data(for: req), let h = r.1 as? HTTPURLResponse else { return false }
+        return h.statusCode == 200 || h.statusCode == 206
+    }
+
+    /// Prepara de antemano (la siguiente de la cola, los primeros resultados de una búsqueda…)
     static func warm(vid: String?, query: String?) {
         Task.detached(priority: .utility) { _ = await resolve(vid: vid, query: query) }
     }

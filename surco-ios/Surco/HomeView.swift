@@ -60,10 +60,10 @@ struct HomeView: View {
     }
 
     var searchBar: some View {
-        Button { ui.push(.search) } label: {
+        Button { ui.push(.online) } label: {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .semibold))
-                Text("Buscar canciones, artistas o listas").font(.dm(16))
+                Text("¿Qué quieres escuchar?").font(.dm(16))
                 Spacer()
             }
             .foregroundColor(T.t2)

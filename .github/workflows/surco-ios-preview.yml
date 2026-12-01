@@ -29,9 +29,10 @@ jobs:
           ./tools/seed.sh "$DATA"
           mkdir -p shots
           t() { perl -e 'alarm shift; exec @ARGV' "$@"; }
-          t 60 xcrun simctl launch $UDID com.gille.surco -surcoTestStream; sleep 35
+          set +e
+          t 90 xcrun simctl launch $UDID com.gille.surco -surcoTestStream; echo "launch: $?"; sleep 35
           t 30 xcrun simctl io $UDID screenshot shots/0-stream.png
-          t 30 xcrun simctl terminate $UDID com.gille.surco || true
+          t 30 xcrun simctl terminate $UDID com.gille.surco
           t() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           shot() { t 30 xcrun simctl terminate $UDID com.gille.surco || true; t 60 xcrun simctl launch $UDID com.gille.surco "${@:2}"; sleep 12; t 30 xcrun simctl io $UDID screenshot shots/$1.png; }
           if [ "${{ github.event_name }}" = "nunca" ]; then
@@ -62,7 +63,9 @@ jobs:
           fi
           shot 5-mix -surcoOpen mix:1
           shot 3-biblioteca -surcoTab 2
-          t 120 xcrun simctl spawn $UDID log show --predicate 'process == "Surco" AND eventMessage CONTAINS "SURCO"' --style compact --last 15m > shots/log.txt 2>&1 || true
+          cp ~/Library/Logs/DiagnosticReports/Surco* shots/ 2>/dev/null
+          t 120 xcrun simctl spawn $UDID log show --predicate 'process == "Surco" AND eventMessage CONTAINS "SURCO"' --style compact --last 15m > shots/log.txt 2>&1
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -87,8 +87,11 @@ struct TrackRow: View {
             TrackThumb(t: t, ctx: ctx)
             VStack(alignment: .leading, spacing: 3) {
                 Text(t.song).font(.dm(15, .semibold)).foregroundColor(playing ? T.pl : T.t1).lineLimit(1)
-                Text(sub ?? ((t.artist ?? Library.shared.label(t.item.list)) + (t.audio ? "" : " · vídeo")))
-                    .font(.dm(12.5)).foregroundColor(subColor).lineLimit(1)
+                HStack(spacing: 4) {
+                    if t.item.cloud { Image(systemName: "icloud").font(.system(size: 11, weight: .semibold)).foregroundColor(T.pl) }
+                    Text(sub ?? ((t.artist ?? Library.shared.label(t.item.list)) + (t.audio ? "" : " · vídeo")))
+                        .font(.dm(12.5)).foregroundColor(subColor).lineLimit(1)
+                }
             }
             Spacer(minLength: 4)
             if selected == nil, let tr = trailing { tr }

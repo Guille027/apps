@@ -66,8 +66,9 @@ struct DetailView: View {
                                          selected: selecting ? selected.contains(t.id) : nil,
                                          onTap: {
                                             if selecting { toggle(t); return }
+                                            if c.idx >= 0 { app.playMix(c, startId: t.id, shuffle: false); return }
                                             let i = c.tracks.firstIndex(of: t) ?? 0
-                                            app.play(c.tracks, start: i, label: c.idx >= 0 ? c.name : Library.shared.label(c.key), source: c.key)
+                                            app.play(c.tracks, start: i, label: Library.shared.label(c.key), source: c.key)
                                          },
                                          onMore: { trackMenu(t, from: c) },
                                          onLong: {
@@ -143,6 +144,13 @@ struct DetailView: View {
                     selAction("minus.circle", "Quitar") {
                         for t in chosenTracks { Library.shared.removeFromList(t.item, list: c.key) }
                         app.toast("Quitadas de «\(c.name)»"); selecting = false; selected = []; app.reload()
+                    }
+                }
+                if chosenTracks.contains(where: { $0.item.cloud }) {
+                    selAction("arrow.down.circle", "Descargar") {
+                        let cl = chosenTracks.filter { $0.item.cloud }
+                        for t in cl { app.downloadCloud(t.id) }
+                        app.toast("Descargando \(songs(cl.count))"); selecting = false; selected = []
                     }
                 }
                 selAction("trash", "Borrar", tint: T.pink) { confirmDelete = true }
@@ -254,9 +262,11 @@ struct DetailView: View {
     func pendingRow(_ ns: NewSong, _ n: Int, _ c: Coll) -> some View {
         let st: String = ns.notFound ? "No se encontró en YouTube"
             : ns.requested ? "Descargando…"
-            : (app.mixWifi && !MixStore.onWifi) ? "Se bajará con WiFi" : "Por descargar"
+            : (app.mixWifi && !MixStore.onWifi) ? "Se bajará con WiFi · tócala y suena ya" : "Tócala y suena ya"
+        let sid = app.streamItem(title: ns.title, artist: ns.artist, cover: ns.cover, list: MixStore.tempList(c.idx + 1)).id
+        let playing = Player.shared.current?.id == sid
         return HStack(spacing: 12) {
-            Text("\(n)").font(.dm(13.5, .medium)).foregroundColor(T.t3).frame(width: 24)
+            Text("\(n)").font(.dm(13.5, .medium)).foregroundColor(playing ? T.pl : T.t3).frame(width: 24)
             AsyncCover(key: ns.cover) { RoundedRectangle(cornerRadius: 6).fill(T.card) }
                 .frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 6))
             VStack(alignment: .leading, spacing: 3) {
@@ -264,9 +274,12 @@ struct DetailView: View {
                 Text(ns.artist + " · " + st).font(.dm(12.5)).foregroundColor(T.t3).lineLimit(1)
             }
             Spacer()
+            if !ns.notFound { Image(systemName: "play.circle").font(.system(size: 20)).foregroundColor(T.t2).padding(.trailing, 8) }
         }
         .padding(.horizontal, 16).padding(.vertical, 6)
-        .opacity(0.55)
+        .opacity(playing ? 1 : 0.6)
+        .contentShape(Rectangle())
+        .onTapGesture { if !ns.notFound && !selecting { app.playMix(c, startId: sid, shuffle: false) } }
     }
 
     func saveMenu(_ ns: NewSong, _ t: Track) {

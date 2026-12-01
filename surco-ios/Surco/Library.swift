@@ -11,6 +11,25 @@ struct Item: Hashable {
     let added: Date
     let isAudio: Bool
     let size: Int64
+    var cloud = false       // canción «en la nube»: no está en el móvil, suena desde YouTube
+}
+
+/// Canción guardada sin descargar.
+struct CloudSong: Codable, Hashable {
+    var id: String              // "nube:…"
+    var title: String           // "Artista - Canción"
+    var cover: String?
+    var videoId: String?
+    var list: String?           // su lista principal (como la carpeta de un archivo)
+    var added: Double
+    var secs: Double = 0
+
+    static func makeId(videoId: String?, title: String) -> String {
+        if let v = videoId { return "nube:" + v }
+        return "nube:" + Engine.normKey(title).prefix(80)
+    }
+    var artist: String? { Engine.titleArtist(title) }
+    var song: String { Engine.song(title) }
 }
 
 /// Guarda la música en Documentos (visible en la app Archivos → «En mi iPhone» → Surco)
@@ -41,6 +60,22 @@ final class Library {
         var folders: [String: [String]] = [:]
         var folderOrder: [String] = []
         var meta: [String: [String]] = [:]   // id → [duración, artista]
+        var cloud: [CloudSong] = []
+        var cloudDone: [String: String] = [:]   // id en la nube → archivo cuando se descarga
+
+        init() {}
+        init(from d: Decoder) throws {
+            let c = try d.container(keyedBy: CodingKeys.self)
+            albums = (try? c.decode([String].self, forKey: .albums)) ?? []
+            refs = (try? c.decode([String: [String]].self, forKey: .refs)) ?? [:]
+            order = (try? c.decode([String: [String]].self, forKey: .order)) ?? [:]
+            created = (try? c.decode([String: Double].self, forKey: .created)) ?? [:]
+            folders = (try? c.decode([String: [String]].self, forKey: .folders)) ?? [:]
+            folderOrder = (try? c.decode([String].self, forKey: .folderOrder)) ?? []
+            meta = (try? c.decode([String: [String]].self, forKey: .meta)) ?? [:]
+            cloud = (try? c.decode([CloudSong].self, forKey: .cloud)) ?? []
+            cloudDone = (try? c.decode([String: String].self, forKey: .cloudDone)) ?? [:]
+        }
     }
     private(set) var state = State()
 
@@ -81,8 +116,15 @@ final class Library {
             .sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }
     }
 
+    func cloudSong(_ id: String) -> CloudSong? { state.cloud.first { $0.id == id } }
+
+    private func cloudItem(_ c: CloudSong) -> Item {
+        Item(id: c.id, url: URL(string: "surco-nube://" + (c.id.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "x"))!,
+             title: c.title, list: c.list, added: Date(timeIntervalSince1970: c.added), isAudio: true, size: 0, cloud: true)
+    }
+
     func allItems() -> [Item] {
-        var out: [Item] = []
+        var out: [Item] = state.cloud.map(cloudItem)
         func scan(_ dir: URL, list: String?) {
             guard let en = fm.enumerator(at: dir, includingPropertiesForKeys: [.isRegularFileKey, .creationDateKey, .fileSizeKey], options: [.skipsHiddenFiles]) else { return }
             for case let u as URL in en {
@@ -126,7 +168,7 @@ final class Library {
             return res
         } else if key == Library.LOOSE {
             let referenced = Set(state.refs.values.flatMap { $0 })
-            res = all.filter { $0.list == nil && !referenced.contains($0.id) }
+            res = all.filter { $0.list == nil && !$0.cloud && !referenced.contains($0.id) }
         } else {
             let refs = Set(state.refs[key] ?? [])
             res = all.filter { $0.list == key || refs.contains($0.id) }
@@ -197,6 +239,10 @@ final class Library {
     /// Mueve el archivo a otra lista (carpeta).
     @discardableResult
     func move(_ item: Item, to list: String?) -> String? {
+        if item.cloud {
+            mutate { s in if let i = s.cloud.firstIndex(where: { $0.id == item.id }) { s.cloud[i].list = list } }
+            return item.id
+        }
         let dest = uniqueURL(folder(for: list).appendingPathComponent(item.url.lastPathComponent))
         do {
             try fm.moveItem(at: item.url, to: dest)
@@ -221,8 +267,9 @@ final class Library {
     }
 
     func delete(_ item: Item) {
-        try? fm.removeItem(at: item.url)
+        if !item.cloud { try? fm.removeItem(at: item.url) }
         mutate { s in
+            s.cloud.removeAll { $0.id == item.id }
             for k in s.refs.keys { s.refs[k]?.removeAll { $0 == item.id } }
             s.meta[item.id] = nil
         }
@@ -238,6 +285,8 @@ final class Library {
         }
         try? fm.removeItem(at: dir)
         mutate { s in
+            if keepFiles { for i in s.cloud.indices where s.cloud[i].list == name { s.cloud[i].list = nil } }
+            else { s.cloud.removeAll { $0.list == name } }
             s.refs[name] = nil; s.order[name] = nil; s.albums.removeAll { $0 == name }; s.created[name] = nil
             for k in s.folders.keys { s.folders[k]?.removeAll { $0 == name } }
         }
@@ -256,6 +305,7 @@ final class Library {
             if let o = s.order.removeValue(forKey: old) { s.order[n] = o.map(fix) }
             if let c = s.created.removeValue(forKey: old) { s.created[n] = c }
             if let i = s.albums.firstIndex(of: old) { s.albums[i] = n }
+            for i in s.cloud.indices where s.cloud[i].list == old { s.cloud[i].list = n }
             for k in s.refs.keys { s.refs[k] = s.refs[k]?.map(fix) }
             for k in s.folders.keys { s.folders[k] = s.folders[k]?.map { $0 == old ? n : $0 } }
             var m: [String: [String]] = [:]
@@ -307,7 +357,45 @@ final class Library {
 
     // MARK: - duración y artista (etiquetas del archivo), con caché
 
+    // MARK: - en la nube
+
+    /// Guarda una canción sin descargarla. Devuelve su id (o el del archivo si ya la tienes).
+    @discardableResult
+    func addCloud(title: String, cover: String?, videoId: String?, list: String?, secs: Double = 0) -> String {
+        let id = CloudSong.makeId(videoId: videoId, title: title)
+        if let done = state.cloudDone[id], fm.fileExists(atPath: root.appendingPathComponent(done).path) {
+            if let l = list, !(state.refs[l] ?? []).contains(done), !done.hasPrefix("Listas/\(l)/") { mutate { $0.refs[l, default: []].append(done) } }
+            return done
+        }
+        mutate { s in
+            if let i = s.cloud.firstIndex(where: { $0.id == id }) {
+                // ya estaba: si es para otra lista, se añade por referencia
+                if let l = list, s.cloud[i].list != l, !(s.refs[l] ?? []).contains(id) { s.refs[l, default: []].append(id) }
+                if s.cloud[i].cover == nil { s.cloud[i].cover = cover }
+            } else {
+                s.cloud.append(CloudSong(id: id, title: title, cover: cover, videoId: videoId, list: list, added: Date().timeIntervalSince1970, secs: secs))
+            }
+        }
+        return id
+    }
+
+    /// Cuando una canción en la nube termina de bajarse: el archivo ocupa su lugar en todas sus listas.
+    func cloudDownloaded(_ cloudId: String, fileId: String) {
+        guard let c = cloudSong(cloudId) else { return }
+        mutate { s in
+            s.cloud.removeAll { $0.id == cloudId }
+            s.cloudDone[cloudId] = fileId
+            if let l = c.list, !fileId.hasPrefix("Listas/\(l)/") { s.refs[l, default: []].append(fileId) }
+        }
+        renameId(cloudId, to: fileId)
+    }
+
+    func setCloudVideo(_ cloudId: String, videoId: String) {
+        mutate { s in if let i = s.cloud.firstIndex(where: { $0.id == cloudId }) { s.cloud[i].videoId = videoId } }
+    }
+
     func meta(_ item: Item) -> (Double, String?) {
+        if item.cloud, let c = cloudSong(item.id) { return (c.secs, c.artist) }
         if let m = state.meta[item.id], m.count >= 1 { return (Double(m[0]) ?? 0, m.count > 1 && !m[1].isEmpty ? m[1] : nil) }
         return (0, nil)
     }
@@ -316,7 +404,7 @@ final class Library {
 
     /// Lee duración/artista de los archivos que aún no se conocen (en segundo plano).
     func fillMeta(_ items: [Item]) async -> Bool {
-        let missing = items.filter { state.meta[$0.id] == nil }
+        let missing = items.filter { !$0.cloud && state.meta[$0.id] == nil }
         if missing.isEmpty { return false }
         var found: [String: [String]] = [:]
         for it in missing.prefix(400) {

@@ -14,6 +14,7 @@ final class Downloader: ObservableObject {
         let list: String?
         let audio: Bool
         var cover: String?
+        var cloudId: String?
         @Published var title: String
         @Published var status = "En cola"
         @Published var progress: Double = 0

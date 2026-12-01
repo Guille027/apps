@@ -252,25 +252,32 @@ struct AlbumDownloadView: View {
                             Text(rec.album ?? rec.name).font(.dm(25, .bold)).foregroundColor(T.t1).padding(.horizontal, 20).padding(.top, 10)
                             Text(rec.name + (rec.genre.map { " · " + $0 } ?? "")).font(.dm(14)).foregroundColor(T.t2).padding(.horizontal, 20).padding(.top, 4)
                             if let b = rec.because { Text("Porque escuchas \(b)").font(.dm(12.5)).foregroundColor(T.t3).padding(.horizontal, 20).padding(.top, 3) }
-                            Button(action: download) {
+                            let partial = !(selected.count == tracks.count || selected.isEmpty)
+                            Button { download(cloud: app.nube) } label: {
                                 HStack(spacing: 8) {
-                                    Image(systemName: "arrow.down.circle.fill")
-                                    Text(selected.count == tracks.count || selected.isEmpty ? "Descargar el álbum" : "Descargar \(songs(selected.count))").font(.dm(15, .bold))
+                                    Image(systemName: app.nube ? "plus.circle.fill" : "arrow.down.circle.fill")
+                                    Text(app.nube ? (partial ? "Guardar \(songs(selected.count))" : "Guardar el álbum")
+                                                  : (partial ? "Descargar \(songs(selected.count))" : "Descargar el álbum")).font(.dm(15, .bold))
                                 }
                                 .foregroundColor(T.bg).frame(maxWidth: .infinity).frame(height: 50)
                                 .background(Capsule().fill(T.mint))
                             }
                             .buttonStyle(.plain).disabled(tracks.isEmpty)
                             .padding(.horizontal, 18).padding(.top, 16)
-                            Text("Busco cada canción en YouTube (como el Exportador) y se guardan como álbum con su portada.").font(.dm(12)).foregroundColor(T.t3).padding(.horizontal, 20).padding(.top, 8)
+                            HStack(spacing: 18) {
+                                Button { playFrom(0) } label: { Label("Escuchar ya", systemImage: "play.fill") }
+                                if app.nube { Button { download(cloud: false) } label: { Label("Descargarlo", systemImage: "arrow.down.circle") } }
+                            }
+                            .font(.dm(14, .semibold)).foregroundColor(T.pl)
+                            .padding(.horizontal, 20).padding(.top, 12)
+                            .disabled(tracks.isEmpty)
+                            Text(app.nube ? "Se guarda como álbum sin ocupar espacio: suena desde internet. Toca una canción para oírla ya." : "Busco cada canción en YouTube y se guardan como álbum con su portada. Toca una canción para oírla ya (se va bajando mientras suena).").font(.dm(12)).foregroundColor(T.t3).padding(.horizontal, 20).padding(.top, 8)
                         }
                     }
                     if loading { ProgressView().tint(T.pl).padding(30).frame(maxWidth: .infinity) }
                     if let e = error { Text(e).font(.dm(14)).foregroundColor(T.t2).padding(20) }
                     ForEach(Array(tracks.enumerated()), id: \.element.id) { i, s in
-                        Button {
-                            if selected.contains(s.id) { selected.remove(s.id) } else { selected.insert(s.id) }
-                        } label: {
+                        Button { playFrom(i) } label: {
                             HStack(spacing: 12) {
                                 Text("\(i + 1)").font(.dm(13.5)).foregroundColor(T.t2).frame(width: 24)
                                 VStack(alignment: .leading, spacing: 2) {
@@ -279,7 +286,12 @@ struct AlbumDownloadView: View {
                                 }
                                 Spacer()
                                 Text(fmtDur(Double(s.secs))).font(.dm(12.5)).foregroundColor(T.t3)
-                                Image(systemName: selected.contains(s.id) ? "checkmark.circle.fill" : "circle").foregroundColor(selected.contains(s.id) ? T.p : T.t3)
+                                Button {
+                                    if selected.contains(s.id) { selected.remove(s.id) } else { selected.insert(s.id) }
+                                } label: {
+                                    Image(systemName: selected.contains(s.id) ? "checkmark.circle.fill" : "circle").font(.system(size: 20))
+                                        .foregroundColor(selected.contains(s.id) ? T.p : T.t3).frame(width: 36, height: 36)
+                                }.buttonStyle(.plain)
                             }
                             .padding(.horizontal, 16).padding(.vertical, 8).contentShape(Rectangle())
                         }.buttonStyle(.plain)
@@ -297,24 +309,50 @@ struct AlbumDownloadView: View {
         }
     }
 
-    func download() {
-        let chosen = tracks.filter { selected.isEmpty || selected.contains($0.id) }
-        guard !chosen.isEmpty else { return }
+    /// Crea el álbum (con portada y el orden del disco) y devuelve su nombre.
+    func prepareAlbum() -> String {
         let name = rec.album ?? rec.name
         let list = Library.shared.createList(name, album: true)
         if Library.shared.coverURL(list) == nil, let c = rec.cover ?? rec.pic {
             Task {
                 var img = await ImageCache.shared.load(c.replacingOccurrences(of: "250x250", with: "500x500"))
                 if img == nil { img = await ImageCache.shared.load(c) }
-                if let img = img {
-                    Library.shared.setCover(list, image: img); app.reload()
-                }
+                if let img = img { Library.shared.setCover(list, image: img); app.reload() }
             }
         }
         // orden del disco (las canciones terminan de bajarse en cualquier orden)
-        let expected = tracks.map { "Listas/\(list)/" + Library.clean("\($0.artist) - \($0.title)") + ".m4a" }
+        var expected: [String] = []
+        for t in tracks {
+            let full = "\(t.artist) - \(t.title)"
+            expected.append("Listas/\(list)/" + Library.clean(full) + ".m4a")
+            expected.append(CloudSong.makeId(videoId: nil, title: full))
+            expected.append("Musica/" + Library.clean(full) + ".m4a")
+        }
         let prev = Library.shared.state.order[list] ?? []
         Library.shared.saveOrder(list, ids: prev + expected.filter { !prev.contains($0) })
+        return list
+    }
+
+    /// Suena ya desde internet (en modo descargar, cada una se baja mientras suena).
+    func playFrom(_ i: Int) {
+        guard !tracks.isEmpty else { return }
+        let list: String? = app.nube ? nil : prepareAlbum()
+        let items = tracks.map { app.streamItem(title: $0.title, artist: $0.artist, cover: rec.cover, list: list) }
+        app.playStreams(items, start: i, label: rec.album ?? rec.name)
+    }
+
+    func download(cloud: Bool) {
+        let chosen = tracks.filter { selected.isEmpty || selected.contains($0.id) }
+        guard !chosen.isEmpty else { return }
+        let list = prepareAlbum()
+        let name = rec.album ?? rec.name
+        if cloud {
+            for s in chosen { Library.shared.addCloud(title: "\(s.artist) - \(s.title)", cover: rec.cover, videoId: nil, list: list, secs: Double(s.secs)) }
+            app.reload()
+            app.toast("«\(name)» guardado en tus álbumes")
+            ui.push(.coll(list))
+            return
+        }
         for s in chosen {
             _ = Downloader.shared.add(query: (s.title, s.artist), title: "\(s.artist) - \(s.title)", list: list, cover: rec.cover)
         }

@@ -62,7 +62,7 @@ struct DownloadsView: View {
                                 .font(.dm(15, .bold)).foregroundColor(T.bg).frame(maxWidth: .infinity).frame(height: 48)
                                 .background(Capsule().fill(T.mint))
                         }.buttonStyle(.plain).disabled(text.trimmingCharacters(in: .whitespaces).isEmpty)
-                        Text("Truco: en la app de YouTube, Compartir → Copiar enlace, y aquí dale a Pegar.").font(.dm(12)).foregroundColor(T.t3)
+                        Text("Truco: en YouTube o Spotify, Compartir → Copiar enlace, y aquí dale a Pegar. Toca un resultado para oírlo ya.").font(.dm(12)).foregroundColor(T.t3)
                     }
                     .padding(.horizontal, 18).padding(.top, 6)
 
@@ -79,12 +79,24 @@ struct DownloadsView: View {
                                     Text(v.channel + (v.length.isEmpty ? "" : " · " + v.length)).font(.dm(12)).foregroundColor(T.t2).lineLimit(1)
                                 }
                                 Spacer(minLength: 4)
-                                Button { add(v.id, v.title) } label: {
-                                    Image(systemName: "arrow.down").font(.system(size: 15, weight: .bold)).foregroundColor(T.bg)
+                                Button {
+                                    if app.nube {
+                                        Library.shared.addCloud(title: v.title, cover: v.thumb, videoId: v.id, list: list.isEmpty ? nil : list)
+                                        app.reload(); app.toast("Guardada sin descargar")
+                                    } else { add(v.id, v.title) }
+                                } label: {
+                                    Image(systemName: app.nube ? "plus" : "arrow.down").font(.system(size: 15, weight: .bold)).foregroundColor(T.bg)
                                         .frame(width: 38, height: 38).background(Circle().fill(T.mint))
                                 }.buttonStyle(.plain)
                             }
                             .padding(.horizontal, 18).padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                // suena ya; en modo descargar se va bajando mientras suena
+                                let q = Player.QItem(id: "tmp:" + v.id, path: "", title: v.title, sub: v.channel, isAudio: true,
+                                                     vid: v.id, cover: v.thumb, dlList: list.isEmpty ? nil : list)
+                                app.playStreams([q], start: 0, label: "YouTube")
+                            }
                         }
                     }
                     if !dl.jobs.isEmpty {
@@ -114,6 +126,9 @@ struct DownloadsView: View {
         let s = text.trimmingCharacters(in: .whitespaces)
         guard !s.isEmpty else { return }
         focus = false; msg = nil
+        if s.contains("spotify.com") || s.hasPrefix("spotify:") {
+            ui.push(.spotify(s)); text = ""; return
+        }
         if let pl = YtFind.playlistId(from: s), s.contains("list=") {
             searching = true
             Task {

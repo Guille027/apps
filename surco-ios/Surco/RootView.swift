@@ -9,6 +9,7 @@ enum Route: Hashable {
     case downloads(String?)
     case like(String)
     case discoverAll
+    case spotify(String)
 }
 
 /// Menús y diálogos compartidos
@@ -145,6 +146,7 @@ struct RootView: View {
         case .downloads(let prefill): DownloadsView(prefill: prefill)
         case .like(let q): LikeView(initial: q)
         case .discoverAll: DiscoverAllView()
+        case .spotify(let link): SpotifyImportView(initial: link)
         }
     }
 }

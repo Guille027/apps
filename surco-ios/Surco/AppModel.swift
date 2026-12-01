@@ -17,6 +17,8 @@ final class AppModel: ObservableObject {
     @Published var version = 0                // cambia en cada recarga (para refrescar vistas)
 
     @AppStorage("mix_wifi") var mixWifi = true
+    /// true: las canciones nuevas se guardan sin descargar (suenan desde internet)
+    @AppStorage("modo_nube") var nube = false
 
     private var loading = false
     private var again = false
@@ -95,8 +97,64 @@ final class AppModel: ObservableObject {
 
     func qitems(_ ts: [Track], label: String? = nil) -> [Player.QItem] {
         ts.map { t in
-            Player.QItem(id: t.id, path: t.item.url.path, title: t.item.title, sub: t.artist ?? Library.shared.label(t.item.list), isAudio: t.audio)
+            if t.item.cloud, let c = Library.shared.cloudSong(t.id) {
+                return Player.QItem(id: t.id, path: "", title: c.title, sub: c.artist ?? "En la nube", isAudio: true,
+                                    vid: c.videoId, query: c.videoId == nil ? "\(c.artist ?? "")|\(c.song)" : nil, cover: c.cover)
+            }
+            return Player.QItem(id: t.id, path: t.item.url.path, title: t.item.title, sub: t.artist ?? Library.shared.label(t.item.list), isAudio: t.audio)
         }
+    }
+
+    /// Una canción que no tienes, para que suene ya desde internet.
+    func streamItem(title: String, artist: String, cover: String?, videoId: String? = nil, list: String?) -> Player.QItem {
+        let full = artist.isEmpty ? title : "\(artist) - \(title)"
+        return Player.QItem(id: "tmp:" + (videoId ?? Engine.normKey(full)), path: "", title: full, sub: artist.isEmpty ? "YouTube" : artist, isAudio: true,
+                            vid: videoId, query: videoId == nil ? "\(artist)|\(title)" : nil, cover: cover, dlList: list)
+    }
+
+    func playStreams(_ items: [Player.QItem], start: Int, label: String) {
+        Player.shared.play(items, start: start, label: label, source: nil, shuffle: false)
+    }
+
+    private var dlStarted: Set<String> = []
+
+    /// Modo «descargar»: lo que suena desde internet se va bajando para tenerlo.
+    func downloadWhilePlaying(_ q: Player.QItem, videoId: String) {
+        if nube || dlStarted.contains(q.id) { return }
+        dlStarted.insert(q.id)
+        if q.id.hasPrefix("nube:") { downloadCloud(q.id); return }
+        if Downloader.shared.jobs.contains(where: { ($0.videoId == videoId || $0.title == q.title) && !$0.failed }) { return }
+        if let l = q.dlList, MixStore.isTemp(l) {
+            // es una nueva de un Mix: se marca como pedida
+            for m in snap.mixes { for ns in m.nuevas ?? [] where "\(ns.artist) - \(ns.title)" == q.title { ns.requested = true } }
+            MixStore.shared.save()
+        }
+        if let l = q.dlList { Library.shared.createList(l) }
+        _ = Downloader.shared.add(videoId: videoId, title: q.title, list: q.dlList, cover: q.cover)
+    }
+
+    /// Descargar una canción que estaba en la nube (ocupa su sitio en todas sus listas).
+    func downloadCloud(_ id: String) {
+        guard let c = Library.shared.cloudSong(id) else { return }
+        if Downloader.shared.jobs.contains(where: { $0.cloudId == id && !$0.failed && !$0.done }) { return }
+        let j = Downloader.shared.add(videoId: c.videoId, query: c.videoId == nil ? (c.song, c.artist) : nil, title: c.title, list: nil, cover: c.cover) { j in
+            guard let rid = j.resultId else { return }
+            Library.shared.cloudDownloaded(id, fileId: rid)
+            Player.shared.relocate(oldId: id, newId: rid, newPath: Library.shared.root.appendingPathComponent(rid).path)
+            AppModel.shared.reload()
+        }
+        j.cloudId = id
+    }
+
+    /// Guarda canciones en una lista: descargándolas o sin descargar, según el ajuste.
+    func saveSongs(_ songs: [(title: String, artist: String, cover: String?, secs: Double)], list: String) {
+        let L = Library.shared
+        for s in songs {
+            let full = s.artist.isEmpty ? s.title : "\(s.artist) - \(s.title)"
+            if nube { L.addCloud(title: full, cover: s.cover, videoId: nil, list: list, secs: s.secs) }
+            else { _ = Downloader.shared.add(query: (s.title, s.artist.isEmpty ? nil : s.artist), title: full, list: list, cover: s.cover) }
+        }
+        reload()
     }
 
     func play(_ ts: [Track], start: Int, label: String, source: String?, shuffle: Bool = false) {
@@ -104,7 +162,31 @@ final class AppModel: ObservableObject {
         Player.shared.play(qitems(ts), start: start, label: label, source: source, shuffle: shuffle)
     }
 
+    /// Cola de un Mix: tuya, nueva, tuya, nueva… (las nuevas que aún no tienes suenan desde internet)
+    func mixItems(_ c: Coll) -> [Player.QItem] {
+        guard let news = c.nuevas, !news.isEmpty, let own = c.own else { return qitems(c.tracks) }
+        var out: [Player.QItem] = []
+        var i = 0, j = 0
+        while i < own.count || j < news.count {
+            if i < own.count { out += qitems([own[i]]); i += 1 }
+            if j < news.count {
+                let ns = news[j]; j += 1
+                if let t = ns.track { out += qitems([t]) }
+                else if !ns.notFound { out.append(streamItem(title: ns.title, artist: ns.artist, cover: ns.cover, list: MixStore.tempList(c.idx + 1))) }
+            }
+        }
+        return out
+    }
+
+    func playMix(_ c: Coll, startId: String?, shuffle: Bool) {
+        let items = mixItems(c)
+        guard !items.isEmpty else { toast("Está vacía"); return }
+        let start = startId.flatMap { id in items.firstIndex { $0.id == id } } ?? (shuffle ? Int.random(in: 0..<items.count) : 0)
+        Player.shared.play(items, start: start, label: c.name, source: c.key, shuffle: shuffle)
+    }
+
     func playColl(_ c: Coll, shuffle: Bool) {
+        if c.idx >= 0 { playMix(c, startId: nil, shuffle: shuffle); return }
         if c.tracks.isEmpty { toast("Está vacía"); return }
         let start = shuffle ? Int.random(in: 0..<c.tracks.count) : 0
         play(c.tracks, start: start, label: c.idx >= 0 ? c.name : Library.shared.label(c.key), source: c.key, shuffle: shuffle)
@@ -122,6 +204,9 @@ final class AppModel: ObservableObject {
     }
 
     func trackArt(_ t: Track, ctx: String?) -> String? {
+        if t.item.cloud, let c = Library.shared.cloudSong(t.id) {
+            return c.cover ?? c.videoId.map { "https://i.ytimg.com/vi/\($0)/hqdefault.jpg" }
+        }
         if let al = t.albumKey, let u = Library.shared.coverURL(al) { return u.path }
         if let ns = newSongOf(t), let c = ns.cover { return c }
         if let l = ctx ?? t.lists.first, let u = Library.shared.coverURL(l) { return u.path }
@@ -169,9 +254,20 @@ final class AppModel: ObservableObject {
 
     func mixDownload(_ c: Coll, force: Bool) {
         guard c.idx >= 0, pendingNew(c), !mixAsked.contains(c.idx) else { return }
-        if !force && mixWifi && !MixStore.onWifi { return }
+        if !force && !nube && mixWifi && !MixStore.onWifi { return }
         mixAsked.insert(c.idx)
         let list = Library.shared.createList(MixStore.tempList(c.idx + 1))
+        if nube {
+            // sin descargar: quedan en la lista del Mix y suenan desde internet
+            for ns in MixStore.shared.pending(c.idx) {
+                ns.requested = true
+                Library.shared.addCloud(title: "\(ns.artist) - \(ns.title)", cover: ns.cover, videoId: nil, list: list)
+            }
+            MixStore.shared.save()
+            mixAsked.remove(c.idx)
+            reload()
+            return
+        }
         for ns in MixStore.shared.pending(c.idx) {
             ns.requested = true
             let job = Downloader.shared.add(query: (ns.title, ns.artist), title: "\(ns.artist) - \(ns.title)", list: list, cover: ns.cover) { j in
@@ -222,7 +318,8 @@ final class AppModel: ObservableObject {
     // MARK: cola en vivo: lo que termina de bajarse entra en la cola si suena esa lista
 
     private func downloaded(_ j: Downloader.Job) {
-        guard let rid = j.resultId else { reload(); return }
+        guard let rid = j.resultId, j.cloudId == nil else { reload(); return }
+        if let v = j.videoId, Player.shared.queue.contains(where: { $0.vid == v }) { reload(); return }
         let p = Player.shared
         var matches = false
         if let src = p.sourceKey, !p.queue.isEmpty {

@@ -250,6 +250,7 @@ func trackMenu(_ t: Track, from: Coll?) {
     if let k = t.artistKey, app.snap.byKey["artist:" + k] != nil {
         items.append(ActionItem(title: "Ir al artista") { ui.push(.coll("artist:" + k)) })
     }
+    if t.item.cloud { items.append(ActionItem(title: "Descargar al iPhone") { app.downloadCloud(t.id); app.toast("Descargando «\(t.song)»") }) }
     items.append(ActionItem(title: "Añadir a una lista…") { addToListMenu(t) })
     items.append(ActionItem(title: "Mover a otra lista…") { moveMenu(t) })
     if let f = from, !f.special, t.lists.contains(f.key) {
@@ -257,7 +258,7 @@ func trackMenu(_ t: Track, from: Coll?) {
             Library.shared.removeFromList(t.item, list: f.key); app.reload()
         })
     }
-    items.append(ActionItem(title: "Borrar del iPhone", role: .destructive) {
+    items.append(ActionItem(title: t.item.cloud ? "Quitar de Surco" : "Borrar del iPhone", role: .destructive) {
         ui.actions("¿Borrar «\(t.song)»?", [ActionItem(title: "Borrar", role: .destructive) {
             Library.shared.delete(t.item); app.reload(); app.toast("Borrada")
         }])

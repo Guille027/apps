@@ -15,8 +15,16 @@ final class Player: ObservableObject {
         let title: String
         let sub: String
         let isAudio: Bool
+        var vid: String? = nil      // en la nube: vídeo de YouTube
+        var query: String? = nil    // o «artista|título» para buscarlo
+        var cover: String? = nil
+        var dlList: String? = nil   // si se descarga mientras suena, a qué lista va
         var url: URL { URL(fileURLWithPath: path) }
+        var isStream: Bool { vid != nil || query != nil }
     }
+
+    @Published private(set) var buffering = false
+    private var streamToken = UUID()
 
     @Published private(set) var queue: [QItem] = []
     @Published private(set) var order: [Int] = []
@@ -101,7 +109,7 @@ final class Player: ObservableObject {
     func resume() {
         guard current != nil else { return }
         try? AVAudioSession.sharedInstance().setActive(true)
-        if av.currentItem == nil { load(autoplay: true); return }
+        if av.currentItem == nil { if !buffering { load(autoplay: true) }; return }
         if duration > 0 && time >= duration - 0.3 { av.seek(to: .zero) }
         av.play()
         isPlaying = true
@@ -259,21 +267,59 @@ final class Player: ObservableObject {
 
     private func load(autoplay: Bool) {
         guard let q = current else { return }
-        if !FileManager.default.fileExists(atPath: q.path) {
+        var path = q.path
+        if !FileManager.default.fileExists(atPath: path), let done = Library.shared.state.cloudDone[q.id] {
+            path = Library.shared.root.appendingPathComponent(done).path   // ya se descargó
+        }
+        let local = !path.isEmpty && FileManager.default.fileExists(atPath: path)
+        if !local && !q.isStream {
             // archivo borrado o movido: saltar
             if pos + 1 < order.count { pos += 1; load(autoplay: autoplay) } else { isPlaying = false }
             return
         }
         try? AVAudioSession.sharedInstance().setActive(true)
-        av.replaceCurrentItem(with: AVPlayerItem(url: q.url))
+        streamToken = UUID()
         time = 0
         duration = 0
         curId = q.id
-        resetTracking()
-        if autoplay { av.play(); isPlaying = true; startedAt = Date() } else { isPlaying = false }
+        if local {
+            buffering = false
+            av.replaceCurrentItem(with: AVPlayerItem(url: URL(fileURLWithPath: path)))
+            resetTracking()
+            if autoplay { av.play(); isPlaying = true; startedAt = Date() } else { isPlaying = false }
+        } else {
+            // desde internet: suena en cuanto YouTube responde
+            av.replaceCurrentItem(with: nil)
+            buffering = true
+            isPlaying = autoplay
+            resetTracking(); startedAt = nil
+            let token = streamToken
+            Task {
+                let r = await Streamer.resolve(vid: q.vid, query: q.query)
+                guard token == self.streamToken, self.current?.id == q.id else { return }
+                self.buffering = false
+                guard let r = r else {
+                    AppModel.shared.toast("No se pudo poner «\(Engine.song(q.title))»")
+                    if self.pos + 1 < self.order.count { self.next() } else { self.isPlaying = false }
+                    return
+                }
+                if q.id.hasPrefix("nube:") { Library.shared.setCloudVideo(q.id, videoId: r.2) }
+                let asset = AVURLAsset(url: r.0, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": r.1]])
+                self.av.replaceCurrentItem(with: AVPlayerItem(asset: asset))
+                if autoplay { self.av.play(); self.isPlaying = true; self.startedAt = Date() }
+                self.updateNowPlaying()
+                // modo «descargar»: mientras suena, se baja para tenerla
+                AppModel.shared.downloadWhilePlaying(q, videoId: r.2)
+            }
+        }
         updateNowPlaying()
         loadArtwork(q)
         persist()
+        // la siguiente, preparada para que no haya espera
+        if order.indices.contains(pos + 1), queue.indices.contains(order[pos + 1]) {
+            let n = queue[order[pos + 1]]
+            if n.isStream && Library.shared.state.cloudDone[n.id] == nil { Streamer.warm(vid: n.vid, query: n.query) }
+        }
     }
 
     // MARK: registro de escuchas
@@ -344,7 +390,8 @@ final class Player: ObservableObject {
         let key = AppModel.shared.artKey(forTrackId: q.id)
         Task {
             var img: UIImage?
-            if let k = key { img = await ImageCache.shared.load(k) }
+            if let k = key ?? q.cover { img = await ImageCache.shared.load(k) }
+            if img == nil, let v = q.vid { img = await ImageCache.shared.load("https://i.ytimg.com/vi/\(v)/hqdefault.jpg") }
             if img == nil { img = await ImageCache.shared.load("embedded:" + q.path) }
             if img == nil { img = Player.vinylImage() }
             guard let i = img, self.current?.id == q.id else { return }
@@ -376,7 +423,8 @@ final class Player: ObservableObject {
     private func restore() {
         guard let d = UserDefaults.standard.data(forKey: "cola"), let s = try? JSONDecoder().decode(Saved.self, from: d), !s.queue.isEmpty else { return }
         queue = s.queue; order = s.order; pos = s.pos; shuffle = s.shuffle; repeatMode = s.repeatMode; fromLabel = s.from; sourceKey = s.source
-        guard let q = current, FileManager.default.fileExists(atPath: q.path) else { queue = []; order = []; return }
+        guard let q = current, q.isStream || FileManager.default.fileExists(atPath: q.path) else { queue = []; order = []; return }
+        if q.isStream { curId = q.id; updateNowPlaying(); loadArtwork(q); return }
         av.replaceCurrentItem(with: AVPlayerItem(url: q.url))
         curId = q.id
         if s.time > 1 { av.seek(to: CMTime(seconds: s.time, preferredTimescale: 600)); time = s.time }

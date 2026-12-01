@@ -15,7 +15,14 @@ struct LibraryView: View {
                         Text("Biblioteca").font(.dm(30, .bold)).foregroundColor(T.t1)
                         Spacer()
                         RoundIcon(system: "magnifyingglass", size: 44) { ui.push(.search) }
-                        RoundIcon(system: "plus", size: 44) { newList() }
+                        Menu {
+                            Button { newList() } label: { Label(section == 0 ? "Nueva lista" : "Nuevo álbum", systemImage: "plus") }
+                            Button { ui.push(.spotify("")) } label: { Label("Importar de Spotify", systemImage: "square.and.arrow.down") }
+                            Button { ui.showImport = true } label: { Label("Pasar mi música", systemImage: "arrow.down.doc") }
+                        } label: {
+                            Image(systemName: "plus").font(.system(size: 44 * 0.38, weight: .semibold)).foregroundColor(T.t1)
+                                .frame(width: 44, height: 44).background(Circle().fill(T.card)).overlay(Circle().stroke(T.stroke, lineWidth: 1))
+                        }
                     }
                     .padding(.horizontal, 20).padding(.top, 12)
                     HStack(spacing: 10) {

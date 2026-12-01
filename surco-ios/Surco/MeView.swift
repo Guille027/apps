@@ -178,6 +178,17 @@ struct MeView: View {
             }
             .tint(T.p)
             .padding(16).cardBg(16).padding(.horizontal, 18)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Cuando guardas canciones nuevas").font(.dm(15, .semibold)).foregroundColor(T.t1)
+                Picker("", selection: $app.nube) {
+                    Text("Descargarlas").tag(false); Text("Sin descargar").tag(true)
+                }.pickerStyle(.segmented)
+                Text(app.nube
+                     ? "Álbumes, Mix, playlists de Spotify y búsquedas se guardan en tus listas sin ocupar espacio: suenan desde internet (☁︎). Puedes descargar las que quieras desde su menú."
+                     : "Se descargan al guardarlas. Si pones una que aún no tienes, suena al momento desde internet y se va bajando mientras la escuchas.")
+                    .font(.dm(12.5)).foregroundColor(T.t2).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(16).cardBg(16).padding(.horizontal, 18)
             QualityCard().padding(.horizontal, 18)
             Button { ui.showImport = true } label: {
                 HStack {

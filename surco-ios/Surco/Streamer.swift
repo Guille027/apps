@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import YouTubeKit
 
 /// Consigue el enlace para escuchar una canción desde YouTube sin descargarla.
 /// Prueba a la vez el cliente VR (muy rápido) y YouTubeKit, y se queda con el primero que responda.
@@ -45,25 +46,23 @@ enum Streamer {
         let t0 = Date()
         // carrera: el primero que dé un enlace que funciona, gana
         let r: (URL, String, String)? = await withTaskGroup(of: (URL, String, String)?.self) { g in
-            if !skipVR {
+            // varios «clientes» de YouTube a la vez (como yt-dlp); casi todos contestan en ~0,3 s
+            for c in Streamer.clients where !(skipVR && c.name == "VR") {
                 g.addTask {
-                    // cliente VR: enlace directo al audio (se comprueba que responde: es 1 petición rápida)
-                    guard let s = await Downloader.vrStream(v, audio: true) else { note("VR", t0, false); return nil }
-                    guard await ok(s.0, ua: s.2) else { note("VR (enlace 403)", t0, false); return nil }
-                    note("VR", t0, true)
-                    return (s.0, s.2, "VR")
+                    let (res, why) = await clientStream(v, c)
+                    guard let u = res else { note(c.name + " " + why, t0, false); return nil }
+                    note(c.name, t0, true)
+                    return (u.0, u.1, c.name)
                 }
             }
-            g.addTask {
-                // cliente de iPhone: lista HLS, que el reproductor de Apple abre al momento
-                guard let u = await iosHLS(v) else { note("iOS", t0, false); return nil }
-                note("iOS", t0, true)
-                return (u, iosUA, "iOS")
-            }
-            g.addTask {
-                guard let s = await Downloader.kitStream(v, audio: true) else { note("YouTubeKit", t0, false); return nil }
-                note("YouTubeKit", t0, true)
-                return (s.0, s.2, "YouTubeKit")
+            // YouTubeKit (lento pero seguro): sus dos modos a la vez en vez de uno detrás de otro
+            for remote in [false, true] {
+                g.addTask {
+                    let name = remote ? "YouTubeKit remoto" : "YouTubeKit"
+                    guard let s = await kit(v, remote: remote) else { note(name, t0, false); return nil }
+                    note(name, t0, true)
+                    return (s.0, s.1, name)
+                }
             }
             for await x in g { if let x = x { g.cancelAll(); return x } }
             return nil
@@ -124,32 +123,74 @@ enum Streamer {
     }
     private static var loaded = false
 
-    // ---------- cliente de iPhone (HLS) ----------
-    static let iosUA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
+    // ---------- clientes de YouTube (los mismos que usa yt-dlp) ----------
+    struct Client { let name: String; let id: Int; let version: String; let ua: String; let extra: [String: Any] }
+    static let clients: [Client] = [
+        Client(name: "visionOS", id: 101, version: "1.02",
+               ua: "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+               extra: ["clientName": "VISIONOS", "deviceMake": "Apple", "deviceModel": "RealityDevice17,1", "osName": "visionOS", "osVersion": "26.5.23O471"]),
+        Client(name: "iOS", id: 5, version: "21.26.4",
+               ua: "com.google.ios.youtube/21.26.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+               extra: ["clientName": "IOS", "deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iPhone", "osVersion": "18.3.2.22D82"]),
+        Client(name: "iOS Producer", id: 92, version: "0.147.945",
+               ua: "com.google.ios.youtubeproducer/0.147.945 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)",
+               extra: ["clientName": "IOS_PRODUCER", "deviceMake": "Apple", "deviceModel": "iPhone16,2", "osName": "iPhone", "osVersion": "18.3.2.22D82"]),
+        Client(name: "VR", id: 28, version: "1.65.10",
+               ua: "com.google.android.apps.youtube.vr.oculus/1.65.10 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip",
+               extra: ["clientName": "ANDROID_VR", "deviceMake": "Oculus", "deviceModel": "Quest 3", "androidSdkVersion": 32, "osName": "Android", "osVersion": "12L"]),
+    ]
+    private static var visitor: String?
 
-    static func iosHLS(_ id: String) async -> URL? {
-        let client: [String: Any] = ["clientName": "IOS", "clientVersion": "20.10.4", "deviceMake": "Apple", "deviceModel": "iPhone16,2",
-                                     "osName": "iPhone", "osVersion": "18.3.2.22D82", "hl": "es", "gl": "ES"]
+    /// Pide el vídeo como ese cliente. Devuelve el audio directo (comprobado) o, si no hay, la lista HLS.
+    static func clientStream(_ id: String, _ c: Client) async -> ((URL, String)?, String) {
+        var client = c.extra
+        client["clientVersion"] = c.version; client["hl"] = "es"; client["gl"] = "ES"
+        lock.lock(); let vd = visitor; lock.unlock()
+        if let vd = vd { client["visitorData"] = vd }
         let body: [String: Any] = ["context": ["client": client], "videoId": id, "contentCheckOk": true, "racyCheckOk": true]
-        var req = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false")!, timeoutInterval: 10)
+        var req = URLRequest(url: URL(string: "https://www.youtube.com/youtubei/v1/player?prettyPrint=false")!, timeoutInterval: 8)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue(iosUA, forHTTPHeaderField: "User-Agent")
-        req.setValue("5", forHTTPHeaderField: "X-YouTube-Client-Name")
-        req.setValue("20.10.4", forHTTPHeaderField: "X-YouTube-Client-Version")
+        req.setValue(c.ua, forHTTPHeaderField: "User-Agent")
+        req.setValue(String(c.id), forHTTPHeaderField: "X-YouTube-Client-Name")
+        req.setValue(c.version, forHTTPHeaderField: "X-YouTube-Client-Version")
+        if let vd = vd { req.setValue(vd, forHTTPHeaderField: "X-Goog-Visitor-Id") }
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        guard let res = try? await URLSession.shared.data(for: req),
-              let o = try? JSONSerialization.jsonObject(with: res.0) as? [String: Any],
-              ((o["playabilityStatus"] as? [String: Any])?["status"] as? String) == "OK",
-              let sd = o["streamingData"] as? [String: Any],
-              let hls = sd["hlsManifestUrl"] as? String, let u = URL(string: hls) else { return nil }
-        return u
+        guard let res = try? await URLSession.shared.data(for: req) else { return (nil, "(sin red)") }
+        guard let o = try? JSONSerialization.jsonObject(with: res.0) as? [String: Any] else {
+            return (nil, "(HTTP \((res.1 as? HTTPURLResponse)?.statusCode ?? 0))")
+        }
+        if vd == nil, let nv = (o["responseContext"] as? [String: Any])?["visitorData"] as? String { lock.lock(); visitor = nv; lock.unlock() }
+        let ps = o["playabilityStatus"] as? [String: Any]
+        let status = ps?["status"] as? String ?? "?"
+        guard status == "OK", let sd = o["streamingData"] as? [String: Any] else {
+            return (nil, "(\(status): \(String((ps?["reason"] as? String ?? "").prefix(40))))")
+        }
+        let fmts = (sd["adaptiveFormats"] as? [[String: Any]] ?? [])
+            .filter { ($0["mimeType"] as? String ?? "").hasPrefix("audio/mp4") && $0["url"] != nil }
+            .sorted { (($0["bitrate"] as? NSNumber)?.intValue ?? 0) > (($1["bitrate"] as? NSNumber)?.intValue ?? 0) }
+        if let f = fmts.first, let u = URL(string: f["url"] as? String ?? "") {
+            if await ok(u, ua: c.ua) { return ((u, c.ua), "") }
+        }
+        if let h = sd["hlsManifestUrl"] as? String, let u = URL(string: h) { return ((u, c.ua), "") }
+        return (nil, fmts.isEmpty ? "(sin enlaces)" : "(enlace 403)")
+    }
+
+    /// YouTubeKit en un solo modo (local o remoto).
+    static func kit(_ id: String, remote: Bool) async -> (URL, String)? {
+        let yt = YouTube(videoID: id, methods: [remote ? .remote : .local])
+        guard let streams = try? await yt.streams, !streams.isEmpty else { return nil }
+        let ua = Downloader.safariUA
+        if let s = streams.filterAudioOnly().filter({ $0.fileExtension == .m4a }).highestAudioBitrateStream() { return (s.url, ua) }
+        if let s = streams.filterAudioOnly().highestAudioBitrateStream(), s.isNativelyPlayable { return (s.url, ua) }
+        if let s = streams.filterVideoAndAudio().filter({ $0.isNativelyPlayable }).highestResolutionStream() { return (s.url, ua) }
+        return nil
     }
 
     // ---------- diagnóstico (Ajustes › Velocidad al escuchar) ----------
     private(set) static var diag: [String] = []
     static func note(_ what: String, _ t0: Date, _ good: Bool) {
-        let line = String(format: "%@ %@ %.1f s", good ? "✓" : "✗", what, Date().timeIntervalSince(t0))
+        let line = String(format: "%@ %.1f s  %@", good ? "✓" : "✗", Date().timeIntervalSince(t0), what)
         lock.lock(); diag.append(line); if diag.count > 24 { diag.removeFirst(diag.count - 24) }; lock.unlock()
     }
 

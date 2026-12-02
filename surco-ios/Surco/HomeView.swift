@@ -15,9 +15,7 @@ struct HomeView: View {
             GlowBg()
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    header
-                    searchBar
-                    filters
+                    topBar
                     if !app.loaded {
                         Text("Cargando tu música…").font(.dm(15)).foregroundColor(T.t2).padding(20)
                     } else if app.snap.all.isEmpty {
@@ -35,55 +33,41 @@ struct HomeView: View {
         }
     }
 
-    var header: some View {
-        HStack(alignment: .top) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(greeting).font(.dm(12.5, .bold)).kerning(2).foregroundColor(T.warmText)
-                Text("Tu música,\ntu mundo").font(.dm(34, .bold)).foregroundColor(T.t1).lineSpacing(-2)
-            }
-            Spacer()
+    /// Arriba, como en Spotify: tu inicial, los filtros y las descargas
+    var topBar: some View {
+        HStack(spacing: 8) {
+            Button { ui.tab = 4 } label: {
+                Text("G").font(.dm(16, .bold)).foregroundColor(.white)
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(LinearGradient(colors: [T.warm, T.p], startPoint: .topLeading, endPoint: .bottomTrailing)))
+            }.buttonStyle(.plain)
+            chip(0, "Todo")
+            chip(1, "Música")
+            chip(2, "Vídeos")
+            Spacer(minLength: 0)
             ZStack(alignment: .topTrailing) {
-                RoundIcon(system: "arrow.down.to.line", size: 50, tint: T.pl) { ui.push(.downloads(nil)) }
+                Button { ui.push(.downloads(nil)) } label: {
+                    Image(systemName: "arrow.down.circle").font(.system(size: 22, weight: .medium)).foregroundColor(T.t1).frame(width: 38, height: 38)
+                }.buttonStyle(.plain)
                 if dl.activeCount > 0 {
-                    Text("\(dl.activeCount)").font(.dm(11, .bold)).foregroundColor(T.bg)
-                        .padding(5).background(Circle().fill(T.warm)).offset(x: 4, y: -4)
+                    Text("\(dl.activeCount)").font(.dm(10, .bold)).foregroundColor(T.bg)
+                        .padding(4).background(Circle().fill(T.warm)).offset(x: 2, y: -2)
                 }
             }
-            Button { ui.tab = 3 } label: {
-                Text("G").font(.dm(20, .bold)).foregroundColor(.white)
-                    .frame(width: 50, height: 50)
-                    .background(Circle().fill(LinearGradient(colors: [T.warm, T.p], startPoint: .topLeading, endPoint: .bottomTrailing)))
-                    .overlay(Circle().stroke(Color.white.opacity(0.25), lineWidth: 2))
-            }.buttonStyle(.plain).padding(.leading, 8)
         }
-        .padding(.horizontal, 20).padding(.top, 12)
+        .padding(.horizontal, 16).padding(.top, 10)
     }
 
-    var searchBar: some View {
-        Button { ui.push(.online) } label: {
-            HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .semibold))
-                Text("¿Qué quieres escuchar?").font(.dm(16))
-                Spacer()
-            }
-            .foregroundColor(T.t2)
-            .padding(.horizontal, 18).frame(height: 52)
-            .background(Capsule().fill(Color.white.opacity(0.09)))
-        }
-        .buttonStyle(.plain)
-        .padding(.horizontal, 18).padding(.top, 22)
+    func chip(_ i: Int, _ t: String) -> some View {
+        Button { app.filter = i } label: {
+            Text(t).font(.dm(14.5, .semibold))
+                .foregroundColor(app.filter == i ? T.bg : T.t1)
+                .padding(.horizontal, 16).frame(height: 34)
+                .background(Capsule().fill(app.filter == i ? T.mint : Color.white.opacity(0.1)))
+        }.buttonStyle(.plain)
     }
 
-    var filters: some View {
-        HStack(spacing: 10) {
-            chip(0, "Todo", "circle.grid.2x2.fill", T.p, Color(hex: 0x2B7A72))
-            chip(1, "Música", "music.note", Color(hex: 0x5A4FA8), Color(hex: 0x403A86))
-            chip(2, "Vídeos", "play.rectangle", Color(hex: 0xA86A45), Color(hex: 0x7E4528))
-        }
-        .padding(.horizontal, 18).padding(.top, 14)
-    }
-
-    func chip(_ i: Int, _ t: String, _ icon: String, _ a: Color, _ b: Color) -> some View {
+    func oldChip(_ i: Int, _ t: String, _ icon: String, _ a: Color, _ b: Color) -> some View {
         Button { app.filter = i } label: {
             HStack(spacing: 8) {
                 Image(systemName: icon).font(.system(size: 15, weight: .bold))
@@ -98,7 +82,7 @@ struct HomeView: View {
 
     @ViewBuilder var sections: some View {
         let s = app.snap, f = app.filter
-        let quick = Engine.quick(s, f)
+        let quick = Array((Engine.quick(s, f) + (f == 2 ? [] : Array(s.mixes.prefix(2)))).prefix(8))
         if !quick.isEmpty {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
                 ForEach(quick) { c in
@@ -115,6 +99,18 @@ struct HomeView: View {
                 }
             }
             .padding(.horizontal, 18).padding(.top, 18)
+        }
+        let mine = s.lists.filter { !$0.special && !MixStore.isTemp($0.key) && !$0.tracks.isEmpty }
+            .sorted { $0.last != $1.last ? $0.last > $1.last : $0.created > $1.created }
+        if !mine.isEmpty && f != 2 {
+            SectionTitle(title: "Tus listas", action: "Biblioteca") { ui.tab = 3 }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(alignment: .top, spacing: 14) {
+                    ForEach(mine.prefix(12)) { c in
+                        Button { ui.push(.coll(c.key)) } label: { CollCard(c: c, size: 150, sub: "Gille · " + songs(c.tracks.count)) }.buttonStyle(.plain)
+                    }
+                }.padding(.horizontal, 18)
+            }
         }
         if f != 2 && !s.mixes.isEmpty {
             SectionTitle(title: "Hechos para ti")
@@ -134,7 +130,7 @@ struct HomeView: View {
         }
         let recent = Engine.recent(s, f)
         if !recent.isEmpty {
-            SectionTitle(title: "Vuelve a escuchar", action: "Biblioteca") { ui.tab = 2 }
+            SectionTitle(title: "Vuelve a escuchar", action: "Biblioteca") { ui.tab = 3 }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
                     ForEach(recent) { c in
@@ -196,7 +192,7 @@ struct HomeView: View {
 
     var discoverRow: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionTitle(title: "Descubre algo nuevo", action: "Ver todo") { ui.tab = 1 }
+            SectionTitle(title: "Descubre algo nuevo", action: "Ver todo") { ui.tab = 2 }
             Button { ui.push(.albumSearch("")) } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass").foregroundColor(T.pl)

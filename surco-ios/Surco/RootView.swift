@@ -11,6 +11,7 @@ enum Route: Hashable {
     case discoverAll
     case spotify(String)
     case online
+    case deezer(DeezerSrc)
 }
 
 /// Menús y diálogos compartidos
@@ -28,7 +29,7 @@ final class UiState: ObservableObject {
     @Published var showPlayer = false
     @Published var showImport = false
     @Published var tab = 0
-    @Published var paths: [NavigationPath] = [NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath()]
+    @Published var paths: [NavigationPath] = [NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath(), NavigationPath()]
 
     func actions(_ title: String, _ items: [ActionItem]) { menuTitle = title; menu = items; showMenu = true }
     func prompt(_ title: String, placeholder: String = "", initial: String = "", ok: @escaping (String) -> Void) {
@@ -76,7 +77,7 @@ struct SurcoApp: App {
                     if a.contains("-surcoCompress") {
                         UserDefaults.standard.set(2, forKey: "calidad")
                         Compressor.shared.start()
-                        ui.tab = 3
+                        ui.tab = 4
                         DispatchQueue.main.asyncAfter(deadline: .now() + 50) { NSLog("SURCO compresión: %@", Compressor.shared.status) }
                     }
                     if a.contains("-surcoTestDL") {
@@ -102,9 +103,10 @@ struct RootView: View {
             T.bg.ignoresSafeArea()
             ZStack {
                 tabStack(0) { HomeView() }.opacity(ui.tab == 0 ? 1 : 0).allowsHitTesting(ui.tab == 0)
-                tabStack(1) { DiscoverView() }.opacity(ui.tab == 1 ? 1 : 0).allowsHitTesting(ui.tab == 1)
-                tabStack(2) { LibraryView() }.opacity(ui.tab == 2 ? 1 : 0).allowsHitTesting(ui.tab == 2)
-                tabStack(3) { MeView() }.opacity(ui.tab == 3 ? 1 : 0).allowsHitTesting(ui.tab == 3)
+                tabStack(1) { SearchTabView() }.opacity(ui.tab == 1 ? 1 : 0).allowsHitTesting(ui.tab == 1)
+                tabStack(2) { DiscoverView() }.opacity(ui.tab == 2 ? 1 : 0).allowsHitTesting(ui.tab == 2)
+                tabStack(3) { LibraryView() }.opacity(ui.tab == 3 ? 1 : 0).allowsHitTesting(ui.tab == 3)
+                tabStack(4) { MeView() }.opacity(ui.tab == 4 ? 1 : 0).allowsHitTesting(ui.tab == 4)
             }
             VStack(spacing: 0) {
                 if player.current != nil {
@@ -159,16 +161,17 @@ struct RootView: View {
         case .discoverAll: DiscoverAllView()
         case .spotify(let link): SpotifyImportView(initial: link)
         case .online: OnlineSearchView()
+        case .deezer(let s): DeezerListView(src: s)
         }
     }
 }
 
 struct TabBar: View {
     @EnvironmentObject var ui: UiState
-    let items: [(String, String)] = [("house.fill", "Inicio"), ("safari", "Descubrir"), ("books.vertical", "Biblioteca"), ("chart.bar.fill", "Tú")]
+    let items: [(String, String)] = [("house.fill", "Inicio"), ("magnifyingglass", "Buscar"), ("safari", "Descubrir"), ("books.vertical", "Biblioteca"), ("chart.bar.fill", "Tú")]
     var body: some View {
         HStack {
-            ForEach(0..<4, id: \.self) { i in
+            ForEach(0..<5, id: \.self) { i in
                 Button {
                     if ui.tab == i { ui.paths[i] = NavigationPath() }
                     ui.tab = i
@@ -176,7 +179,7 @@ struct TabBar: View {
                     VStack(spacing: 4) {
                         Image(systemName: items[i].0)
                             .font(.system(size: 19, weight: .semibold))
-                            .frame(width: 60, height: 32)
+                            .frame(width: 54, height: 32)
                             .background(Capsule().fill(ui.tab == i ? Color.white.opacity(0.12) : .clear))
                         Text(items[i].1).font(.dm(12, ui.tab == i ? .semibold : .regular))
                     }

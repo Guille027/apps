@@ -233,7 +233,8 @@ struct DetailView: View {
                     }
                     .padding(.horizontal, 14).frame(height: 40)
                     .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(0.13)))
-                .padding(.trailing, 10)
+                }
+                .padding(.trailing, 14)
 
                 // 2. portada
                 ZStack(alignment: .leading) {

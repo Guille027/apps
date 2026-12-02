@@ -31,9 +31,9 @@ jobs:
           t() { perl -e 'alarm shift; exec @ARGV' "$@"; }
           set +e
           shot() { t 30 xcrun simctl terminate $UDID com.gille.surco || true; t 60 xcrun simctl launch $UDID com.gille.surco "${@:2}"; sleep 12; t 30 xcrun simctl io $UDID screenshot shots/$1.png; }
-          shot 1-lista -surcoOpen "Chill noche"
-          shot 2-album -surcoOpen "Random Access Memories"
-          shot 3-mix -surcoOpen mix:1
+          shot 1-inicio -surcoTab 0
+          shot 2-buscar -surcoTab 1
+          shot 3-lista -surcoOpen "Chill noche"
           cp ~/Library/Logs/DiagnosticReports/Surco* shots/ 2>/dev/null
           t 120 xcrun simctl spawn $UDID log show --predicate 'process == "Surco" AND eventMessage CONTAINS "SURCO"' --style compact --last 15m > shots/log.txt 2>&1
           exit 0

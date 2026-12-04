@@ -271,15 +271,20 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         liveOn = true
         liveStatus = "Midiendo… quédate quieto"
         liveSignal = false
-        send([0x69, 0x01, 0x01])
+        send([0x69, 0x01])
         liveTimer?.invalidate()
         var elapsed = 0
         liveTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
             elapsed += 5
             if !self.liveOn { t.invalidate(); return }
-            self.send([0x69, 0x01, 0x03])                           // seguir midiendo
-            if self.liveHR == nil && elapsed >= 90 {
+            // Antes se mandaba "seguir midiendo" cada 5 s y eso reiniciaba la medición: ahora no.
+            // Si a los 35 s no hay número, probamos también el modo de pulso continuo (0x1E).
+            if self.liveHR == nil && elapsed == 35 {
+                self.addLog("Sin número a los 35 s: pruebo el pulso continuo")
+                self.send([0x1E, 0x01])
+            }
+            if self.liveHR == nil && elapsed >= 75 {
                 self.liveStatus = self.liveSignal ? "Hay señal pero no se estabiliza. Quédate quieto con la mano apoyada y prueba otra vez." : "El sensor no toca la piel. Ajusta el anillo y prueba otra vez."
                 self.stopLive(keepStatus: true)
             } else if elapsed >= 150 {
@@ -293,6 +298,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         liveTimer?.invalidate()
         if !keepStatus { liveStatus = "" }
         send([0x6A, 0x01, 0x00, 0x00])
+        send([0x1E, 0x02])
     }
 
     /// Hace vibrar el anillo (y enseña el texto en su pantalla) con el comando de mensaje
@@ -401,14 +407,16 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         case 0x16:
             if b[1] != 0x02 { hrInterval = b[2] == 0x01 ? Int(b[3]) : 0 }
         case 0x1E:
-            if b[1] > 0 { liveHR = Int(b[1]) }
+            if livePackets < 3 { addLog("← " + Ring.hex(b)) }
+            if b[1] > 0 { liveHR = Int(b[1]); liveStatus = "Pulso continuo" }
             livePackets += 1
             if liveOn && livePackets % 30 == 0 { send([0x1E, 0x03]) }   // seguir midiendo
         case 0x69:
             // 69 01 err bpm .. .. rawLo rawHi: el anillo manda la señal en bruto (bytes 6-7) hasta que calcula las pulsaciones
             if b[1] == 0x01 && b[2] == 0 && b[3] > 0 {
                 liveHR = Int(b[3])
-                liveStatus = "Quédate quieto unos segundos"
+                liveStatus = "Medido"
+                addLog("Pulso medido: \(b[3]) lpm")
             } else if b[1] == 0x01 && b[2] == 0 && b.count > 7 && (b[6] > 0 || b[7] > 0) {
                 if !liveSignal { liveSignal = true; liveStatus = "Señal recibida, calculando…" }
             } else if b[2] == 0x01 && liveOn && !liveSignal {

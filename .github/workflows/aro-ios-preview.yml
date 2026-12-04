@@ -1,0 +1,46 @@
+name: Aro iOS capturas
+on:
+  workflow_run:
+    workflows: ["Aro iOS"]
+    types: [completed]
+  workflow_dispatch:
+concurrency:
+  group: aro-ios-preview
+  cancel-in-progress: true
+jobs:
+  preview:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: aro-ios
+      - run: brew install xcodegen && cd aro-ios && xcodegen generate
+      - name: Compilar para simulador
+        run: |
+          cd aro-ios
+          set -o pipefail
+          xcodebuild -project Aro.xcodeproj -scheme Aro -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath sim build 2>&1 | tee sim.log | grep -E "error:|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" sim.log
+      - name: Capturas
+        timeout-minutes: 25
+        run: |
+          cd aro-ios
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; print([x['udid'] for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone 16')][0])")
+          xcrun simctl boot $UDID; sleep 25
+          xcrun simctl install $UDID sim/Build/Products/Debug-iphonesimulator/Aro.app
+          mkdir -p shots
+          t() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          set +e
+          shot() { t 30 xcrun simctl terminate $UDID com.gille.aro || true; t 60 xcrun simctl launch $UDID com.gille.aro -aroDemo "${@:2}"; sleep 12; t 30 xcrun simctl io $UDID screenshot shots/$1.png; }
+          shot 1-hoy -aroTab 0
+          shot 2-sueno -aroTab 1
+          shot 3-anillo -aroTab 2
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capturas-aro
+          path: aro-ios/shots

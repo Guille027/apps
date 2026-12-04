@@ -1,0 +1,54 @@
+name: Aro iOS
+on:
+  push:
+    branches: [aro-ios]
+    paths: ['aro-ios/**', '.github/workflows/aro-ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: aro-ios
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: XcodeGen
+        run: brew install xcodegen && cd aro-ios && xcodegen generate
+      - name: Compilar
+        run: |
+          cd aro-ios
+          VER="1.0.${{ github.run_number }}"
+          set -o pipefail
+          xcodebuild -project Aro.xcodeproj -scheme Aro -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            MARKETING_VERSION=$VER CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD (SUCCEEDED|FAILED)" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Errores
+        if: failure()
+        run: cd aro-ios && grep -E "error:" build.log | sort -u | head -80
+      - name: IPA
+        run: |
+          cd aro-ios
+          mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Aro.app Payload/
+          zip -qry Aro.ipa Payload
+          VER="1.0.${{ github.run_number }}"
+          SIZE=$(stat -f%z Aro.ipa)
+          DATE=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          cat > source.json <<JSON
+          {"name":"Aro de Gille","identifier":"com.gille.aro.source","apps":[{"name":"Aro","bundleIdentifier":"com.gille.aro","developerName":"Gille","subtitle":"Tu anillo, tus datos","localizedDescription":"Pasos y sueño del anillo Colmi R12.","iconURL":"https://raw.githubusercontent.com/Guille027/apps/aro-ios/aro-ios/Aro/Assets.xcassets/AppIcon.appiconset/icon.png","tintColor":"9B8CFF","versions":[{"version":"$VER","date":"$DATE","size":$SIZE,"downloadURL":"https://github.com/Guille027/apps/releases/download/aro-ios-latest/Aro.ipa","minOSVersion":"16.0"}],"version":"$VER","versionDate":"$DATE","size":$SIZE,"downloadURL":"https://github.com/Guille027/apps/releases/download/aro-ios-latest/Aro.ipa"}],"news":[]}
+          JSON
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd aro-ios
+          gh release view aro-ios-latest >/dev/null 2>&1 || gh release create aro-ios-latest --target aro-ios --title "Aro para iPhone" --notes "Última versión de Aro para iPhone (instálala con iloader: Import IPA)."
+          gh release upload aro-ios-latest Aro.ipa source.json --clobber
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aro-ipa
+          path: aro-ios/Aro.ipa

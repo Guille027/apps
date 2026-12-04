@@ -1,0 +1,33 @@
+name: Aro
+options:
+  bundleIdPrefix: com.gille
+  deploymentTarget:
+    iOS: "16.0"
+targets:
+  Aro:
+    type: application
+    platform: iOS
+    sources:
+      - path: Aro
+    info:
+      path: Aro/Info.plist
+      properties:
+        CFBundleDisplayName: Aro
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen:
+          UIColorName: ""
+        UIBackgroundModes: [bluetooth-central]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+        NSBluetoothAlwaysUsageDescription: Para conectarse a tu anillo y leer tus pasos, tu pulso y tu sueño.
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gille.aro
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ENABLE_BITCODE: NO

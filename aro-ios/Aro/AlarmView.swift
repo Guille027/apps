@@ -192,11 +192,6 @@ struct AlarmView: View {
             }
             Text(learned != nil ? "Calculado con tus noches según el anillo." : "Uso 90 min, la media. Cuando el anillo registre unas cuantas noches, Aro calculará el tuyo.")
                 .font(.caption).foregroundStyle(Th.t3)
-            Toggle("Que vibre también el anillo", isOn: $ringVibrate)
-                .tint(Th.accent)
-                .onChange(of: ringVibrate) { _ in alarm.armRingVibration() }
-            Text("El anillo solo vibra si Aro sigue conectada a esa hora. La alarma del iPhone suena siempre.")
-                .font(.caption).foregroundStyle(Th.t3)
         }
     }
 

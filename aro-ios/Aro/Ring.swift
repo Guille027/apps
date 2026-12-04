@@ -231,7 +231,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     private func send(_ bytes: [UInt8]) {
         guard let p = peripheral, let c = write1 else { return }
         let data = Ring.packet(bytes)
-        if bytes.first != 0x1E { addLog("→ " + Ring.hex([UInt8](data))) }
+        if bytes.first != 0x1E && bytes.first != 0x69 { addLog("→ " + Ring.hex([UInt8](data))) }
         let type: CBCharacteristicWriteType = c.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse
         p.writeValue(data, for: c, type: type)
     }
@@ -261,6 +261,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     // MARK: - Pulso en vivo
 
     @Published var liveStatus = ""
+    private var liveSignal = false
     private var liveTimer: Timer?
 
     /// Medición manual (comando 0x69, tipo 1 = pulso). El R12 tarda ~20–30 s en dar la primera lectura.
@@ -269,6 +270,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         livePackets = 0
         liveOn = true
         liveStatus = "Midiendo… quédate quieto"
+        liveSignal = false
         send([0x69, 0x01, 0x01])
         liveTimer?.invalidate()
         var elapsed = 0
@@ -277,10 +279,10 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             elapsed += 5
             if !self.liveOn { t.invalidate(); return }
             self.send([0x69, 0x01, 0x03])                           // seguir midiendo
-            if self.liveHR == nil && elapsed >= 45 {
-                self.liveStatus = "Sin lectura. Ajusta el anillo con el sensor hacia la palma."
+            if self.liveHR == nil && elapsed >= 90 {
+                self.liveStatus = self.liveSignal ? "Hay señal pero no se estabiliza. Quédate quieto con la mano apoyada y prueba otra vez." : "El sensor no toca la piel. Ajusta el anillo y prueba otra vez."
                 self.stopLive(keepStatus: true)
-            } else if elapsed >= 120 {
+            } else if elapsed >= 150 {
                 self.stopLive()
             }
         }
@@ -386,10 +388,10 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     private func handle1(_ b: [UInt8]) {
         guard b.count >= 4 else { return }
-        if b[0] != 0x1E { addLog("← " + Ring.hex(b)) }
+        if b[0] != 0x1E && b[0] != 0x69 { addLog("← " + Ring.hex(b)) }
         switch b[0] {
         case 0x02:
-            if b[1] == 0x04 || b[1] == 0x06 { break }              // eco de nuestro propio comando
+            if b[1] != 0x02 { break }                               // 02 02 = gesto; 02 00 = respuesta a nuestro comando
             taps += 1
             lastTap = Date()
             NotificationCenter.default.post(name: .ringTap, object: nil)
@@ -403,11 +405,14 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             livePackets += 1
             if liveOn && livePackets % 30 == 0 { send([0x1E, 0x03]) }   // seguir midiendo
         case 0x69:
+            // 69 01 err bpm .. .. rawLo rawHi: el anillo manda la señal en bruto (bytes 6-7) hasta que calcula las pulsaciones
             if b[1] == 0x01 && b[2] == 0 && b[3] > 0 {
                 liveHR = Int(b[3])
                 liveStatus = "Quédate quieto unos segundos"
-            } else if b[2] != 0 {
-                addLog("El anillo devolvió error \(b[2]) al medir")
+            } else if b[1] == 0x01 && b[2] == 0 && b.count > 7 && (b[6] > 0 || b[7] > 0) {
+                if !liveSignal { liveSignal = true; liveStatus = "Señal recibida, calculando…" }
+            } else if b[2] == 0x01 && liveOn && !liveSignal {
+                liveStatus = "Sin contacto: ajusta el anillo"
             }
         case 0x73:
             if b[1] == 0x0C { battery = Int(b[2]); charging = b[3] == 1 }

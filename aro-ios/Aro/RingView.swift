@@ -29,12 +29,6 @@ struct RingView: View {
                         }
                         .disabled(ring.phase != .connected)
                         Button {
-                            ring.vibrate("Hola Gille")
-                        } label: {
-                            Label("Probar vibración", systemImage: "iphone.radiowaves.left.and.right")
-                        }
-                        .disabled(ring.phase != .connected)
-                        Button {
                             ring.findRing()
                         } label: {
                             Label("Encender la luz del anillo", systemImage: "light.max")

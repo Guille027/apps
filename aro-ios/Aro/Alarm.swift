@@ -143,7 +143,8 @@ final class AlarmCenter: ObservableObject {
     /// Si Aro sigue viva y conectada a esa hora, el anillo vibra también
     func armRingVibration() {
         ringTimer?.invalidate()
-        guard let d = alarmDate, d > Date(), UserDefaults.standard.object(forKey: "aro.ringVibrate") as? Bool ?? true else { return }
+        // El R12 no tiene motor de vibración (solo lo tienen otros modelos de Colmi): no hacemos nada
+        guard false, let d = alarmDate, d > Date() else { return }
         ringTimer = Timer(fire: d, interval: 0, repeats: false) { _ in
             for i in 0..<3 {
                 DispatchQueue.main.asyncAfter(deadline: .now() + Double(i) * 4) { Ring.shared.vibrate("Arriba!") }

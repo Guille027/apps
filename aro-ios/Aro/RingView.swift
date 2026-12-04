@@ -99,7 +99,7 @@ struct RingView: View {
                                     Image(systemName: "circle.circle").foregroundStyle(Th.accent)
                                     Text(f.name).foregroundStyle(.white)
                                     Spacer()
-                                    Text("\(f.rssi) dBm").font(.caption).foregroundStyle(Th.t3)
+                                    Text(f.rssi == 0 ? "conectado" : "\(f.rssi) dBm").font(.caption).foregroundStyle(Th.t3)
                                 }
                             }
                         }

@@ -103,6 +103,11 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         guard central?.state == .poweredOn else { phase = .bluetoothOff; return }
         found = []
         phase = .scanning
+        // Si el anillo ya está conectado al iPhone (Ajustes > Bluetooth) no se anuncia: hay que pedírselo a iOS
+        for p in central.retrieveConnectedPeripherals(withServices: [RingUUID.service1, RingUUID.service2]) {
+            addLog("Anillo ya conectado al iPhone: \(p.name ?? "?")")
+            found.append(FoundRing(id: p.identifier, name: p.name ?? "Anillo conectado", rssi: 0, peripheral: p))
+        }
         central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: false])
         scanTimer?.invalidate()
         scanTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: false) { [weak self] _ in
@@ -150,7 +155,9 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData ad: [String: Any], rssi: NSNumber) {
         let name = (ad[CBAdvertisementDataLocalNameKey] as? String) ?? p.name ?? ""
         let up = name.uppercased()
-        let looksLikeRing = up.range(of: #"^R\d{2}"#, options: .regularExpression) != nil
+        let services = (ad[CBAdvertisementDataServiceUUIDsKey] as? [CBUUID]) ?? []
+        let looksLikeRing = services.contains(RingUUID.service1) || services.contains(RingUUID.service2)
+            || up.range(of: #"^R\d{2}"#, options: .regularExpression) != nil
             || up.contains("COLMI") || up.contains("RING") || up.contains("YAWELL")
         guard looksLikeRing else { return }
         if let i = found.firstIndex(where: { $0.id == p.identifier }) {

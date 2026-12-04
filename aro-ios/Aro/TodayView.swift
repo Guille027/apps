@@ -129,7 +129,7 @@ struct LiveHRCard: View {
                     } else {
                         Text(ring.liveOn ? "Midiendo…" : "—").font(.title2.weight(.semibold))
                     }
-                    Text(ring.liveOn ? "Quédate quieto unos segundos" : "Mide tu pulso ahora mismo")
+                    Text(!ring.liveStatus.isEmpty ? ring.liveStatus : "Tarda unos 30 s en dar la primera lectura")
                         .font(.footnote).foregroundStyle(Th.t2)
                 }
                 Spacer()

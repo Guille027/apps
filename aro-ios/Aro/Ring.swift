@@ -260,16 +260,51 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     // MARK: - Pulso en vivo
 
+    @Published var liveStatus = ""
+    private var liveTimer: Timer?
+
+    /// Medición manual (comando 0x69, tipo 1 = pulso). El R12 tarda ~20–30 s en dar la primera lectura.
     func startLive() {
         liveHR = nil
         livePackets = 0
         liveOn = true
-        send([0x1E, 0x01])
+        liveStatus = "Midiendo… quédate quieto"
+        send([0x69, 0x01, 0x01])
+        liveTimer?.invalidate()
+        var elapsed = 0
+        liveTimer = Timer.scheduledTimer(withTimeInterval: 5, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            elapsed += 5
+            if !self.liveOn { t.invalidate(); return }
+            self.send([0x69, 0x01, 0x03])                           // seguir midiendo
+            if self.liveHR == nil && elapsed >= 45 {
+                self.liveStatus = "Sin lectura. Ajusta el anillo con el sensor hacia la palma."
+                self.stopLive(keepStatus: true)
+            } else if elapsed >= 120 {
+                self.stopLive()
+            }
+        }
     }
 
-    func stopLive() {
+    func stopLive(keepStatus: Bool = false) {
         liveOn = false
-        send([0x1E, 0x02])
+        liveTimer?.invalidate()
+        if !keepStatus { liveStatus = "" }
+        send([0x6A, 0x01, 0x00, 0x00])
+    }
+
+    /// Hace vibrar el anillo (y enseña el texto en su pantalla) con el comando de mensaje
+    func vibrate(_ text: String = "Aro") {
+        guard phase == .connected || phase == .syncing else { return }
+        let t = Array(text.utf8.prefix(11))
+        send([0x72, 0x01, 0x01, 0x01] + t)
+    }
+
+    /// Modo gestos (experimental): el mismo que usa "Toma una foto" en QRing
+    @Published var gesturesOn = false
+    func setGestures(_ on: Bool) {
+        gesturesOn = on
+        send([0x02, on ? 0x04 : 0x06])
     }
 
     // MARK: - Sincronización
@@ -354,6 +389,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         if b[0] != 0x1E { addLog("← " + Ring.hex(b)) }
         switch b[0] {
         case 0x02:
+            if b[1] == 0x04 || b[1] == 0x06 { break }              // eco de nuestro propio comando
             taps += 1
             lastTap = Date()
             NotificationCenter.default.post(name: .ringTap, object: nil)
@@ -367,7 +403,12 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             livePackets += 1
             if liveOn && livePackets % 30 == 0 { send([0x1E, 0x03]) }   // seguir midiendo
         case 0x69:
-            if b[2] == 0 && b[3] > 0 { liveHR = Int(b[3]) }
+            if b[1] == 0x01 && b[2] == 0 && b[3] > 0 {
+                liveHR = Int(b[3])
+                liveStatus = "Quédate quieto unos segundos"
+            } else if b[2] != 0 {
+                addLog("El anillo devolvió error \(b[2]) al medir")
+            }
         case 0x73:
             if b[1] == 0x0C { battery = Int(b[2]); charging = b[3] == 1 }
         case 0x43:

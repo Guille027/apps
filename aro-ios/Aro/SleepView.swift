@@ -78,14 +78,10 @@ struct SleepReportView: View {
                 }
             }
 
-            Card(title: "Fases de la noche") {
-                Hypnogram(report: report).frame(height: 170)
-                legend
-            }
+            NightChart(report: report)
 
             compareCard
 
-            if !report.hr.isEmpty { hrCard }
 
             if !report.awakeSegments.isEmpty {
                 Card(title: "Despertares detectados (\(report.awakeSegments.count))") {
@@ -199,59 +195,3 @@ struct SleepReportView: View {
     }
 }
 
-/// Gráfica de fases: filas Despierto / REM / Ligero / Profundo, con los despertares de Aro encima
-struct Hypnogram: View {
-    let report: SleepReport
-
-    private func row(_ k: StageType?) -> Int {
-        switch k {
-        case .awake: return 0
-        case .rem: return 1
-        case .light: return 2
-        case .deep: return 3
-        case .none: return 2
-        }
-    }
-
-    var body: some View {
-        let s = report.session
-        let total = max(60, s.end.timeIntervalSince(s.start))
-        VStack(spacing: 6) {
-            GeometryReader { g in
-                let w = g.size.width
-                let rowH = g.size.height / 4
-                ZStack(alignment: .topLeading) {
-                    ForEach(0..<4, id: \.self) { r in
-                        Rectangle().fill(Th.stroke).frame(width: w, height: 1).offset(y: rowH * (CGFloat(r) + 0.5))
-                    }
-                    ForEach(s.stages, id: \.self) { st in
-                        let x = CGFloat(st.start.timeIntervalSince(s.start) / total) * w
-                        let bw = max(2, CGFloat(Double(st.minutes) * 60 / total) * w)
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Th.color(st.kind))
-                            .frame(width: bw, height: rowH * 0.72)
-                            .offset(x: x, y: rowH * CGFloat(row(st.kind)) + rowH * 0.14)
-                    }
-                    ForEach(report.awakeSegments) { seg in
-                        let x = CGFloat(seg.start.timeIntervalSince(s.start) / total) * w
-                        let bw = max(3, CGFloat(seg.end.timeIntervalSince(seg.start) / total) * w)
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(Th.awake)
-                            .frame(width: bw, height: rowH * 0.72)
-                            .offset(x: x, y: rowH * 0.14)
-                        Rectangle()
-                            .fill(Th.awake.opacity(0.12))
-                            .frame(width: bw, height: rowH * 4)
-                            .offset(x: x)
-                    }
-                }
-            }
-            HStack {
-                Text(Fmt.hm(s.start))
-                Spacer()
-                Text(Fmt.hm(s.end))
-            }
-            .font(.caption2).foregroundStyle(Th.t3)
-        }
-    }
-}

@@ -29,6 +29,12 @@ struct RingView: View {
                         }
                         .disabled(ring.phase != .connected)
                         Button {
+                            ring.vibrate("Hola Gille")
+                        } label: {
+                            Label("Probar vibración", systemImage: "iphone.radiowaves.left.and.right")
+                        }
+                        .disabled(ring.phase != .connected)
+                        Button {
                             ring.findRing()
                         } label: {
                             Label("Encender la luz del anillo", systemImage: "light.max")
@@ -55,6 +61,11 @@ struct RingView: View {
                     }
 
                     Section {
+                        Toggle(isOn: Binding(get: { ring.gesturesOn }, set: { ring.setGestures($0) })) {
+                            Label("Modo gestos", systemImage: "hand.raised.fingers.spread.fill")
+                        }
+                        .tint(Th.accent)
+                        .disabled(ring.phase != .connected)
                         HStack {
                             Label("Toques detectados", systemImage: "hand.tap.fill")
                             Spacer()
@@ -66,7 +77,7 @@ struct RingView: View {
                     } header: {
                         Text("Gestos")
                     } footer: {
-                        Text("Prueba el gesto del anillo (el de hacer fotos). Si este contador sube, podremos usarlo para controlar Surco.")
+                        Text("Experimental. Activa el modo gestos y haz el gesto de foto del anillo (gira la muñeca o da toques, según tu modelo). Si el contador sube, podremos usarlo para controlar Surco. Si no, pásame el Registro.")
                     }
 
                     Section {

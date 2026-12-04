@@ -2,7 +2,7 @@ name: Aro
 options:
   bundleIdPrefix: com.gille
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.0"
 targets:
   Aro:
     type: application
@@ -21,6 +21,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
+        NSAlarmKitUsageDescription: Para despertarte al final de tu ciclo de sueño.
         NSBluetoothAlwaysUsageDescription: Para conectarse a tu anillo y leer tus pasos, tu pulso y tu sueño.
     settings:
       base:

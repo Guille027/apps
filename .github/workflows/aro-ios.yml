@@ -15,6 +15,11 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+      - name: Elegir Xcode 26 (para AlarmKit)
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
+          xcodebuild -version
       - name: XcodeGen
         run: brew install xcodegen && cd aro-ios && xcodegen generate
       - name: Compilar

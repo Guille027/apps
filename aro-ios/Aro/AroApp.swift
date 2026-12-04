@@ -4,6 +4,7 @@ import SwiftUI
 struct AroApp: App {
     @StateObject private var ring = Ring.shared
     @StateObject private var store = Store.shared
+    @Environment(\.scenePhase) private var scenePhase
     @State private var tab = UserDefaults.standard.integer(forKey: "aroTab")
 
     init() {
@@ -20,12 +21,19 @@ struct AroApp: App {
             TabView(selection: $tab) {
                 TodayView().tabItem { Label("Hoy", systemImage: "figure.walk") }.tag(0)
                 SleepView().tabItem { Label("Sueño", systemImage: "moon.fill") }.tag(1)
-                RingView().tabItem { Label("Anillo", systemImage: "circle.circle") }.tag(2)
+                AlarmView().tabItem { Label("Alarma", systemImage: "alarm.fill") }.tag(2)
+                RingView().tabItem { Label("Anillo", systemImage: "circle.circle") }.tag(3)
             }
             .tint(Th.accent)
             .preferredColorScheme(.dark)
             .environmentObject(ring)
             .environmentObject(store)
+            .onChange(of: scenePhase) { p in
+                // Al abrir Aro, sincroniza si hace más de 10 min
+                if p == .active, ring.phase == .connected, (ring.lastSync ?? .distantPast) < Date().addingTimeInterval(-600) {
+                    ring.sync()
+                }
+            }
         }
     }
 }

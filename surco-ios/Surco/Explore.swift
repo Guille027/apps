@@ -608,6 +608,7 @@ enum Radio {
 
     @MainActor static func similar(artist: String, title: String, seen: Set<String>) async -> DzSong? {
         if pool.isEmpty { pool = await Similar.radio(Similar.artistId(artist: artist, title: title), limit: 50) }
+        if pool.isEmpty { pool = await Similar.radio(Similar.artistId(artist: "", title: title), limit: 50) }   // solo por el título
         if let s = pick(title: title, seen: seen) { return s }
         // agotada: seguimos desde el artista de la que suena
         pool = await Similar.radio(Similar.artistId(artist: artist, title: title), limit: 50)

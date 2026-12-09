@@ -118,8 +118,8 @@ final class AppModel: ObservableObject {
 
     /// Lo que buscas suena solo; al acabar sigue con canciones parecidas (radio)
     func playRadio(_ item: Player.QItem) {
-        Player.shared.play([item], start: 0, label: "Radio de «\(Engine.song(item.title))»", source: nil, shuffle: false)
-        Player.shared.radio = true
+        // la radio se activa ANTES de empezar, para que ya se prepare la siguiente parecida
+        Player.shared.play([item], start: 0, label: "Radio de «\(Engine.song(item.title))»", source: nil, shuffle: false, radio: true)
     }
 
     private var dlStarted: Set<String> = []

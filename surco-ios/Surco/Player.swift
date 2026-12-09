@@ -108,11 +108,12 @@ final class Player: ObservableObject {
     /// Radio: al acabar la canción buscada, sigue con una parecida (y así sucesivamente)
     var radio = false
     private var radioSeen: Set<String> = []
+    private var radioWaiting = false   // acabó la canción y la parecida aún se está buscando
     private var radioBusy = false
 
-    func play(_ items: [QItem], start: Int, label: String, source: String?, shuffle sh: Bool) {
+    func play(_ items: [QItem], start: Int, label: String, source: String?, shuffle sh: Bool, radio r: Bool = false) {
         guard !items.isEmpty else { return }
-        radio = false; radioSeen = []; Radio.reset()
+        radio = r; radioSeen = []; radioWaiting = false; Radio.reset()
         if let c = current { history.append(c); if history.count > 50 { history.removeFirst() } }
         leaveCurrent()
         queue = items
@@ -160,6 +161,7 @@ final class Player: ObservableObject {
         tries = 0
         leaveCurrent()
         if pos + 1 < order.count { pos += 1 }
+        else if radio { radioWaiting = true; radioTopUp(); return }
         else if repeatMode == 1 { pos = 0 }
         else { av.pause(); av.seek(to: .zero); isPlaying = false; updateNowPlaying(); return }
         load(autoplay: true)
@@ -280,6 +282,12 @@ final class Player: ObservableObject {
     private func ended() {
         evaluate(leaving: true); flush()
         if repeatMode == 2 { av.seek(to: .zero); av.play(); resetTracking(); endFired = false; return }
+        if radio && pos + 1 >= order.count {
+            // radio: nunca se para ni vuelve a empezar; espera a la parecida y pasa a ella
+            radioWaiting = true
+            radioTopUp()
+            return
+        }
         if pos + 1 < order.count || repeatMode == 1 {
             pos = pos + 1 < order.count ? pos + 1 : 0
             load(autoplay: true)
@@ -301,9 +309,18 @@ final class Player: ObservableObject {
         Task {
             let s = await Radio.similar(artist: c.artists.first ?? q.sub, title: c.song, seen: seen)
             radioBusy = false
-            guard radio, let s = s else { return }
+            guard radio else { return }
+            guard let s = s else {
+                // no salió ninguna (sin red, etc.): reintenta en un rato si ya hace falta
+                if radioWaiting { try? await Task.sleep(nanoseconds: 3_000_000_000); radioTopUp() }
+                return
+            }
             radioSeen.insert(Explore.norm(s.title))
             add(Explore.items([s]))
+            if radioWaiting, pos + 1 < order.count {
+                radioWaiting = false
+                leaveCurrent(); pos += 1; load(autoplay: true)
+            }
         }
     }
 

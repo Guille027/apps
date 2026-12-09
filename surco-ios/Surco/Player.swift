@@ -105,8 +105,14 @@ final class Player: ObservableObject {
     /// Lo que sonaba antes de la cola actual (para «anterior» desde la primera canción)
     private var history: [QItem] = []
 
+    /// Radio: al acabar la canción buscada, sigue con una parecida (y así sucesivamente)
+    var radio = false
+    private var radioSeen: Set<String> = []
+    private var radioBusy = false
+
     func play(_ items: [QItem], start: Int, label: String, source: String?, shuffle sh: Bool) {
         guard !items.isEmpty else { return }
+        radio = false; radioSeen = []
         if let c = current { history.append(c); if history.count > 50 { history.removeFirst() } }
         leaveCurrent()
         queue = items
@@ -285,8 +291,25 @@ final class Player: ObservableObject {
         }
     }
 
+    /// Con la radio puesta, siempre hay una parecida preparada detrás de la que suena.
+    private func radioTopUp() {
+        guard radio, !radioBusy, pos >= order.count - 1, let q = current else { return }
+        radioBusy = true
+        radioSeen.insert(Explore.norm(Engine.song(q.title)))
+        let c = Explore.credits(q.query.map { qq in qq.replacingOccurrences(of: "|", with: " - ") } ?? q.title)
+        let seen = radioSeen
+        Task {
+            let s = await Radio.similar(artist: c.artists.first ?? q.sub, title: c.song, seen: seen)
+            radioBusy = false
+            guard radio, let s = s else { return }
+            radioSeen.insert(Explore.norm(s.title))
+            add(Explore.items([s]))
+        }
+    }
+
     private func load(autoplay: Bool) {
         guard let q = current else { return }
+        radioTopUp()
         var path = q.path
         if !FileManager.default.fileExists(atPath: path), let done = Library.shared.state.cloudDone[q.id] {
             path = Library.shared.root.appendingPathComponent(done).path   // ya se descargó
@@ -355,7 +378,7 @@ final class Player: ObservableObject {
                 if autoplay { self.av.play(); self.isPlaying = true; self.startedAt = Date() }
                 self.updateNowPlaying()
                 // modo «descargar»: mientras suena, se baja para tenerla
-                AppModel.shared.downloadWhilePlaying(q, videoId: r.2)
+                if !self.radio || self.pos == 0 { AppModel.shared.downloadWhilePlaying(q, videoId: r.2) }   // de la radio, solo la que buscaste
             }
         }
         updateNowPlaying()

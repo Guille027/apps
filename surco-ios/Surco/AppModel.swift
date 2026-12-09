@@ -116,6 +116,12 @@ final class AppModel: ObservableObject {
         Player.shared.play(items, start: start, label: label, source: nil, shuffle: false)
     }
 
+    /// Lo que buscas suena solo; al acabar sigue con canciones parecidas (radio)
+    func playRadio(_ item: Player.QItem) {
+        Player.shared.play([item], start: 0, label: "Radio de «\(Engine.song(item.title))»", source: nil, shuffle: false)
+        Player.shared.radio = true
+    }
+
     private var dlStarted: Set<String> = []
 
     /// Modo «descargar»: lo que suena desde internet se va bajando para tenerlo.

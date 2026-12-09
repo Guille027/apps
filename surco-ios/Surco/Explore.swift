@@ -288,7 +288,7 @@ struct FoundSection: View {
             if !f.songs.isEmpty {
                 SectionTitle(title: "Canciones")
                 ForEach(Array(f.songs.prefix(5).enumerated()), id: \.element.id) { i, x in
-                    DzSongRow(s: x, sub: "Canción · " + x.artist) { app.playStreams(Explore.items(Array(f.songs.prefix(5))), start: i, label: "Búsqueda") }
+                    DzSongRow(s: x, sub: "Canción · " + x.artist) { if let it = Explore.items([x]).first { app.playRadio(it) } }
                 }
             }
             if !f.artists.isEmpty {
@@ -310,7 +310,7 @@ struct FoundSection: View {
         switch b {
         case .artist(let a): bestCard(a.pic, a.name, "Artista", round: true) { ui.push(.artist(ArtistRef(id: a.id, name: a.name, pic: a.pic))) }
         case .album(let a): bestCard(a.cover, a.title, Explore.label(a.type) + " · " + a.artist, round: false) { ui.push(.album(Explore.rec(a))) }
-        case .song(let s): bestCard(s.cover, s.title, "Canción · " + s.artist, round: false) { app.playStreams(Explore.items([s]), start: 0, label: "Búsqueda") }
+        case .song(let s): bestCard(s.cover, s.title, "Canción · " + s.artist, round: false) { if let it = Explore.items([s]).first { app.playRadio(it) } }
         }
     }
 
@@ -548,5 +548,24 @@ struct ArtistView: View {
             guard !pool.isEmpty else { return }
             app.playStreams(Explore.items(pool), start: 0, label: ref.name)
         }
+    }
+}
+
+
+/// Canciones parecidas para la radio (Deezer: el mismo artista a veces, sobre todo artistas parecidos)
+enum Radio {
+    static func similar(artist: String, title: String, seen: Set<String>) async -> DzSong? {
+        let q = Explore.enc(artist)
+        guard let a = try? await Deezer.data("https://api.deezer.com/search/artist?limit=1&q=\(q)"), let id = a.first?.i("id") else { return nil }
+        var pick = id
+        if Double.random(in: 0..<1) > 0.25,
+           let rel = try? await Deezer.data("https://api.deezer.com/artist/\(id)/related?limit=15"), !rel.isEmpty {
+            pick = rel.prefix(12).randomElement()?.i("id") ?? id
+        }
+        for aid in [pick, id] {
+            let top = ((try? await Deezer.data("https://api.deezer.com/artist/\(aid)/top?limit=15")) ?? []).map { Explore.song($0) }
+            if let s = top.filter({ !seen.contains(Explore.norm($0.title)) && Explore.norm($0.title) != Explore.norm(title) }).randomElement() { return s }
+        }
+        return nil
     }
 }

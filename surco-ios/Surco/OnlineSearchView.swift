@@ -77,9 +77,8 @@ struct OnlineSearchView: View {
         .contentShape(Rectangle())
         .onTapGesture {
             focus = false
-            // suena desde esa y siguen las demás resultados
-            let items = results.map(item)
-            app.playStreams(items, start: i, label: "Búsqueda: \(q)")
+            // suena esa y, al acabar, canciones parecidas (radio)
+            app.playRadio(item(v))
         }
     }
 

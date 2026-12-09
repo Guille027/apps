@@ -104,7 +104,7 @@ enum Explore {
         return r
     }
 
-    static func items(_ songs: [DzSong]) -> [Player.QItem] {
+    @MainActor static func items(_ songs: [DzSong]) -> [Player.QItem] {
         songs.map { AppModel.shared.streamItem(title: $0.title, artist: $0.artist, cover: $0.cover, list: nil) }
     }
 

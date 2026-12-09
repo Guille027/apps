@@ -224,8 +224,15 @@ final class ListRecs: ObservableObject {
         busy.insert(list)
         let have = Set(tracks.map { Explore.norm($0.song) } + items(list).map { Explore.norm($0.title) } + (s.no[list] ?? []))
         var counts: [String: Int] = [:]
-        for t in tracks { if let a = t.artist { for n in Explore.splitNames(a).prefix(1) { counts[n, default: 0] += 1 } } }
-        let seeds = counts.sorted { $0.value > $1.value }.prefix(6).map(\.key)
+        var sample: [String: (String, String)] = [:]
+        for t in tracks {
+            guard let a0 = t.artist else { continue }
+            let a = Similar.cleanArtist(a0), k = Explore.norm(a)
+            guard k.count >= 2 else { continue }
+            counts[k, default: 0] += 1
+            if sample[k] == nil { sample[k] = (a, t.song) }
+        }
+        let seeds = counts.sorted { $0.value > $1.value }.prefix(6).compactMap { sample[$0.key] }
         Task {
             if (pools[list] ?? []).filter({ !have.contains(Explore.norm($0.title)) }).count < count {
                 pools[list] = await Self.buildPool(seeds: seeds)
@@ -251,20 +258,11 @@ final class ListRecs: ObservableObject {
     }
 
     /// Canciones candidatas: de los artistas de la lista (las que no tienes) y, sobre todo, de artistas parecidos
-    static func buildPool(seeds: [String]) async -> [Item] {
+    static func buildPool(seeds: [(String, String)]) async -> [Item] {
         var out: [Item] = []
-        for name in seeds {
-            guard let a = try? await Deezer.data("https://api.deezer.com/search/artist?limit=1&q=\(Explore.enc(name))"), let id = a.first?.i("id") else { continue }
-            for o in ((try? await Deezer.data("https://api.deezer.com/artist/\(id)/top?limit=8")) ?? []) {
-                let x = Explore.song(o)
-                out.append(Item(title: x.title, artist: x.artist, cover: x.cover, secs: x.secs))
-            }
-            for r in ((try? await Deezer.data("https://api.deezer.com/artist/\(id)/related?limit=5")) ?? []).prefix(5) {
-                for o in ((try? await Deezer.data("https://api.deezer.com/artist/\(r.i("id"))/top?limit=4")) ?? []) {
-                    let x = Explore.song(o)
-                    out.append(Item(title: x.title, artist: x.artist, cover: x.cover, secs: x.secs))
-                }
-            }
+        for (name, song) in seeds {
+            let id = await Similar.artistId(artist: name, title: song)
+            for x in await Similar.radio(id, limit: 30) { out.append(Item(title: x.title, artist: x.artist, cover: x.cover, secs: x.secs)) }
         }
         var seen = Set<String>()
         return out.filter { seen.insert(Explore.norm($0.title) + "|" + Explore.norm($0.artist)).inserted }
@@ -552,20 +550,74 @@ struct ArtistView: View {
 }
 
 
-/// Canciones parecidas para la radio (Deezer: el mismo artista a veces, sobre todo artistas parecidos)
+/// Música parecida de verdad: identifica bien al artista en Deezer usando también el título
+/// (así «Eclipse» o «…VEVO» no acaban en un artista cualquiera) y usa la radio de Deezer del artista,
+/// que mezcla canciones de su mismo estilo.
+enum Similar {
+    static var ids: [String: Int] = [:]
+
+    static func cleanArtist(_ a: String) -> String {
+        var s = a.components(separatedBy: CharacterSet(charactersIn: ",&")).first ?? a
+        for sep in [" x ", " X ", " feat. ", " feat ", " ft. ", " ft ", " y "] { if let r = s.range(of: sep) { s = String(s[..<r.lowerBound]) } }
+        s = s.replacingOccurrences(of: "(?i)\\s*-\\s*topic$", with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "(?i)vevo$", with: "", options: .regularExpression)
+        s = s.replacingOccurrences(of: "(?i)\\b(official|oficial|music|tv|channel)\\b", with: "", options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespaces)
+    }
+    static func cleanTitle(_ t: String) -> String {
+        var s = t.replacingOccurrences(of: "\\(.*?\\)|\\[.*?\\]", with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: "(?i)\\b(official|video|audio|lyrics?|letra|videoclip|visualizer)\\b", with: " ", options: .regularExpression)
+        s = s.replacingOccurrences(of: "(?i)\\s(feat|ft)\\.?\\s.*$", with: "", options: .regularExpression)
+        return s.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+    }
+    static func same(_ a: String, _ b: String) -> Bool {
+        let x = Explore.norm(a), y = Explore.norm(b)
+        return !x.isEmpty && !y.isEmpty && (x == y || x.contains(y) || y.contains(x))
+    }
+
+    static func artistId(artist: String, title: String) async -> Int {
+        let a = cleanArtist(artist), t = cleanTitle(title)
+        let key = Explore.norm(a) + "|" + Explore.norm(t)
+        if let c = await MainActor.run(body: { ids[key] }) { return c }
+        var id = 0
+        if !t.isEmpty, let r = try? await Deezer.data("https://api.deezer.com/search?limit=8&q=\(Explore.enc((a + " " + t).trimmingCharacters(in: .whitespaces)))") {
+            if let hit = r.first(where: { same($0.d("artist")?.s("name") ?? "", a) }) { id = hit.d("artist")?.i("id") ?? 0 }
+            if id == 0, a.isEmpty { id = r.first?.d("artist")?.i("id") ?? 0 }
+        }
+        if id == 0, !a.isEmpty, let r = try? await Deezer.data("https://api.deezer.com/search/artist?limit=8&q=\(Explore.enc(a))") {
+            let exact = r.filter { Explore.norm($0.s("name")) == Explore.norm(a) }.max { $0.i("nb_fan") < $1.i("nb_fan") }
+            id = exact?.i("id") ?? (r.first.map { same($0.s("name"), a) ? $0.i("id") : 0 } ?? 0)
+        }
+        if id != 0 { let v = id; await MainActor.run { ids[key] = v } }
+        return id
+    }
+
+    static func radio(_ id: Int, limit: Int) async -> [DzSong] {
+        guard id != 0 else { return [] }
+        var d = (try? await Deezer.data("https://api.deezer.com/artist/\(id)/radio?limit=\(limit)")) ?? []
+        if d.isEmpty { d = (try? await Deezer.data("https://api.deezer.com/artist/\(id)/top?limit=\(min(limit, 20))")) ?? [] }
+        return d.map { Explore.song($0) }
+    }
+}
+
+/// Canciones parecidas para la radio: de la radio de Deezer del artista que buscaste (mismo estilo)
 enum Radio {
-    static func similar(artist: String, title: String, seen: Set<String>) async -> DzSong? {
-        let q = Explore.enc(artist)
-        guard let a = try? await Deezer.data("https://api.deezer.com/search/artist?limit=1&q=\(q)"), let id = a.first?.i("id") else { return nil }
-        var pick = id
-        if Double.random(in: 0..<1) > 0.25,
-           let rel = try? await Deezer.data("https://api.deezer.com/artist/\(id)/related?limit=15"), !rel.isEmpty {
-            pick = rel.prefix(12).randomElement()?.i("id") ?? id
-        }
-        for aid in [pick, id] {
-            let top = ((try? await Deezer.data("https://api.deezer.com/artist/\(aid)/top?limit=15")) ?? []).map { Explore.song($0) }
-            if let s = top.filter({ !seen.contains(Explore.norm($0.title)) && Explore.norm($0.title) != Explore.norm(title) }).randomElement() { return s }
-        }
-        return nil
+    @MainActor static var pool: [DzSong] = []
+
+    @MainActor static func reset() { pool = [] }
+
+    @MainActor static func similar(artist: String, title: String, seen: Set<String>) async -> DzSong? {
+        if pool.isEmpty { pool = await Similar.radio(Similar.artistId(artist: artist, title: title), limit: 50) }
+        if let s = pick(title: title, seen: seen) { return s }
+        // agotada: seguimos desde el artista de la que suena
+        pool = await Similar.radio(Similar.artistId(artist: artist, title: title), limit: 50)
+        return pick(title: title, seen: seen)
+    }
+
+    @MainActor static func pick(title: String, seen: Set<String>) -> DzSong? {
+        let ok = pool.filter { !seen.contains(Explore.norm($0.title)) && Explore.norm($0.title) != Explore.norm(title) }
+        guard let s = ok.prefix(12).randomElement() else { return nil }
+        pool.removeAll { $0.title == s.title && $0.artist == s.artist }
+        return s
     }
 }

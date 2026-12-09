@@ -112,7 +112,7 @@ final class Player: ObservableObject {
 
     func play(_ items: [QItem], start: Int, label: String, source: String?, shuffle sh: Bool) {
         guard !items.isEmpty else { return }
-        radio = false; radioSeen = []
+        radio = false; radioSeen = []; Radio.reset()
         if let c = current { history.append(c); if history.count > 50 { history.removeFirst() } }
         leaveCurrent()
         queue = items

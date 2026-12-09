@@ -28,7 +28,7 @@ final class Player: ObservableObject {
     private var durOverride: Double?
     private var endFired = false
     private var failObs: NSKeyValueObservation?
-    private var retried = false
+    private var tries = 0
     private var stallCheck: Date?
     private var lastT: Double = 0
     private var streamToken = UUID()
@@ -151,7 +151,7 @@ final class Player: ObservableObject {
 
     func next() {
         guard !order.isEmpty else { return }
-        retried = false
+        tries = 0
         leaveCurrent()
         if pos + 1 < order.count { pos += 1 }
         else if repeatMode == 1 { pos = 0 }
@@ -337,13 +337,18 @@ final class Player: ObservableObject {
                     item.preferredMaximumResolution = CGSize(width: 256, height: 144)
                 }
                 self.av.replaceCurrentItem(with: item)
-                // si el enlace falla, se pide otro una vez
+                // si falla: 1.º enlace nuevo; 2.º y 3.º otra versión de la canción; luego, la siguiente
                 self.failObs = item.observe(\.status) { it, _ in
                     guard it.status == .failed else { return }
                     Task { @MainActor in
-                        guard self.current?.id == q.id, !self.retried else { return }
-                        self.retried = true
+                        guard self.current?.id == q.id else { return }
+                        self.tries += 1
+                        if self.tries >= 4 {
+                            if self.pos + 1 < self.order.count { self.next() } else { self.isPlaying = false }
+                            return
+                        }
                         Streamer.forget(r.2)
+                        if self.tries >= 2 { Streamer.markBad(r.2, query: q.query) }
                         self.load(autoplay: true)
                     }
                 }

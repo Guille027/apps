@@ -16,7 +16,7 @@ struct MeView: View {
                     } else {
                         EmptyCard(title: "Aún no hay escuchas",
                                   text: "Pon música desde Surco y aquí verás cuánto escuchas, tus rachas, tus canciones y artistas favoritos y a qué horas eres más de música. Si te pasas el historial del Android, aparecerá aquí.",
-                                  button: "Ir a la Biblioteca") { ui.tab = 3 }
+                                  button: "Ir a la Biblioteca") { ui.tab = 2 }
                             .padding(18)
                     }
                     settings

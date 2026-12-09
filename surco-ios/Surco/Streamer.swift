@@ -28,17 +28,51 @@ enum Streamer {
         lock.lock(); let first = !loaded; loaded = true; lock.unlock()
         if first { loadDisk() }
         var id = vid
+        lock.lock(); let bad = badVideo; lock.unlock()
+        if let v = id, bad.contains(v), query != nil { id = nil }   // esa versión falló: probar otra
         if id == nil, let q = query {
             lock.lock(); id = ids[q]; lock.unlock()
+            if let v = id, bad.contains(v) { id = nil }
             if id == nil {
                 let parts = q.components(separatedBy: "|")
                 let artist = parts.count > 1 ? parts[0] : nil
                 let title = parts.count > 1 ? parts[1] : q
                 id = await YtFind.find(title: title, artist: artist?.isEmpty == true ? nil : artist)?.id
+                if let v = id, bad.contains(v) { id = await alternative(q) }
                 if let v = id { lock.lock(); ids[q] = v; lock.unlock() }
             }
         }
         guard let v = id else { return nil }
+        if let l = await link(v) { return l }
+        // sin enlace para ese vídeo: otras dos versiones de la misma canción
+        guard let q = query else { return nil }
+        markBad(v, query: q)
+        for _ in 0..<2 {
+            guard let alt = await alternative(q) else { break }
+            if let l = await link(alt) { lock.lock(); ids[q] = alt; lock.unlock(); save(); return l }
+            markBad(alt, query: q)
+        }
+        return nil
+    }
+
+    private static var badVideo: Set<String> = []
+
+    /// Esa versión no se puede reproducir: no se vuelve a usar para esa canción.
+    static func markBad(_ v: String, query: String?) {
+        lock.lock(); badVideo.insert(v); if let q = query, ids[q] == v { ids[q] = nil }; lock.unlock(); save()
+    }
+
+    /// Otra versión de la canción en YouTube (audio oficial, letra…) que no haya fallado ya.
+    static func alternative(_ q: String) async -> String? {
+        let text = q.replacingOccurrences(of: "|", with: " ")
+        lock.lock(); let bad = badVideo; lock.unlock()
+        for extra in ["", " audio", " lyrics"] {
+            for v in await YtFind.webSearch(text + extra).prefix(6) where !bad.contains(v.id) { return v.id }
+        }
+        return nil
+    }
+
+    private static func link(_ v: String) async -> (URL, String, String)? {
         lock.lock()
         if let c = cache[v], Date().timeIntervalSince(c.2) < 4 * 3600 { lock.unlock(); return (c.0, c.1, v) }
         lock.unlock()

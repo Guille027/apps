@@ -28,7 +28,7 @@ struct SearchTabView: View {
                     Button { ui.push(.online) } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "magnifyingglass").font(.system(size: 21, weight: .semibold))
-                            Text("¿Qué te apetece escuchar?").font(.dm(17, .medium))
+                            Text("Artistas, canciones o álbumes").font(.dm(17, .medium))
                             Spacer()
                         }
                         .foregroundColor(Color(hex: 0x121212))
@@ -57,6 +57,8 @@ struct SearchTabView: View {
                     }
                     .padding(.horizontal, 18).padding(.top, 12)
                     if !loaded { ProgressView().tint(T.pl).frame(maxWidth: .infinity).padding(30) }
+                    // lo que antes era la pestaña Descubrir
+                    DiscoverView(embedded: true).padding(.top, 10)
                 }
                 .padding(.bottom, 170)
             }

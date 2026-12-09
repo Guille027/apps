@@ -5,10 +5,18 @@ struct DiscoverView: View {
     @EnvironmentObject var ui: UiState
     @State private var like = ""
 
+    var embedded = false
+
     var body: some View {
-        ZStack {
-            GlowBg()
-            ScrollView(showsIndicators: false) {
+        if embedded { content } else {
+            ZStack {
+                GlowBg()
+                ScrollView(showsIndicators: false) { content.padding(.bottom, 170) }
+            }
+        }
+    }
+
+    var content: some View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("DESCUBRIR").font(.dm(11.5, .bold)).kerning(1.6).foregroundColor(T.warmText).padding(.horizontal, 20).padding(.top, 18)
                     Text("Algo nuevo para ti").font(.dm(28, .bold)).foregroundColor(T.t1).padding(.horizontal, 20).padding(.top, 6)
@@ -85,9 +93,6 @@ struct DiscoverView: View {
                         }.padding(20)
                     }
                 }
-                .padding(.bottom, 170)
-            }
-        }
     }
 
     func go() {

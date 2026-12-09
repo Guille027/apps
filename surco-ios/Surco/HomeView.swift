@@ -36,7 +36,7 @@ struct HomeView: View {
     /// Arriba, como en Spotify: tu inicial, los filtros y las descargas
     var topBar: some View {
         HStack(spacing: 8) {
-            Button { ui.tab = 4 } label: {
+            Button { ui.tab = 3 } label: {
                 Text("G").font(.dm(16, .bold)).foregroundColor(.white)
                     .frame(width: 38, height: 38)
                     .background(Circle().fill(LinearGradient(colors: [T.warm, T.p], startPoint: .topLeading, endPoint: .bottomTrailing)))
@@ -103,7 +103,7 @@ struct HomeView: View {
         let mine = s.lists.filter { !$0.special && !MixStore.isTemp($0.key) && !$0.tracks.isEmpty }
             .sorted { $0.last != $1.last ? $0.last > $1.last : $0.created > $1.created }
         if !mine.isEmpty && f != 2 {
-            SectionTitle(title: "Tus listas", action: "Biblioteca") { ui.tab = 3 }
+            SectionTitle(title: "Tus listas", action: "Biblioteca") { ui.tab = 2 }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
                     ForEach(mine.prefix(12)) { c in
@@ -130,7 +130,7 @@ struct HomeView: View {
         }
         let recent = Engine.recent(s, f)
         if !recent.isEmpty {
-            SectionTitle(title: "Vuelve a escuchar", action: "Biblioteca") { ui.tab = 3 }
+            SectionTitle(title: "Vuelve a escuchar", action: "Biblioteca") { ui.tab = 2 }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(alignment: .top, spacing: 14) {
                     ForEach(recent) { c in
@@ -192,7 +192,7 @@ struct HomeView: View {
 
     var discoverRow: some View {
         VStack(alignment: .leading, spacing: 0) {
-            SectionTitle(title: "Descubre algo nuevo", action: "Ver todo") { ui.tab = 2 }
+            SectionTitle(title: "Descubre algo nuevo", action: "Ver todo") { ui.tab = 1 }
             Button { ui.push(.albumSearch("")) } label: {
                 HStack(spacing: 12) {
                     Image(systemName: "magnifyingglass").foregroundColor(T.pl)

@@ -6,6 +6,7 @@ struct DetailView: View {
     @EnvironmentObject var app: AppModel
     @EnvironmentObject var ui: UiState
     @ObservedObject var player = Player.shared
+    @ObservedObject var recs = ListRecs.shared
     let key: String
     @State private var photo: PhotosPickerItem?
     @State private var showPhoto = false
@@ -83,6 +84,7 @@ struct DetailView: View {
                                 pendingRow(ns, n + 1, c)
                             }
                         }
+                        if editable && c.idx < 0 && query.isEmpty { recSection(c) }
                     }
                     .padding(.bottom, 170)
                 }
@@ -307,6 +309,7 @@ struct DetailView: View {
                     ScrollView(.horizontal, showsIndicators: false) {
                         HStack(spacing: 8) {
                             chip("plus", "Añadir") { picking = true }
+                            chip("sparkles", "Recomendar") { recs.more(c.key, tracks: c.tracks) }
                             chip("line.3.horizontal", "Editar") { editing = true }
                             chip("pencil", "Nombre y portada") { showInfo = true }
                             if !c.tracks.isEmpty { chip("checkmark.circle", "Seleccionar") { selecting = true; selected = [] } }
@@ -323,6 +326,60 @@ struct DetailView: View {
                 }
                 Spacer().frame(height: 12)
             }
+        }
+    }
+
+    /// Recomendadas para esta lista: temporales hasta que las dejas (✓) o las quitas (✕)
+    @ViewBuilder func recSection(_ c: Coll) -> some View {
+        let items = recs.items(c.key)
+        let busy = recs.busy.contains(c.key)
+        if !items.isEmpty || busy {
+            HStack(spacing: 8) {
+                Image(systemName: "sparkles").foregroundColor(T.warm)
+                Text("Recomendadas para esta lista").font(.dm(17, .bold)).foregroundColor(T.t1)
+                Spacer()
+            }
+            .padding(.horizontal, 18).padding(.top, 22).padding(.bottom, 2)
+            Text("Según lo que hay en «\(c.name)». Déjalas con ✓ o quítalas con ✕.").font(.dm(12.5)).foregroundColor(T.t2)
+                .padding(.horizontal, 18).padding(.bottom, 6)
+            ForEach(Array(items.enumerated()), id: \.element.id) { i, it in
+                HStack(spacing: 12) {
+                    AsyncCover(key: it.cover) { LetterTile(key: it.title, name: it.title, radius: 6) }
+                        .frame(width: 46, height: 46).clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).stroke(T.warm.opacity(0.7), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3])))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(it.title).font(.dm(15, .semibold)).foregroundColor(T.t1).lineLimit(1)
+                        Text("Recomendada · " + it.artist).font(.dm(12.5)).foregroundColor(T.warmText).lineLimit(1)
+                    }
+                    Spacer(minLength: 4)
+                    Button { withAnimation { recs.remove(c.key, it) } } label: {
+                        Image(systemName: "xmark").font(.system(size: 15, weight: .bold)).foregroundColor(T.t2)
+                            .frame(width: 36, height: 36).background(Circle().fill(Color.white.opacity(0.08)))
+                    }.buttonStyle(.plain)
+                    Button { withAnimation { recs.keep(c.key, it) } } label: {
+                        Image(systemName: "checkmark").font(.system(size: 15, weight: .bold)).foregroundColor(T.bg)
+                            .frame(width: 36, height: 36).background(Circle().fill(T.mint))
+                    }.buttonStyle(.plain)
+                }
+                .padding(.leading, 16).padding(.trailing, 12).padding(.vertical, 5)
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    let qs = items.map { app.streamItem(title: $0.title, artist: $0.artist, cover: $0.cover, list: nil) }
+                    app.playStreams(qs, start: i, label: "Recomendadas · " + c.name)
+                }
+            }
+            if busy { HStack { ProgressView().tint(T.pl); Text("Buscando canciones…").font(.dm(13.5)).foregroundColor(T.t2) }.padding(18) }
+        }
+        if editable && c.idx < 0 && !c.tracks.isEmpty {
+            Button { recs.more(c.key, tracks: c.tracks) } label: {
+                Label(items.isEmpty ? "Recomendar canciones" : "Recomendar 5 más", systemImage: "sparkles")
+                    .font(.dm(14.5, .semibold)).foregroundColor(T.t1)
+                    .padding(.horizontal, 18).frame(height: 42)
+                    .background(Capsule().fill(Color.white.opacity(0.1)))
+                    .overlay(Capsule().stroke(T.stroke, lineWidth: 1))
+            }
+            .buttonStyle(.plain).disabled(busy)
+            .frame(maxWidth: .infinity).padding(.top, 14)
         }
     }
 

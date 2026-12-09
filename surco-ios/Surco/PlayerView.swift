@@ -13,6 +13,35 @@ struct PlayerView: View {
     @State private var dragY: CGFloat = 0
     @State private var showSave = false
     @State private var saved: Set<String> = []
+    @State private var feats: [String: [String]] = [:]
+    @State private var pickArtist: [String] = []
+
+    /// Canción y artistas: del título («Artista - Canción (feat. X)») y, si hay, de Deezer (sin productores)
+    func credits(_ q: Player.QItem) -> (song: String, artists: [String]) {
+        var full = q.title
+        if Engine.titleArtist(full) == nil, let qq = q.query, let bar = qq.firstIndex(of: "|"), bar != qq.startIndex {
+            full = String(qq[..<bar]) + " - " + String(qq[qq.index(after: bar)...])
+        }
+        var c = Explore.credits(full)
+        for n in feats[q.id] ?? [] where !c.artists.contains(where: { Explore.norm($0) == Explore.norm(n) }) { c.artists.append(n) }
+        return c
+    }
+
+    func loadFeats(_ q: Player.QItem) async {
+        let c = credits(q)
+        guard let main = c.artists.first, feats[q.id] == nil else { return }
+        if let got = await Explore.contributors(artist: main, title: c.song) { feats[q.id] = got }
+    }
+
+    func goArtist(_ names: [String]) {
+        guard !names.isEmpty else { return }
+        if names.count == 1 { open(names[0]) } else { pickArtist = names }
+    }
+
+    func open(_ name: String) {
+        dismiss()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { ui.push(.artist(ArtistRef(id: 0, name: name, pic: nil))) }
+    }
 
     var body: some View {
         ZStack {
@@ -41,14 +70,19 @@ struct PlayerView: View {
                     Spacer(minLength: 10)
 
                     HStack(alignment: .center, spacing: 6) {
+                        let cr = credits(q)
                         VStack(alignment: .leading, spacing: 6) {
-                            Text(Engine.song(q.title)).font(.dm(28, .bold)).foregroundColor(T.t1).lineLimit(2)
+                            Text(cr.song).font(.dm(28, .bold)).foregroundColor(T.t1).lineLimit(2)
                             HStack(spacing: 6) {
-                                Text(Engine.titleArtist(q.title) ?? q.sub).lineLimit(1)
+                                // los artistas (con invitados); tocar = ir a su perfil
+                                Button { goArtist(cr.artists) } label: {
+                                    Text(cr.artists.isEmpty ? q.sub : cr.artists.joined(separator: ", ")).lineLimit(1)
+                                }.buttonStyle(.plain)
                                 if p.queue.count > 1 { Text("·"); Text("\(p.pos + 1) de \(p.order.count)") }
                             }
                             .font(.dm(16)).foregroundColor(T.t2)
                         }
+                        .task(id: q.id) { await loadFeats(q) }
                         Spacer(minLength: 4)
                         if app.snap.byId[q.id] == nil && q.isStream {
                             // suena desde internet y no está guardada: guardarla desde aquí
@@ -96,7 +130,7 @@ struct PlayerView: View {
 
                     HStack {
                         Button { p.setShuffle(!p.shuffle) } label: {
-                            Image(systemName: "shuffle").font(.system(size: 22, weight: .semibold)).foregroundColor(p.shuffle ? T.pl : T.t2).frame(width: 50, height: 50)
+                            ModeIcon(name: "shuffle", on: p.shuffle)
                         }.buttonStyle(.plain)
                         Spacer()
                         Button { p.prev() } label: { Image(systemName: "backward.end.fill").font(.system(size: 30)).foregroundColor(T.t1).frame(width: 60, height: 60) }.buttonStyle(.plain)
@@ -110,8 +144,7 @@ struct PlayerView: View {
                         Button { p.next() } label: { Image(systemName: "forward.end.fill").font(.system(size: 30)).foregroundColor(T.t1).frame(width: 60, height: 60) }.buttonStyle(.plain)
                         Spacer()
                         Button { p.cycleRepeat() } label: {
-                            Image(systemName: p.repeatMode == 2 ? "repeat.1" : "repeat").font(.system(size: 22, weight: .semibold))
-                                .foregroundColor(p.repeatMode > 0 ? T.pl : T.t2).frame(width: 50, height: 50)
+                            ModeIcon(name: p.repeatMode == 2 ? "repeat.1" : "repeat", on: p.repeatMode > 0)
                         }.buttonStyle(.plain)
                     }
                     .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 24)
@@ -122,6 +155,9 @@ struct PlayerView: View {
             } else {
                 VStack { Text("No suena nada").foregroundColor(T.t2); Button("Cerrar") { dismiss() } }
             }
+        }
+        .confirmationDialog("Ver artista", isPresented: Binding(get: { !pickArtist.isEmpty }, set: { if !$0 { pickArtist = [] } }), titleVisibility: .visible) {
+            ForEach(pickArtist, id: \.self) { n in Button(n) { let x = n; pickArtist = []; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { open(x) } } }
         }
         .sheet(isPresented: $showQueue) { QueueView().environmentObject(app) }
         .sheet(isPresented: $showLists) { ListsSheet(tracks: addTo).environmentObject(app) }
@@ -217,5 +253,21 @@ struct QueueView: View {
             }
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+
+/// Aleatorio / bucle: activado = menta, círculo suave detrás y un puntito debajo (como en Spotify)
+struct ModeIcon: View {
+    let name: String
+    let on: Bool
+    var body: some View {
+        ZStack {
+            if on { Circle().fill(T.mint.opacity(0.16)).frame(width: 42, height: 42) }
+            Image(systemName: name).font(.system(size: 21, weight: .semibold)).foregroundColor(on ? T.mint : T.t2.opacity(0.75))
+            if on { Circle().fill(T.mint).frame(width: 5, height: 5).offset(y: 24) }
+        }
+        .frame(width: 50, height: 54)
+        .animation(.easeOut(duration: 0.15), value: on)
     }
 }

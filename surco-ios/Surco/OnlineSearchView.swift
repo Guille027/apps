@@ -8,6 +8,7 @@ struct OnlineSearchView: View {
     @ObservedObject var player = Player.shared
     @State private var q = ""
     @State private var results: [YtFind.Video] = []
+    @State private var found: Explore.Found?
     @State private var loading = false
     @State private var msg: String?
     @State private var task: Task<Void, Never>?
@@ -21,12 +22,12 @@ struct OnlineSearchView: View {
                     BackBar().frame(width: 50)
                     HStack {
                         Image(systemName: "magnifyingglass").foregroundColor(T.t2)
-                        TextField("", text: $q, prompt: Text("¿Qué quieres escuchar?").foregroundColor(T.t3))
+                        TextField("", text: $q, prompt: Text("Artistas, canciones o álbumes").foregroundColor(T.t3))
                             .font(.dm(16)).foregroundColor(T.t1).focused($focus).submitLabel(.search)
                             .autocorrectionDisabled()
                             .onSubmit { run(now: true) }
                             .onChange(of: q) { _ in run(now: false) }
-                        if !q.isEmpty { Button { q = ""; results = [] } label: { Image(systemName: "xmark.circle.fill").foregroundColor(T.t3) }.buttonStyle(.plain) }
+                        if !q.isEmpty { Button { q = ""; results = []; found = nil } label: { Image(systemName: "xmark.circle.fill").foregroundColor(T.t3) }.buttonStyle(.plain) }
                     }
                     .padding(.horizontal, 14).frame(height: 46)
                     .background(Capsule().fill(Color.white.opacity(0.09)))
@@ -34,7 +35,10 @@ struct OnlineSearchView: View {
                 .padding(.trailing, 16).padding(.top, 4)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        if loading && results.isEmpty { ProgressView().tint(T.pl).padding(30).frame(maxWidth: .infinity) }
+                        if loading && results.isEmpty && found == nil { ProgressView().tint(T.pl).padding(30).frame(maxWidth: .infinity) }
+                        if let f = found { FoundSection(f: f) }
+                        mine
+                        if !results.isEmpty { SectionTitle(title: "Más en YouTube") }
                         if let m = msg { Text(m).font(.dm(14)).foregroundColor(T.t2).padding(20) }
                         ForEach(Array(results.enumerated()), id: \.element.id) { i, v in row(v, i) }
                     }
@@ -79,6 +83,33 @@ struct OnlineSearchView: View {
         }
     }
 
+    /// Lo que coincide en tu música (listas, álbumes, artistas y canciones)
+    @ViewBuilder var mine: some View {
+        let n = Explore.norm(q)
+        if n.count >= 2 {
+            let colls = (app.snap.lists + app.snap.albums + app.snap.artists).filter { Explore.norm($0.name).contains(n) }.prefix(6)
+            let ts = app.snap.all.filter { Explore.norm($0.song).contains(n) || Explore.norm($0.artist ?? "").contains(n) }.prefix(5)
+            if !colls.isEmpty || !ts.isEmpty {
+                SectionTitle(title: "En tu música")
+                ForEach(Array(colls)) { c in
+                    Button { ui.push(.coll(c.key)) } label: {
+                        HStack(spacing: 12) {
+                            CollCover(c: c, radius: c.artist ? 24 : 6).frame(width: 48, height: 48)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(c.name).font(.dm(15, .semibold)).foregroundColor(T.t1).lineLimit(1)
+                                Text((c.artist ? "Artista" : c.album ? "Álbum" : "Lista") + " · " + songs(c.tracks.count)).font(.dm(12.5)).foregroundColor(T.t2)
+                            }
+                            Spacer()
+                        }.padding(.horizontal, 18).padding(.vertical, 5).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
+                }
+                ForEach(Array(ts.enumerated()), id: \.element.id) { i, t in
+                    TrackRow(t: t, onTap: { app.play(Array(ts), start: i, label: "Búsqueda", source: nil) }, onMore: {})
+                }
+            }
+        }
+    }
+
     func item(_ v: YtFind.Video) -> Player.QItem {
         Player.QItem(id: "tmp:" + v.id, path: "", title: v.title, sub: v.channel, isAudio: true, vid: v.id, cover: v.thumb, dlList: nil)
     }
@@ -106,12 +137,17 @@ struct OnlineSearchView: View {
     func run(now: Bool) {
         task?.cancel()
         let s = q.trimmingCharacters(in: .whitespaces)
-        guard s.count >= 2 else { if s.isEmpty { results = [] }; return }
+        guard s.count >= 2 else { if s.isEmpty { results = []; found = nil }; return }
         task = Task {
             if !now { try? await Task.sleep(nanoseconds: 450_000_000) }
             if Task.isCancelled { return }
             loading = true; msg = nil
-            let r = await YtFind.webSearch(s)
+            async let dz = Explore.search(s)
+            async let yt = YtFind.webSearch(s)
+            let f = await dz
+            if Task.isCancelled { return }
+            found = f
+            let r = await yt
             if Task.isCancelled { return }
             results = r
             loading = false

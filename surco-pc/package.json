@@ -1,0 +1,27 @@
+{
+  "name": "surco",
+  "productName": "Surco",
+  "version": "1.0.0",
+  "description": "Surco: tu música, YouTube y letras en el ordenador",
+  "main": "src/main.js",
+  "author": "Gille",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "com.gille.surco",
+    "productName": "Surco",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["src/**", "renderer/**", "package.json"],
+    "extraResources": [{ "from": "bin/", "to": ".", "filter": ["yt-dlp.exe"] }],
+    "win": { "icon": "build/icon.png", "target": ["nsis", "portable"] },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "createDesktopShortcut": true, "shortcutName": "Surco", "artifactName": "Surco-Setup-${version}.exe" },
+    "portable": { "artifactName": "Surco-Portable-${version}.exe" }
+  }
+}

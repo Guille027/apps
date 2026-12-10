@@ -12,6 +12,7 @@ struct LyricsView: View {
     @ObservedObject var p = Player.shared
     @State private var doc: LyricsDoc?
     @State private var loading = true
+    @State private var guessMsg: String?   // deduciendo la letra escuchando la canción
     @AppStorage("surcoAcordes") private var chordsOn = false
     @AppStorage("surcoTono") private var transpose = 0
     @State private var chords: [ChordSeg]?
@@ -127,6 +128,15 @@ struct LyricsView: View {
             Spacer(); ProgressView().tint(T.mint); Spacer()
         } else if let d = doc, d.synced {
             synced(d)
+                .overlay(alignment: .top) {
+                    if d.guessed {
+                        Text(guessMsg != nil ? "Deduciendo la letra… (puede tener fallos)" : "Letra deducida escuchando la canción · puede tener fallos")
+                            .font(.dm(11.5, .medium)).foregroundColor(T.t2)
+                            .padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(Capsule().fill(Color.black.opacity(0.3)))
+                            .padding(.top, 6)
+                    }
+                }
         } else if let d = doc, !d.plain.isEmpty {
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
@@ -139,8 +149,14 @@ struct LyricsView: View {
         } else {
             Spacer()
             VStack(spacing: 8) {
+                if let m = guessMsg {
+                    ProgressView().tint(T.mint)
+                    Text(m).font(.dm(15, .semibold)).foregroundColor(T.t2).multilineTextAlignment(.center).padding(.horizontal, 30)
+                    Text("La canción sigue sonando normal mientras tanto").font(.dm(12.5)).foregroundColor(T.t3)
+                } else {
                 Image(systemName: "text.quote").font(.system(size: 30)).foregroundColor(T.t3)
                 Text("No hay letra para esta canción").font(.dm(16, .semibold)).foregroundColor(T.t2)
+                }
                 if chordsOn { Text("Los acordes salen arriba igualmente").font(.dm(13)).foregroundColor(T.t3) }
             }
             Spacer()
@@ -217,6 +233,20 @@ struct LyricsView: View {
         NSLog("SURCO letra %@ - %@: %d líneas, sincronizada %d, por palabra %d", artist, song, d?.lines.count ?? -1, d?.synced == true ? 1 : 0, d?.wordSync == true ? 1 : 0)
         doc = d
         loading = false
+        // sin letra en internet: se deduce escuchando la canción, sin tocar la reproducción
+        if d == nil {
+            let qid = q.id
+            func same() -> Bool { Player.shared.current?.id == qid && !Task.isCancelled }
+            guessMsg = "Buscando la letra escuchando la canción…"
+            let g = await LyricsGuess.run(q: q, artist: artist, title: song, progress: { m in if same() { guessMsg = m } }) { partial in
+                if same(), doc == nil || doc?.guessed == true { doc = partial }
+            }
+            guard same() else { return }
+            if let g, doc == nil || doc?.guessed == true { doc = g }
+            NSLog("SURCO letra deducida %@: %d líneas", song, g?.lines.count ?? -1)
+            if g != nil || doc?.guessed == true { guessMsg = nil }
+            else if guessMsg?.hasPrefix("Activa") != true { guessMsg = nil }
+        }
     }
 
     func loadChords() async {

@@ -52,6 +52,7 @@ struct SurcoApp: App {
                 .preferredColorScheme(.dark)
                 .onAppear {
                     app.reload()
+                    Expiry.schedule()
                     // argumentos de prueba (capturas automáticas)
                     let a = ProcessInfo.processInfo.arguments
                     if let i = a.firstIndex(of: "-surcoTab"), i + 1 < a.count, let t = Int(a[i + 1]) { ui.tab = t }
@@ -105,7 +106,7 @@ struct SurcoApp: App {
                         ui.push(.downloads(nil))
                     }
                 }
-                .onChange(of: phase) { p in if p == .active { app.reload() } }
+                .onChange(of: phase) { p in if p == .active { app.reload(); Expiry.schedule() } }
         }
     }
 }

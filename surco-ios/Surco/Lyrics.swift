@@ -1,3 +1,4 @@
+import Speech
 import Foundation
 
 /// Letras sincronizadas (LRCLIB, gratis y sin cuenta). Si la canción tiene sincronización por
@@ -20,6 +21,7 @@ struct LyricsDoc {
     var synced: Bool
     var wordSync: Bool
     var plain: String
+    var guessed = false   // deducida escuchando la canción
     static let empty = LyricsDoc(lines: [], synced: false, wordSync: false, plain: "")
     var isEmpty: Bool { lines.isEmpty && plain.isEmpty }
 
@@ -89,10 +91,14 @@ enum Lyrics {
         if duration > 20, let (o, d) = await get("https://lrclib.net/api/get?artist_name=\(q(a))&track_name=\(q(t))"),
            let dict = o as? [String: Any], has(dict) { return (dict, d) }
         // 2) búsqueda: la sincronizada con la duración más parecida
-        for url in ["https://lrclib.net/api/search?track_name=\(q(t))&artist_name=\(q(a))", "https://lrclib.net/api/search?q=\(q(a + " " + t))"] {
+        var urls = ["https://lrclib.net/api/search?track_name=\(q(t))&artist_name=\(q(a))", "https://lrclib.net/api/search?q=\(q(a + " " + t))"]
+        if duration > 20 { urls.append("https://lrclib.net/api/search?track_name=\(q(t))") }   // solo por título (se comprueba la duración)
+        for url in urls {
             guard let (o, _) = await get(url), let arr = o as? [[String: Any]], !arr.isEmpty else { continue }
             let good = arr.filter { has($0) && Similar.same(($0["artistName"] as? String) ?? "", a) }
-            let pool = good.isEmpty ? arr.filter { has($0) && Explore.norm(($0["trackName"] as? String) ?? "") == Explore.norm(t) } : good
+            var pool = good.isEmpty ? arr.filter { has($0) && Explore.norm(($0["trackName"] as? String) ?? "") == Explore.norm(t) } : good
+            // solo por el título: tiene que durar casi lo mismo (si no, sería otra canción)
+            if good.isEmpty && duration > 20 { pool = pool.filter { abs((($0["duration"] as? Double) ?? 0) - duration) < 4 } }
             let best = pool.min { x, y in
                 func score(_ o: [String: Any]) -> Double {
                     let dur = (o["duration"] as? Double) ?? 0
@@ -225,5 +231,127 @@ enum Lyrics {
             t += (b - a) * Double(w.count + 1) / max(1, total)
         }
         return out
+    }
+}
+
+
+/// Cuando no hay letra en internet: se deduce escuchando la canción con el reconocimiento de voz
+/// del propio iPhone (sin conexión si el idioma está descargado). Con música de fondo puede fallar
+/// palabras, pero da la letra con el tiempo de cada palabra.
+enum LyricsGuess {
+    private static var mem: [String: LyricsDoc] = [:]
+
+    static func authorized() async -> Bool {
+        switch SFSpeechRecognizer.authorizationStatus() {
+        case .authorized: return true
+        case .notDetermined:
+            return await withCheckedContinuation { c in SFSpeechRecognizer.requestAuthorization { c.resume(returning: $0 == .authorized) } }
+        default: return false
+        }
+    }
+
+    /// Letra deducida (va llamando a `update` según la va oyendo)
+    @MainActor
+    static func run(q: Player.QItem, artist: String, title: String, progress: @escaping (String) -> Void, update: @escaping (LyricsDoc) -> Void) async -> LyricsDoc? {
+        let key = "oida_" + Lyrics.key(artist, title)
+        if let m = mem[key] { return m }
+        let file = Lyrics.dir.appendingPathComponent(key + ".json")
+        if let d = try? Data(contentsOf: file), let o = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] {
+            let doc = fromJSON(o); mem[key] = doc; return doc
+        }
+        guard await authorized() else { progress("Activa «Reconocimiento de voz» para Surco en Ajustes"); return nil }
+        guard let audio = await Chords.localAudio(for: q, progress: progress) else { return nil }
+        progress("Escuchando la letra…")
+        // idioma: español primero; si no entiende casi nada, inglés
+        var best: LyricsDoc?
+        var bestConf: Float = -1
+        for lang in ["es-ES", "en-US"] {
+            guard let (doc, conf) = await recognize(audio, lang: lang, update: { d in if bestConf < 0 { update(d) } }) else { continue }
+            if conf > bestConf { best = doc; bestConf = conf }
+            if conf > 0.45 { break }
+            progress("Probando en inglés…")
+        }
+        guard let b = best, b.lines.count >= 2 else { return nil }
+        mem[key] = b
+        if let d = try? JSONSerialization.data(withJSONObject: toJSON(b)) { try? d.write(to: file, options: .atomic) }
+        return b
+    }
+
+    private static func recognize(_ url: URL, lang: String, update: @escaping (LyricsDoc) -> Void) async -> (LyricsDoc, Float)? {
+        guard let rec = SFSpeechRecognizer(locale: Locale(identifier: lang)), rec.isAvailable else { return nil }
+        let req = SFSpeechURLRecognitionRequest(url: url)
+        req.shouldReportPartialResults = true
+        req.taskHint = .dictation
+        if rec.supportsOnDeviceRecognition { req.requiresOnDeviceRecognition = true }
+        if #available(iOS 16.0, *) { req.addsPunctuation = false }
+        return await withCheckedContinuation { (c: CheckedContinuation<(LyricsDoc, Float)?, Never>) in
+            var done = false
+            var lastPartial = Date.distantPast
+            var keep: SFSpeechRecognitionTask?
+            keep = rec.recognitionTask(with: req) { result, error in
+                if done { return }
+                if let r = result {
+                    let segs = r.bestTranscription.segments
+                    if r.isFinal {
+                        done = true
+                        let conf = segs.isEmpty ? 0 : segs.map(\.confidence).reduce(0, +) / Float(segs.count)
+                        c.resume(returning: (build(segs), conf))
+                        _ = keep
+                        return
+                    }
+                    if Date().timeIntervalSince(lastPartial) > 1.5 {
+                        lastPartial = Date()
+                        let d = build(segs)
+                        DispatchQueue.main.async { update(d) }
+                    }
+                }
+                if error != nil {
+                    done = true
+                    // a veces corta antes del final: nos quedamos con lo que haya
+                    if let r = result, !r.bestTranscription.segments.isEmpty {
+                        let segs = r.bestTranscription.segments
+                        c.resume(returning: (build(segs), segs.map(\.confidence).reduce(0, +) / Float(segs.count)))
+                    } else { c.resume(returning: nil) }
+                }
+            }
+        }
+    }
+
+    /// Palabras → líneas (corta en las pausas o cada ~8 palabras)
+    static func build(_ segs: [SFTranscriptionSegment]) -> LyricsDoc {
+        var lines: [LyricLine] = []
+        var cur: [LyricWord] = []
+        var lastEnd = 0.0
+        func flush() {
+            guard let f = cur.first else { return }
+            lines.append(LyricLine(id: lines.count, start: f.start, end: lastEnd, words: cur))
+            cur = []
+        }
+        for s in segs {
+            let w = s.substring.trimmingCharacters(in: .whitespaces)
+            guard !w.isEmpty else { continue }
+            if !cur.isEmpty && (s.timestamp - lastEnd > 0.75 || cur.count >= 8) { flush() }
+            cur.append(LyricWord(text: w, start: s.timestamp))
+            lastEnd = s.timestamp + max(0.15, s.duration)
+        }
+        flush()
+        var d = LyricsDoc(lines: lines, synced: true, wordSync: true, plain: "")
+        d.guessed = true
+        return d
+    }
+
+    static func toJSON(_ d: LyricsDoc) -> [[String: Any]] {
+        d.lines.map { l in ["s": l.start, "e": l.end, "w": l.words.map { ["t": $0.text, "s": $0.start] }] }
+    }
+
+    static func fromJSON(_ a: [[String: Any]]) -> LyricsDoc {
+        var lines: [LyricLine] = []
+        for o in a {
+            let ws = (o["w"] as? [[String: Any]] ?? []).map { LyricWord(text: $0["t"] as? String ?? "", start: $0["s"] as? Double ?? 0) }
+            lines.append(LyricLine(id: lines.count, start: o["s"] as? Double ?? 0, end: o["e"] as? Double ?? 0, words: ws))
+        }
+        var d = LyricsDoc(lines: lines, synced: true, wordSync: true, plain: "")
+        d.guessed = true
+        return d
     }
 }

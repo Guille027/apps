@@ -16,6 +16,8 @@ struct HomeView: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
                     topBar
+                    // cuando queda poco para que caduque la app, también se avisa en Inicio
+                    if let l = Expiry.left(), l < 86400 * 1.5 { ExpiryCard().padding(.horizontal, 18).padding(.bottom, 10) }
                     if !app.loaded {
                         Text("Cargando tu música…").font(.dm(15)).foregroundColor(T.t2).padding(20)
                     } else if app.snap.all.isEmpty {

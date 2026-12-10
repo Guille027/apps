@@ -36,29 +36,48 @@ enum Chords {
         if let m = mem[key] { return m }
         let file = dir.appendingPathComponent(key + ".json")
         if let d = try? Data(contentsOf: file), let c = try? JSONDecoder().decode([ChordSeg].self, from: d) { mem[key] = c; return c }
-        var src: URL?
-        var temp: URL?
-        var path = q.path
-        if !FileManager.default.fileExists(atPath: path), let done = Library.shared.state.cloudDone[q.id] {
-            path = Library.shared.root.appendingPathComponent(done).path
-        }
-        if !path.isEmpty, FileManager.default.fileExists(atPath: path) {
-            src = URL(fileURLWithPath: path)
-        } else if q.isStream {
-            progress("Escuchando la canción…")
-            guard let (u, ua, _) = await Streamer.resolve(vid: q.vid, query: q.query) else { return nil }
-            let t = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".m4a")
-            guard await fetch(u, ua: ua, to: t, progress: { p in Task { @MainActor in progress("Escuchando la canción… \(Int(p * 100))%") } }) else { return nil }
-            src = t; temp = t
-        }
-        guard let s = src else { return nil }
+        guard let s = await localAudio(for: q, progress: progress) else { return nil }
         progress("Sacando los acordes…")
         let res = await Task.detached(priority: .userInitiated) { analyze(s) }.value
-        if let t = temp { try? FileManager.default.removeItem(at: t) }
         NSLog("SURCO acordes %@: %d → %@", q.title, res?.count ?? -1, (res ?? []).prefix(12).map { name($0.root, $0.minor) + "@" + String(format: "%.1f", $0.start) }.joined(separator: " "))
         guard let r = res, !r.isEmpty else { return nil }
         mem[key] = r
         if let d = try? JSONEncoder().encode(r) { try? d.write(to: file, options: .atomic) }
+        return r
+    }
+
+    // el audio de la canción que suena desde internet, bajado una vez y compartido (acordes y letra)
+    private static var audioKey = ""
+    private static var audioURL: URL?
+    private static var audioTask: Task<URL?, Never>?
+
+    /// Archivo local con el audio de la canción (el propio si está descargada; si suena desde internet, se baja aparte
+    /// sin tocar la reproducción). Solo se guarda el de la última canción.
+    @MainActor
+    static func localAudio(for q: Player.QItem, progress: @escaping (String) -> Void) async -> URL? {
+        var path = q.path
+        if !FileManager.default.fileExists(atPath: path), let done = Library.shared.state.cloudDone[q.id] {
+            path = Library.shared.root.appendingPathComponent(done).path
+        }
+        if !path.isEmpty, FileManager.default.fileExists(atPath: path) { return URL(fileURLWithPath: path) }
+        guard q.isStream else { return nil }
+        let key = q.vid ?? q.query ?? q.id
+        if key == audioKey {
+            if let u = audioURL, FileManager.default.fileExists(atPath: u.path) { return u }
+            if let t = audioTask { progress("Escuchando la canción…"); return await t.value }
+        }
+        if let old = audioURL { try? FileManager.default.removeItem(at: old) }
+        audioKey = key; audioURL = nil
+        progress("Escuchando la canción…")
+        let t = Task<URL?, Never> { @MainActor in
+            guard let (u, ua, _) = await Streamer.resolve(vid: q.vid, query: q.query) else { return nil }
+            let f = FileManager.default.temporaryDirectory.appendingPathComponent("surco-audio-" + UUID().uuidString + ".m4a")
+            guard await fetch(u, ua: ua, to: f, progress: { p in Task { @MainActor in progress("Escuchando la canción… \(Int(p * 100))%") } }) else { return nil }
+            return f
+        }
+        audioTask = t
+        let r = await t.value
+        if audioKey == key { audioURL = r; audioTask = nil }
         return r
     }
 

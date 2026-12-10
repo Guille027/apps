@@ -30,6 +30,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
+        NSSpeechRecognitionUsageDescription: Surco escucha la canción para deducir la letra cuando no la encuentra en internet.
         NSPhotoLibraryUsageDescription: Para poner una foto como portada de una lista.
         NSLocalNetworkUsageDescription: Para pasar tu música desde Surco del Android por WiFi.
         NSAppTransportSecurity:

@@ -11,6 +11,7 @@ struct MeView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("TUS ESTADÍSTICAS").font(.dm(11.5, .bold)).kerning(1.6).foregroundColor(T.warmText).padding(.horizontal, 20).padding(.top, 18)
                     Text("Así escuchas").font(.dm(28, .bold)).foregroundColor(T.t1).padding(.horizontal, 20).padding(.top, 6)
+                    ExpiryCard().padding(.horizontal, 18).padding(.top, 14)
                     if let st = app.stats, st.totalPlays > 0 {
                         content(st)
                     } else {

@@ -11,6 +11,7 @@ contextBridge.exposeInMainWorld('surco', {
   playLog: call('play:log'), recsSet: call('recs:set'),
   download: call('dl:start'), jobs: call('dl:jobs'),
   ytSearch: call('yt:search'), ytFind: call('yt:find'), ytAlt: call('yt:alt'), ytWarm: call('yt:warm'), ytForget: call('yt:forget'),
+  dataExport: call('data:export'), dataImport: call('data:import'),
   json: call('http:json'), audioLocal: call('audio:local'),
   on: (ch, f) => { const h = (_, ...a) => f(...a); ipcRenderer.on(ch, h); return () => ipcRenderer.removeListener(ch, h); },
 });

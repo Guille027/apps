@@ -847,10 +847,18 @@ Pages.settings = async () => {
     html: `<h1>Ajustes</h1>
       <div class="set"><div><b>Carpeta de tu música</b><small>${esc(CFG.root)}</small></div><button class="pill" id="sOpen">${ic('folder')} Abrir</button><button class="pill" id="sPick">Cambiar</button></div>
       <div class="set"><div><b>Cuando guardas canciones nuevas</b><small>Descargarlas (se pueden escuchar sin internet) o guardarlas sin descargar (suenan desde YouTube).</small></div><div class="seg"><button data-m="download" class="${CFG.saveMode !== 'cloud' ? 'on' : ''}">Descargarlas</button><button data-m="cloud" class="${CFG.saveMode === 'cloud' ? 'on' : ''}">Sin descargar</button></div></div>
+      <div class="set"><div><b>Tus datos</b><small>Listas, favoritas y escuchas en un archivo, para pasarlos al móvil o traerlos del iPhone o del Android. Las canciones que falten aquí se guardan sin descargar.</small></div><button class="pill fill" id="dExp">Exportar</button><button class="pill" id="dImp">Importar</button></div>
       <div class="set"><div><b>Atajos</b><small>Espacio: reproducir/pausa · Ctrl+→ / Ctrl+←: siguiente/anterior · Ctrl+F: buscar. Las teclas multimedia del teclado también funcionan.</small></div></div>
       <div class="muted small" style="text-align:center;margin-top:24px">Surco para PC ${esc(CFG.version)} · Las listas son carpetas dentro de «Listas»; las canciones sin lista están en «Musica».</div>`,
     bind: v => {
       $('#sOpen', v).onclick = () => surco.openFolder();
+      $('#dExp', v).onclick = async () => { const r = await surco.dataExport(); if (r) toast(`Exportadas ${r.lists} listas y ${r.songs} canciones`); };
+      $('#dImp', v).onclick = () => confirmBox('Importar datos', 'Elige un archivo «Surco-datos-….json». Se añaden sus listas y escuchas a lo que ya tienes (no se borra nada). Impórtalo una sola vez para no duplicar escuchas.', 'Elegir archivo', async () => {
+        const r = await surco.dataImport(); if (!r) return;
+        if (r.error) return toast(r.error);
+        await reload();
+        modal(`<h3>Datos importados</h3><div class="muted">${r.lists} listas · ${r.placed} canciones que ya tenías colocadas en sus listas · ${r.added} guardadas sin descargar (están en sus listas con una nube; dale a descargar si las quieres sin internet).</div><div class="row2"><button class="pill fill" id="okI">Vale</button></div>`, m => { $('#okI', m).onclick = closeModal; });
+      });
       $('#sPick', v).onclick = async () => { const r = await surco.pickRoot(); if (r) { await reload(); router.render(true); } };
       $$('[data-m]', v).forEach(b => b.onclick = async () => { await surco.cfgSet({ saveMode: b.dataset.m }); CFG.saveMode = b.dataset.m; router.render(true); });
     },

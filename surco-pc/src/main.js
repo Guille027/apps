@@ -296,6 +296,81 @@ app.whenReady().then(() => {
   });
   ipcMain.handle('recs:set', (_, list, recs) => { st().recs[list] = recs; saveState(); return true; });
 
+  // ---------- exportar / importar tus datos (mismo archivo que el iPhone y el Android)
+  const nk = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ]+/g, ' ').trim();
+  const skey = (a, s) => nk(a) + '|' + nk(s);
+  ipcMain.handle('data:export', async () => {
+    const lib = scan(), S = st();
+    const by = new Map(lib.items.map(i => [i.id, i]));
+    const songs = {}, idToKey = {};
+    let n = 0;
+    const keyOf = id => {
+      if (idToKey[id]) return idToKey[id];
+      const it = by.get(id); if (!it) return null;
+      const k = 's' + (++n); idToKey[id] = k;
+      songs[k] = { song: it.song, artist: it.artist || '', ...(it.video ? { video: it.video } : {}), ...(it.cover ? { cover: it.cover } : {}), ...(it.secs ? { secs: Math.round(it.secs) } : {}) };
+      return k;
+    };
+    const lists = lib.lists.map(l => ({ name: l.name, songs: l.ids.map(keyOf).filter(Boolean) }));
+    const t = {};
+    for (const [id, c] of Object.entries(S.plays)) { const k = keyOf(id); if (k) t[k] = [c, 0, 0, 0, new Array(24).fill(0), 0]; }
+    const out = { surco: 1, from: 'pc', date: new Date().toISOString(), songs, lists, history: { t, x: {}, d: {} } };
+    const r = await dialog.showSaveDialog(win, { title: 'Exportar tus datos', defaultPath: path.join(app.getPath('downloads'), `Surco-datos-${new Date().toISOString().slice(0, 10)}.json`), filters: [{ name: 'Datos de Surco', extensions: ['json'] }] });
+    if (r.canceled || !r.filePath) return null;
+    fs.writeFileSync(r.filePath, JSON.stringify(out));
+    return { lists: lists.length, songs: Object.keys(songs).length, file: r.filePath };
+  });
+  ipcMain.handle('data:import', async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Importar datos de Surco', properties: ['openFile'], filters: [{ name: 'Datos de Surco', extensions: ['json'] }, { name: 'Todos', extensions: ['*'] }] });
+    if (r.canceled || !r.filePaths[0]) return null;
+    let o;
+    try { o = JSON.parse(fs.readFileSync(r.filePaths[0], 'utf8')); } catch { return { error: 'El archivo no se puede leer' }; }
+    if (!o || !(o.surco >= 1)) return { error: 'No es un archivo de datos de Surco' };
+    const S = st();
+    const lib = scan();
+    const mine = new Map(), bySong = new Map();
+    for (const it of lib.items) {
+      const k = skey(it.artist, it.song), p = mine.get(k);
+      if (!p || (p.cloud && !it.cloud)) mine.set(k, it);
+      if (!bySong.has(nk(it.song))) bySong.set(nk(it.song), it);
+    }
+    const songs = o.songs || {};
+    let nLists = 0, placed = 0, added = 0;
+    for (const l of o.lists || []) {
+      const name = safe(l.name || ''); if (!name) continue;
+      nLists++;
+      if (!S.lists.includes(name) && name !== 'Favoritas') S.lists.push(name);
+      const inList = new Set(lib.items.filter(i => i.list === name).map(i => i.id).concat(S.refs[name] || []));
+      for (const sk of l.songs || []) {
+        const so = songs[sk]; if (!so || !so.song) continue;
+        let it = mine.get(skey(so.artist, so.song));
+        if (!it && !so.artist) it = bySong.get(nk(so.song));
+        if (it) {
+          if (inList.has(it.id)) continue;
+          (S.refs[name] = S.refs[name] || []).push(it.id); inList.add(it.id); placed++;
+        } else {
+          if (S.cloud.some(c => c.list === name && nk(c.song) === nk(so.song) && nk(c.artist) === nk(so.artist))) continue;
+          const c = { id: 'nube:' + crypto.randomBytes(6).toString('hex'), song: so.song, artist: so.artist || '', video: so.video || null, cover: so.cover || (so.video ? `https://i.ytimg.com/vi/${so.video}/hqdefault.jpg` : null), secs: so.secs || 0, list: name, added: Date.now() };
+          S.cloud.push(c); added++;
+          mine.set(skey(c.artist, c.song), { ...c, cloud: true });
+        }
+      }
+    }
+    // escuchas: se suman a la canción de aquí que se llame igual
+    const t = (o.history && o.history.t) || {};
+    const recent = [];
+    for (const [k, a] of Object.entries(t)) {
+      const so = songs[k]; if (!so) continue;
+      const it = mine.get(skey(so.artist, so.song)); if (!it) continue;
+      S.plays[it.id] = (S.plays[it.id] || 0) + (Array.isArray(a) ? (a[0] || 0) : 0);
+      if (Array.isArray(a) && a[1]) recent.push([it.id, a[1]]);
+    }
+    recent.sort((x, y) => y[1] - x[1]);
+    S.recent = [...new Set([...S.recent, ...recent.map(x => x[0])])].slice(0, 60);
+    saveState(); changed();
+    return { lists: nLists, placed, added };
+  });
+
   ipcMain.handle('dl:start', (_, o) => { startDownload(o); return true; });
   ipcMain.handle('dl:jobs', () => [...jobs.values()]);
 

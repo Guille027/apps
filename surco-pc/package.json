@@ -1,7 +1,7 @@
 {
   "name": "surco",
   "productName": "Surco",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Surco: tu música, YouTube y letras en el ordenador",
   "main": "src/main.js",
   "author": "Gille",

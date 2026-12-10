@@ -6,7 +6,8 @@ const crypto = require('crypto');
 const { Readable } = require('stream');
 const yt = require('./yt');
 
-const CODE = 'NicoMariquita';
+// solo se guarda la huella del código (no el código en sí)
+const CODE_HASH = '18822ed2ce6cbfd5e8805e2874c2b9d6b061ed4b1168653b68e9af4e10b9093c';
 const AUDIO = /\.(m4a|mp3|aac|flac|wav|ogg|opus|webm|mp4)$/i;
 
 protocol.registerSchemesAsPrivileged([
@@ -202,7 +203,7 @@ app.whenReady().then(() => {
 
   ipcMain.handle('gate:check', () => !!config().ok);
   ipcMain.handle('gate:submit', (_, code) => {
-    if (String(code || '').trim() === CODE) { config().ok = true; saveConfig(); return true; }
+    if (crypto.createHash('sha256').update(String(code || '').trim()).digest('hex') === CODE_HASH) { config().ok = true; saveConfig(); return true; }
     return false;
   });
   ipcMain.handle('cfg:get', () => ({ root: root(), saveMode: config().saveMode, volume: config().volume, version: app.getVersion() }));

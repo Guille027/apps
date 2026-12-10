@@ -57,7 +57,9 @@ jobs:
       - name: yt-dlp
         run: |
           mkdir -p bin
-          curl -L -o bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/${{ matrix.ytdlp }}
+          # la versión de Python (funciona en cualquier Raspberry: Raspberry Pi OS trae python3)
+          curl -fL -o bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp
+          test $(stat -c%s bin/yt-dlp) -gt 1000000
           chmod +x bin/yt-dlp
       - name: Compilar .deb
         run: npx electron-builder --linux deb --${{ matrix.arch }} --publish never

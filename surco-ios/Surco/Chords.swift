@@ -55,6 +55,7 @@ enum Chords {
         progress("Sacando los acordes…")
         let res = await Task.detached(priority: .userInitiated) { analyze(s) }.value
         if let t = temp { try? FileManager.default.removeItem(at: t) }
+        NSLog("SURCO acordes %@: %d → %@", q.title, res?.count ?? -1, (res ?? []).prefix(12).map { name($0.root, $0.minor) + "@" + String(format: "%.1f", $0.start) }.joined(separator: " "))
         guard let r = res, !r.isEmpty else { return nil }
         mem[key] = r
         if let d = try? JSONEncoder().encode(r) { try? d.write(to: file, options: .atomic) }

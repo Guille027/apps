@@ -182,6 +182,14 @@ struct PlayerView: View {
         .confirmationDialog("Ver artista", isPresented: Binding(get: { !pickArtist.isEmpty }, set: { if !$0 { pickArtist = [] } }), titleVisibility: .visible) {
             ForEach(pickArtist, id: \.self) { n in Button(n) { let x = n; pickArtist = []; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { open(x) } } }
         }
+        .onAppear {
+            if ProcessInfo.processInfo.arguments.contains("-surcoLyrics") {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { withAnimation { showLyrics = true } }
+                if ProcessInfo.processInfo.arguments.contains("-surcoSeek") {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 9) { Player.shared.seek(52) }
+                }
+            }
+        }
         .sheet(isPresented: $showQueue) { QueueView().environmentObject(app) }
         .sheet(isPresented: $showLists) { ListsSheet(tracks: addTo).environmentObject(app) }
         .sheet(isPresented: $showSave) {

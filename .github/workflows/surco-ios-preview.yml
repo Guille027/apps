@@ -34,6 +34,8 @@ jobs:
           shot 1-inicio -surcoTab 0
           shot 2-buscar -surcoTab 1
           shot 3-lista -surcoOpen "Chill noche"
+          t 30 xcrun simctl terminate $UDID com.gille.surco || true; t 60 xcrun simctl launch $UDID com.gille.surco -surcoLyrics -surcoSeek; sleep 22; t 30 xcrun simctl io $UDID screenshot shots/4-letra.png
+          t 30 xcrun simctl terminate $UDID com.gille.surco || true; t 60 xcrun simctl launch $UDID com.gille.surco -surcoLyrics -surcoChords -surcoSeek; sleep 50; t 30 xcrun simctl io $UDID screenshot shots/5-acordes.png
           cp ~/Library/Logs/DiagnosticReports/Surco* shots/ 2>/dev/null
           t 120 xcrun simctl spawn $UDID log show --predicate 'process == "Surco" AND eventMessage CONTAINS "SURCO"' --style compact --last 15m > shots/log.txt 2>&1
           exit 0

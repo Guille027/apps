@@ -208,6 +208,7 @@ struct LyricsView: View {
         // la duración ayuda a elegir la versión correcta de la letra
         for _ in 0..<20 where p.duration <= 0 { try? await Task.sleep(nanoseconds: 100_000_000) }
         let d = await Lyrics.fetch(artist: artist, title: song, duration: p.duration)
+        NSLog("SURCO letra %@ - %@: %d líneas, sincronizada %d, por palabra %d", artist, song, d?.lines.count ?? -1, d?.synced == true ? 1 : 0, d?.wordSync == true ? 1 : 0)
         doc = d
         loading = false
     }

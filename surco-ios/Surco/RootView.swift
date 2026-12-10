@@ -65,6 +65,12 @@ struct SurcoApp: App {
                         }
                     }
                     if a.contains("-surcoImport") { ui.showImport = true }
+                    if a.contains("-surcoLyrics") {
+                        UserDefaults.standard.set(a.contains("-surcoChords"), forKey: "surcoAcordes")
+                        let q = app.streamItem(title: "Columbia", artist: "Quevedo", cover: nil, videoId: nil, list: nil)
+                        app.playStreams([q], start: 0, label: "Prueba letra")
+                        ui.showPlayer = true
+                    }
                     if a.contains("-surcoTestStream") {
                         let q = app.streamItem(title: "Never Gonna Give You Up", artist: "Rick Astley", cover: nil, videoId: "dQw4w9WgXcQ", list: nil)
                         app.playStreams([q], start: 0, label: "Prueba")

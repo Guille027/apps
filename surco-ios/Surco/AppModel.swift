@@ -27,6 +27,11 @@ final class AppModel: ObservableObject {
     private init() {
         MixStore.startMonitor()
         Downloader.shared.onFinished = { [weak self] j in self?.downloaded(j) }
+        // escuchas guardadas con el id antiguo mal formado («/privateMusica/…»)
+        if !UserDefaults.standard.bool(forKey: "idsArreglados1") {
+            PlayLog.shared.renamePrefix("/private", to: "")
+            UserDefaults.standard.set(true, forKey: "idsArreglados1")
+        }
     }
 
     func reload() {

@@ -102,15 +102,25 @@ final class Library {
         return p
     }
 
-    /// Arregla ids guardados con ruta completa (de versiones anteriores).
+    /// Id antiguo mal formado → bueno. Antes, si iOS daba la carpeta como /private/var/…, el id quedaba
+    /// «/privateMusica/x.m4a» y no coincidía con el de las descargas («Musica/x.m4a»): por eso una
+    /// canción recién bajada no aparecía en su lista sino en «Sin lista».
+    static func fixId(_ s: String) -> String {
+        if s.hasPrefix("/private"), !s.contains("/Documents/") { return String(s.dropFirst(8)) }
+        if s.hasPrefix("/"), let r = s.range(of: "/Documents/") { return String(s[r.upperBound...]) }
+        return s
+    }
+
+    /// Arregla ids guardados mal (de versiones anteriores).
     private func fixIds() {
-        func f(_ s: String) -> String { s.hasPrefix("/") ? Library.rel(s, root: root.path) : s }
+        func f(_ s: String) -> String { Library.fixId(s) }
         var st = state
         var changed = false
         for (k, v) in st.refs { let n = v.map(f); if n != v { st.refs[k] = n; changed = true } }
         for (k, v) in st.order { let n = v.map(f); if n != v { st.order[k] = n; changed = true } }
         for (k, v) in st.cloudDone { let n = f(v); if n != v { st.cloudDone[k] = n; changed = true } }
         for k in st.meta.keys where k.hasPrefix("/") { st.meta[f(k)] = st.meta[k]; st.meta[k] = nil; changed = true }
+        for (k, v) in st.folders { let n = v.map(f); if n != v { st.folders[k] = n; changed = true } }
         if changed { state = st; save() }
     }
 

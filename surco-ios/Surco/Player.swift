@@ -511,6 +511,7 @@ final class Player: ObservableObject {
     private func restore() {
         guard let d = UserDefaults.standard.data(forKey: "cola"), let s = try? JSONDecoder().decode(Saved.self, from: d), !s.queue.isEmpty else { return }
         queue = s.queue; order = s.order; pos = s.pos; shuffle = s.shuffle; repeatMode = s.repeatMode; fromLabel = s.from; sourceKey = s.source
+        for q in queue where !q.isStream && Library.fixId(q.id) != q.id { relocate(oldId: q.id, newId: Library.fixId(q.id), newPath: q.path) }
         guard let q = current, q.isStream || FileManager.default.fileExists(atPath: q.path) else { queue = []; order = []; return }
         if q.isStream { curId = q.id; updateNowPlaying(); loadArtwork(q); return }
         av.replaceCurrentItem(with: AVPlayerItem(url: q.url))

@@ -192,6 +192,7 @@ struct MeView: View {
             .padding(16).cardBg(16).padding(.horizontal, 18)
             QualityCard().padding(.horizontal, 18)
             SpeedCard().padding(.horizontal, 18)
+            DataCard().padding(.horizontal, 18)
             Button { ui.showImport = true } label: {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

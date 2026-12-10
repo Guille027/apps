@@ -69,7 +69,7 @@ struct SurcoApp: App {
                         UserDefaults.standard.set(a.contains("-surcoChords"), forKey: "surcoAcordes")
                         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
                             if let c = app.snap.byKey[a[i + 1]] {
-                                let k = c.tracks.firstIndex { $0.title.contains("Columbia") } ?? 0
+                                let k = c.tracks.firstIndex { $0.song.contains("Columbia") } ?? 0
                                 app.play([c.tracks[k]], start: 0, label: c.name, source: c.key)
                                 ui.showPlayer = true
                             }

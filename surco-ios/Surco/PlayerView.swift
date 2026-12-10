@@ -15,6 +15,7 @@ struct PlayerView: View {
     @State private var saved: Set<String> = []
     @State private var feats: [String: [String]] = [:]
     @State private var pickArtist: [String] = []
+    @State private var showLyrics = false
 
     /// Canción y artistas: del título («Artista - Canción (feat. X)») y, si hay, de Deezer (sin productores)
     func credits(_ q: Player.QItem) -> (song: String, artists: [String]) {
@@ -147,11 +148,33 @@ struct PlayerView: View {
                             ModeIcon(name: p.repeatMode == 2 ? "repeat.1" : "repeat", on: p.repeatMode > 0)
                         }.buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 24)
+                    .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 6)
+
+                    // deslizar hacia arriba (o tocar aquí) = letra
+                    Button { withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { showLyrics = true } } label: {
+                        VStack(spacing: 0) {
+                            Image(systemName: "chevron.compact.up").font(.system(size: 22, weight: .semibold))
+                            Text("Letra").font(.dm(13, .semibold))
+                        }
+                        .foregroundColor(T.t2).frame(maxWidth: .infinity).padding(.bottom, 8).contentShape(Rectangle())
+                    }.buttonStyle(.plain)
                 }
                 .offset(y: dragY)
                 .gesture(DragGesture().onChanged { v in dragY = max(0, v.translation.height) }
-                    .onEnded { v in if v.translation.height > 140 { dismiss() }; withAnimation { dragY = 0 } })
+                    .onEnded { v in
+                        if v.translation.height > 140 { dismiss() }
+                        else if v.translation.height < -70 { withAnimation(.spring(response: 0.42, dampingFraction: 0.86)) { showLyrics = true } }
+                        withAnimation { dragY = 0 }
+                    })
+
+                if showLyrics {
+                    let cr = credits(q)
+                    LyricsView(q: q, song: cr.song, artist: cr.artists.first ?? (Engine.titleArtist(q.title) ?? q.sub)) {
+                        withAnimation(.spring(response: 0.4, dampingFraction: 0.9)) { showLyrics = false }
+                    }
+                    .transition(.move(edge: .bottom))
+                    .zIndex(2)
+                }
             } else {
                 VStack { Text("No suena nada").foregroundColor(T.t2); Button("Cerrar") { dismiss() } }
             }

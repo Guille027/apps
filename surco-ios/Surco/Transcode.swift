@@ -146,7 +146,7 @@ final class Compressor: ObservableObject {
                         if dest != it.url { try? FileManager.default.removeItem(at: dest) }
                         try FileManager.default.moveItem(at: tmp, to: dest)
                         try? FileManager.default.setAttributes([.creationDate: created], ofItemAtPath: dest.path)
-                        let newId = dest.path.replacingOccurrences(of: Library.shared.root.path + "/", with: "")
+                        let newId = Library.shared.relId(dest)
                         if newId != it.id {
                             Library.shared.renameId(it.id, to: newId)
                             Player.shared.relocate(oldId: it.id, newId: newId, newPath: dest.path)

@@ -1,6 +1,50 @@
 import Foundation
 import UIKit
 import YouTubeKit
+import AVFoundation
+import Combine
+
+/// Mantiene la app despierta en segundo plano mientras hay descargas y no suena nada:
+/// un sonido en silencio (mezclado con otras apps, así no corta tu Spotify ni nada).
+/// En cuanto Surco vuelve a sonar o acaban las descargas, se quita.
+@MainActor
+enum KeepAlive {
+    private static var player: AVAudioPlayer?
+
+    static var on: Bool { player != nil }
+
+    static func start() {
+        guard player == nil else { return }
+        let ses = AVAudioSession.sharedInstance()
+        try? ses.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? ses.setActive(true)
+        guard let p = try? AVAudioPlayer(data: silence()) else { return }
+        p.numberOfLoops = -1
+        p.volume = 0
+        p.play()
+        player = p
+        NSLog("SURCO descargas: sigo despierta en segundo plano")
+    }
+
+    static func stop() {
+        guard let p = player else { return }
+        p.stop(); player = nil
+        // vuelve el modo normal de reproductor (sale en la pantalla de bloqueo, etc.)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, policy: .longFormAudio)
+    }
+
+    /// 1 s de silencio en WAV
+    private static func silence() -> Data {
+        let rate = 8000, n = rate
+        var d = Data()
+        func u32(_ v: Int) { var x = UInt32(v).littleEndian; d.append(Data(bytes: &x, count: 4)) }
+        func u16(_ v: Int) { var x = UInt16(v).littleEndian; d.append(Data(bytes: &x, count: 2)) }
+        d.append("RIFF".data(using: .ascii)!); u32(36 + n * 2); d.append("WAVE".data(using: .ascii)!)
+        d.append("fmt ".data(using: .ascii)!); u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
+        d.append("data".data(using: .ascii)!); u32(n * 2); d.append(Data(count: n * 2))
+        return d
+    }
+}
 
 /// Descargas de YouTube (audio m4a o vídeo mp4) a una lista.
 @MainActor
@@ -32,6 +76,24 @@ final class Downloader: ObservableObject {
     private let maxParallel = 2
     var onFinished: ((Job) -> Void)?
     private var bgTask: UIBackgroundTaskIdentifier = .invalid
+    private var subs: Set<AnyCancellable> = []
+    private var inBackground = false
+
+    init() {
+        NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)
+            .sink { [weak self] _ in Task { @MainActor in self?.inBackground = true; self?.checkAwake() } }.store(in: &subs)
+        NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
+            .sink { [weak self] _ in Task { @MainActor in self?.inBackground = false; self?.checkAwake() } }.store(in: &subs)
+        Player.shared.$isPlaying
+            .sink { [weak self] _ in Task { @MainActor in self?.checkAwake() } }.store(in: &subs)
+    }
+
+    /// Con la app fuera y descargas pendientes, que no se duerma (si ya suena música, ya está despierta).
+    func checkAwake() {
+        let need = inBackground && running > 0 && !Player.shared.isPlaying
+        if need { KeepAlive.start() } else if KeepAlive.on && (!inBackground || running == 0) && !Player.shared.isPlaying { KeepAlive.stop() }
+        else if KeepAlive.on && Player.shared.isPlaying { KeepAlive.stop() }
+    }
 
     var activeCount: Int { jobs.filter { !$0.done && !$0.failed }.count }
 
@@ -59,6 +121,7 @@ final class Downloader: ObservableObject {
             running += 1
             j.status = "Buscando…"
             beginBackground()
+            checkAwake()
             Task { await self.run(j) }
         }
     }
@@ -76,6 +139,7 @@ final class Downloader: ObservableObject {
         running -= 1
         pump()
         if running == 0 && bgTask != .invalid { UIApplication.shared.endBackgroundTask(bgTask); bgTask = .invalid }
+        checkAwake()
     }
 
     private func run(_ j: Job) async {
@@ -144,7 +208,7 @@ final class Downloader: ObservableObject {
             let folder = Library.shared.folder(for: j.list)
             let dest = Library.shared.uniqueURL(folder.appendingPathComponent(Library.clean(name) + "." + ext))
             try FileManager.default.moveItem(at: tmp, to: dest)
-            j.resultId = dest.path.replacingOccurrences(of: Library.shared.root.path + "/", with: "")
+            j.resultId = Library.shared.relId(dest)
             j.progress = 1
             NSLog("SURCO descarga hecha %@", j.title)
             j.status = "Hecho"

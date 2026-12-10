@@ -88,6 +88,30 @@ final class Library {
         for d in [lists, loose, covers, data] { try? fm.createDirectory(at: d, withIntermediateDirectories: true) }
         if let d = try? Data(contentsOf: data.appendingPathComponent("biblioteca.json")),
            let s = try? JSONDecoder().decode(State.self, from: d) { state = s }
+        fixIds()
+    }
+
+    /// Id de un archivo: su ruta dentro de Documentos («Musica/x.m4a», «Listas/Rap/y.m4a»).
+    /// iOS a veces da la misma carpeta como /private/var/… y otras como /var/…: se mira desde «Documents/»
+    /// para que el id sea siempre el mismo (si no, una canción recién bajada no se reconocía en su lista).
+    func relId(_ u: URL) -> String { Library.rel(u.path, root: root.path) }
+
+    static func rel(_ p: String, root: String) -> String {
+        if p.hasPrefix(root + "/") { return String(p.dropFirst(root.count + 1)) }
+        if let r = p.range(of: "/Documents/") { return String(p[r.upperBound...]) }
+        return p
+    }
+
+    /// Arregla ids guardados con ruta completa (de versiones anteriores).
+    private func fixIds() {
+        func f(_ s: String) -> String { s.hasPrefix("/") ? Library.rel(s, root: root.path) : s }
+        var st = state
+        var changed = false
+        for (k, v) in st.refs { let n = v.map(f); if n != v { st.refs[k] = n; changed = true } }
+        for (k, v) in st.order { let n = v.map(f); if n != v { st.order[k] = n; changed = true } }
+        for (k, v) in st.cloudDone { let n = f(v); if n != v { st.cloudDone[k] = n; changed = true } }
+        for k in st.meta.keys where k.hasPrefix("/") { st.meta[f(k)] = st.meta[k]; st.meta[k] = nil; changed = true }
+        if changed { state = st; save() }
     }
 
     func save() {
@@ -132,7 +156,7 @@ final class Library {
                 let audio = Library.audioExt.contains(ext)
                 guard audio || Library.videoExt.contains(ext) else { continue }
                 let rv = try? u.resourceValues(forKeys: [.creationDateKey, .fileSizeKey])
-                let rel = u.path.replacingOccurrences(of: root.path + "/", with: "")
+                let rel = relId(u)
                 // la lista es la primera carpeta dentro de Listas/
                 var l = list
                 if list == "" {
@@ -246,7 +270,7 @@ final class Library {
         let dest = uniqueURL(folder(for: list).appendingPathComponent(item.url.lastPathComponent))
         do {
             try fm.moveItem(at: item.url, to: dest)
-            let newId = dest.path.replacingOccurrences(of: root.path + "/", with: "")
+            let newId = relId(dest)
             renameId(item.id, to: newId)
             return newId
         } catch { return nil }

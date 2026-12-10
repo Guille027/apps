@@ -143,7 +143,7 @@ final class AppModel: ObservableObject {
     func downloadCloud(_ id: String) {
         guard let c = Library.shared.cloudSong(id) else { return }
         if Downloader.shared.jobs.contains(where: { $0.cloudId == id && !$0.failed && !$0.done }) { return }
-        let j = Downloader.shared.add(videoId: c.videoId, query: c.videoId == nil ? (c.song, c.artist) : nil, title: c.title, list: nil, cover: c.cover) { j in
+        let j = Downloader.shared.add(videoId: c.videoId, query: c.videoId == nil ? (c.song, c.artist) : nil, title: c.title, list: c.list, cover: c.cover) { j in
             guard let rid = j.resultId else { return }
             Library.shared.cloudDownloaded(id, fileId: rid)
             Player.shared.relocate(oldId: id, newId: rid, newPath: Library.shared.root.appendingPathComponent(rid).path)

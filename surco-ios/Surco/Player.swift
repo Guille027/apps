@@ -134,6 +134,7 @@ final class Player: ObservableObject {
 
     func resume() {
         guard current != nil else { return }
+        KeepAlive.stop()
         try? AVAudioSession.sharedInstance().setActive(true)
         if av.currentItem == nil { if !buffering { load(autoplay: true) }; return }
         if duration > 0 && time >= duration - 0.3 { av.seek(to: .zero) }
@@ -337,6 +338,7 @@ final class Player: ObservableObject {
             if pos + 1 < order.count { pos += 1; load(autoplay: autoplay) } else { isPlaying = false }
             return
         }
+        KeepAlive.stop()
         try? AVAudioSession.sharedInstance().setActive(true)
         streamToken = UUID()
         durOverride = nil

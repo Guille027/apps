@@ -606,6 +606,26 @@ enum Radio {
 
     @MainActor static func reset() { pool = [] }
 
+    /// Para seguir después de una lista: radio de Deezer de los artistas que más salen en ella (y alguno al azar)
+    @MainActor static func seed(_ seeds: [(String, String)]) async {
+        var count: [String: Int] = [:], sample: [String: (String, String)] = [:]
+        for (a, s) in seeds {
+            let k = Explore.norm(Similar.cleanArtist(a))
+            guard k.count >= 2 else { continue }
+            count[k, default: 0] += 1
+            if sample[k] == nil { sample[k] = (a, s) }
+        }
+        let keys = count.sorted { $0.value > $1.value }.map(\.key)
+        var pick = Array(keys.prefix(4))
+        pick += Array(keys.dropFirst(4)).shuffled().prefix(2)
+        var out: [DzSong] = []
+        for k in pick {
+            guard let v = sample[k] else { continue }
+            out += await Similar.radio(Similar.artistId(artist: v.0, title: v.1), limit: 25)
+        }
+        pool = out.shuffled()
+    }
+
     @MainActor static func similar(artist: String, title: String, seen: Set<String>) async -> DzSong? {
         if pool.isEmpty { pool = await Similar.radio(Similar.artistId(artist: artist, title: title), limit: 50) }
         if pool.isEmpty { pool = await Similar.radio(Similar.artistId(artist: "", title: title), limit: 50) }   // solo por el título

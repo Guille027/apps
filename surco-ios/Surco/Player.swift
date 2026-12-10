@@ -325,8 +325,31 @@ final class Player: ObservableObject {
         }
     }
 
+    /// Al llegar a la última de una lista (sin «repetir»), lo siguiente serán canciones
+    /// parecidas a las de esa lista, en vez de pararse o volver a empezar.
+    private func autoArm() {
+        guard !radio, repeatMode == 0, !order.isEmpty, pos >= order.count - 1 else { return }
+        var seeds: [(String, String)] = []
+        var seen = Set<String>()
+        for q in queue {
+            let c = Explore.credits(q.query.map { $0.replacingOccurrences(of: "|", with: " - ") } ?? q.title)
+            seen.insert(Explore.norm(c.song))
+            if let a = c.artists.first ?? (q.sub.isEmpty ? nil : q.sub) { seeds.append((a, c.song)) }
+        }
+        radio = true
+        radioSeen = seen
+        Radio.reset()
+        radioBusy = true
+        Task {
+            await Radio.seed(seeds)
+            radioBusy = false
+            radioTopUp()
+        }
+    }
+
     private func load(autoplay: Bool) {
         guard let q = current else { return }
+        autoArm()
         radioTopUp()
         var path = q.path
         if !FileManager.default.fileExists(atPath: path), let done = Library.shared.state.cloudDone[q.id] {

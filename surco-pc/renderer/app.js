@@ -214,7 +214,7 @@ async function load(autoplay) {
   const q = P.cur; if (!q) return;
   P.tries = 0; P.logged = false;
   const key = q.key; P.loadingKey = key;
-  updateNow(); radioTopUp();
+  updateNow(); autoArm(); radioTopUp();
   setPlayIcon('loading');
   const src = await srcFor(q);
   if (P.loadingKey !== key) return;
@@ -386,6 +386,28 @@ async function radioTopUp() {
     if (P.radioWaiting) { P.radioWaiting = false; P.pos++; load(true); }
     else warmNext();
   } finally { P.radioBusy = false; }
+}
+
+/** Al llegar a la última de una lista (sin «repetir»): luego vendrán parecidas a las de esa lista */
+async function autoArm() {
+  if (P.radio || P.repeat !== 0 || !P.order.length || P.pos < P.order.length - 1) return;
+  P.radio = true; P.radioWaiting = false;
+  P.radioSeen = new Set(P.queue.map(q => norm(q.song)));
+  P.radioBusy = true;
+  try {
+    const count = new Map(), sample = new Map();
+    for (const q of P.queue) {
+      const a = Lyrics.cleanArtist(q.artist), k = norm(a);
+      if (k.length < 2) continue;
+      count.set(k, (count.get(k) || 0) + 1); if (!sample.has(k)) sample.set(k, [a, q.song]);
+    }
+    const keys = [...count.entries()].sort((x, y) => y[1] - x[1]).map(x => x[0]);
+    const pick = keys.slice(0, 4).concat(keys.slice(4).sort(() => Math.random() - .5).slice(0, 2));
+    let pool = [];
+    for (const k of pick) { const [a, s] = sample.get(k); pool.push(...await Similar.radio(await Similar.artistId(a, s), 25)); }
+    P.radioPool = pool.sort(() => Math.random() - .5);
+  } finally { P.radioBusy = false; }
+  radioTopUp();
 }
 
 /** Desde el buscador: suena solo esa y, al acabar, canciones parecidas */

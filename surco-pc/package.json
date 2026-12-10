@@ -69,5 +69,6 @@
     "deb": {
       "packageName": "surco"
     }
-  }
+  },
+  "homepage": "https://guille027.github.io/apps/"
 }

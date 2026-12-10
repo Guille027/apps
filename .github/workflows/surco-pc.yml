@@ -37,6 +37,7 @@ jobs:
   raspberry:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: armv7l

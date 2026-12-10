@@ -19,6 +19,12 @@ struct LyricsView: View {
     @State private var now: Double = 0
     @State private var userScroll = Date.distantPast
     @State private var dragY: CGFloat = 0
+    /// solo para las capturas de prueba: adelanta el reloj de la letra
+    static let fake: Double = {
+        let a = ProcessInfo.processInfo.arguments
+        if let i = a.firstIndex(of: "-surcoFakeTime"), i + 1 < a.count { return Double(a[i + 1]) ?? 0 }
+        return 0
+    }()
     private let tick = Timer.publish(every: 0.07, on: .main, in: .common).autoconnect()
 
     var body: some View {
@@ -34,7 +40,7 @@ struct LyricsView: View {
         .offset(y: dragY)
         .onReceive(tick) { _ in
             let t = p.av.currentTime().seconds
-            if t.isFinite { now = t }
+            if LyricsView.fake > 0 { now = LyricsView.fake } else if t.isFinite { now = t }
         }
         .task(id: q.id) { await loadLyrics() }
         .task(id: "\(q.id)|\(chordsOn)") { await loadChords() }

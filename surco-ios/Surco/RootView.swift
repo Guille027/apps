@@ -65,6 +65,16 @@ struct SurcoApp: App {
                         }
                     }
                     if a.contains("-surcoImport") { ui.showImport = true }
+                    if a.contains("-surcoListLyrics"), let i = a.firstIndex(of: "-surcoListLyrics"), i + 1 < a.count {
+                        UserDefaults.standard.set(a.contains("-surcoChords"), forKey: "surcoAcordes")
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+                            if let c = app.snap.byKey[a[i + 1]] {
+                                let k = c.tracks.firstIndex { $0.title.contains("Columbia") } ?? 0
+                                app.play([c.tracks[k]], start: 0, label: c.name, source: c.key)
+                                ui.showPlayer = true
+                            }
+                        }
+                    }
                     if a.contains("-surcoLyrics") {
                         UserDefaults.standard.set(a.contains("-surcoChords"), forKey: "surcoAcordes")
                         let q = app.streamItem(title: "Columbia", artist: "Quevedo", cover: nil, videoId: nil, list: nil)

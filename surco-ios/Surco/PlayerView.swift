@@ -183,7 +183,7 @@ struct PlayerView: View {
             ForEach(pickArtist, id: \.self) { n in Button(n) { let x = n; pickArtist = []; DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { open(x) } } }
         }
         .onAppear {
-            if ProcessInfo.processInfo.arguments.contains("-surcoLyrics") {
+            if ProcessInfo.processInfo.arguments.contains("-surcoLyrics") || ProcessInfo.processInfo.arguments.contains("-surcoListLyrics") {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { withAnimation { showLyrics = true } }
                 if ProcessInfo.processInfo.arguments.contains("-surcoSeek") {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 9) { Player.shared.seek(52) }

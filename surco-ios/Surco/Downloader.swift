@@ -84,8 +84,12 @@ final class Downloader: ObservableObject {
             .sink { [weak self] _ in Task { @MainActor in self?.inBackground = true; self?.checkAwake() } }.store(in: &subs)
         NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)
             .sink { [weak self] _ in Task { @MainActor in self?.inBackground = false; self?.checkAwake() } }.store(in: &subs)
-        Player.shared.$isPlaying
-            .sink { [weak self] _ in Task { @MainActor in self?.checkAwake() } }.store(in: &subs)
+        // más tarde: aquí aún se está creando AppModel/Player (pedirlos ahora colgaría la app al abrir)
+        DispatchQueue.main.async { [weak self] in
+            guard let s = self else { return }
+            Player.shared.$isPlaying
+                .sink { [weak s] _ in Task { @MainActor in s?.checkAwake() } }.store(in: &s.subs)
+        }
     }
 
     /// Con la app fuera y descargas pendientes, que no se duerma (si ya suena música, ya está despierta).

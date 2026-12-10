@@ -132,16 +132,14 @@ enum Chords {
         var win = [Float](repeating: 0, count: n)
         vDSP_hann_window(&win, vDSP_Length(n), Int32(vDSP_HANN_NORM))
 
-        // para cada barra del espectro: a qué nota corresponde (o -1) y si es zona de bajos
-        var pcOf = [Int](repeating: -1, count: half)
-        var bassOf = [Bool](repeating: false, count: half)
+        // barras del espectro que caen en cada semitono (de C2 a B6)
+        let m0 = 36, m1 = 96
+        var semis: [[Int]] = Array(repeating: [], count: m1 - m0)
         for k in 1..<half {
             let f = Double(k) * rate / Double(n)
-            guard f >= 60, f <= 2100 else { continue }
             let midi = 69 + 12 * log2(f / 440)
-            if abs(midi - midi.rounded()) > 0.38 { continue }   // entre dos notas: no cuenta
-            pcOf[k] = ((Int(midi.rounded()) % 12) + 12) % 12
-            bassOf[k] = f < 260
+            let m = Int(midi.rounded())
+            if m >= m0 && m < m1 && abs(midi - Double(m)) < 0.5 { semis[m - m0].append(k) }
         }
 
         var chroma: [[Float]] = []
@@ -150,25 +148,40 @@ enum Chords {
         var re = [Float](repeating: 0, count: half), im = [Float](repeating: 0, count: half)
         var buf = [Float](repeating: 0, count: n)
         var mag = [Float](repeating: 0, count: half)
+        var sp = [Float](repeating: 0, count: m1 - m0)
         var i = 0
         while i + n <= x.count {
             x.withUnsafeBufferPointer { p in vDSP_vmul(p.baseAddress! + i, 1, win, 1, &buf, 1, vDSP_Length(n)) }
             re.withUnsafeMutableBufferPointer { rp in
                 im.withUnsafeMutableBufferPointer { ip in
-                    var sp = DSPSplitComplex(realp: rp.baseAddress!, imagp: ip.baseAddress!)
+                    var z = DSPSplitComplex(realp: rp.baseAddress!, imagp: ip.baseAddress!)
                     buf.withUnsafeBufferPointer { b in
-                        b.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: half) { c in vDSP_ctoz(c, 2, &sp, 1, vDSP_Length(half)) }
+                        b.baseAddress!.withMemoryRebound(to: DSPComplex.self, capacity: half) { c in vDSP_ctoz(c, 2, &z, 1, vDSP_Length(half)) }
                     }
-                    vDSP_fft_zrip(fft, &sp, 1, log2n, FFTDirection(FFT_FORWARD))
-                    vDSP_zvabs(&sp, 1, &mag, 1, vDSP_Length(half))
+                    vDSP_fft_zrip(fft, &z, 1, log2n, FFTDirection(FFT_FORWARD))
+                    vDSP_zvabs(&z, 1, &mag, 1, vDSP_Length(half))
                 }
             }
+            // espectro por semitonos (el pico de cada uno), comprimido y sin el «ruido de fondo»
+            var e: Float = 0, mx: Float = 0
+            for j in 0..<(m1 - m0) {
+                var v: Float = 0
+                for k in semis[j] where mag[k] > v { v = mag[k] }
+                sp[j] = v; e += v; mx = max(mx, v)
+            }
+            if mx > 0 { for j in sp.indices { sp[j] = log1p(20 * sp[j] / mx) } }
+            var white = sp
+            for j in sp.indices {
+                let a = max(0, j - 6), z = min(sp.count - 1, j + 6)
+                var s: Float = 0
+                for u in a...z { s += sp[u] }
+                white[j] = max(0, sp[j] - s / Float(z - a + 1))
+            }
             var c = [Float](repeating: 0, count: 12), b = [Float](repeating: 0, count: 12)
-            var e: Float = 0
-            for k in 1..<half where pcOf[k] >= 0 {
-                let v = log1p(mag[k] * 0.5)
-                e += v
-                if bassOf[k] { b[pcOf[k]] += v } else { c[pcOf[k]] += v }
+            for j in white.indices {
+                let m = j + m0
+                if m < 56 { b[m % 12] += white[j] }
+                if m >= 48 { c[m % 12] += white[j] }
             }
             chroma.append(c); bass.append(b); energy.append(e)
             i += hop
@@ -187,10 +200,8 @@ enum Chords {
             return out
         }
         func norm(_ v: [Float]) -> [Float] {
-            let mn = v.min() ?? 0
-            let w = v.map { $0 - mn * 0.85 }
-            let l = sqrt(w.reduce(0) { $0 + $1 * $1 })
-            return l > 0 ? w.map { $0 / l } : w
+            let l = sqrt(v.reduce(0) { $0 + $1 * $1 })
+            return l > 0 ? v.map { $0 / l } : v
         }
         let C = smooth(chroma, 2).map(norm)
         let B = smooth(bass, 2).map { v -> [Float] in let m = v.max() ?? 0; return m > 0 ? v.map { $0 / m } : v }
@@ -256,7 +267,7 @@ enum Chords {
             if t == T || path[t] != path[a] {
                 let s = path[a]
                 if s < 24 {
-                    segs.append(ChordSeg(start: max(0, Double(a) * dt + offset - dt), end: Double(t) * dt + offset, root: s / 2, minor: s % 2 == 1))
+                    segs.append(ChordSeg(start: Double(a) * dt + offset + 0.1, end: Double(t) * dt + offset + 0.1, root: s / 2, minor: s % 2 == 1))
                 }
                 a = t
             }

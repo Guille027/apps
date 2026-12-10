@@ -173,10 +173,14 @@ async function audioResponse(video, req) {
 
 // ------------------------------------------------------------ ventana
 
+// en la Raspberry (pantalla táctil, sin escritorio): a pantalla completa y con teclado en pantalla
+const KIOSK = process.platform === 'linux' && (process.arch.startsWith('arm') || !!process.env.SURCO_KIOSK);
+
 function createWindow() {
   const isWin = process.platform === 'win32';
   win = new BrowserWindow({
-    width: 1280, height: 820, minWidth: 940, minHeight: 620,
+    width: 1280, height: 820, minWidth: KIOSK ? 320 : 940, minHeight: KIOSK ? 240 : 620,
+    kiosk: KIOSK, fullscreen: KIOSK, frame: !KIOSK,
     backgroundColor: '#0B1E21', title: 'Surco', icon: path.join(__dirname, '..', 'renderer', 'icon.png'),
     titleBarStyle: 'hidden',
     titleBarOverlay: isWin ? { color: '#0B1E21', symbolColor: '#CDE9E3', height: 38 } : false,
@@ -184,7 +188,7 @@ function createWindow() {
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, autoplayPolicy: 'no-user-gesture-required' },
   });
   Menu.setApplicationMenu(null);
-  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  win.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'), { query: KIOSK ? { kiosk: '1' } : {} });
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
 }

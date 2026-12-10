@@ -281,3 +281,63 @@ h2 a:hover { color: var(--t1); text-decoration: underline; }
 .seg { display: inline-flex; background: var(--card2); border-radius: 18px; padding: 3px; }
 .seg button { padding: 7px 14px; border-radius: 15px; font-weight: 700; font-size: 13px; color: var(--t2); }
 .seg button.on { background: var(--pl); color: var(--bg); }
+
+/* ---------- pantallas táctiles pequeñas (Raspberry) ---------- */
+@media (hover: none), (pointer: coarse) {
+  .tr .acts button, .card .play, .qk .play { opacity: 1 !important; transform: none !important; }
+}
+.kiosk, .kiosk * { cursor: none !important; }
+.kiosk #topRight { margin-right: 0; }
+.kiosk .tr .acts button { opacity: 1; }
+.kiosk .tr { height: 62px; }
+@media (max-width: 1050px) {
+  :root { --side: 72px; }
+  #brand { justify-content: center; padding: 12px 0 4px; font-size: 0; }
+  #brand img { width: 34px; height: 34px; }
+  .nav { justify-content: center; padding: 12px 0; font-size: 0; gap: 0; }
+  .nav svg.i { width: 24px; height: 24px; }
+  .nav .badge { position: absolute; margin: -18px 0 0 22px; font-size: 10px; }
+  .nav { position: relative; }
+  #sideLists .head span { display: none; }
+  #sideLists .head { justify-content: center; padding: 10px 0 6px; }
+  .sl { justify-content: center; padding: 6px 0; }
+  .sl > div:not(.cv) { display: none; }
+  .tr { grid-template-columns: 30px minmax(0, 1fr) 54px 84px !important; }
+  .tr > .col { display: none; }
+  .topRes { grid-template-columns: 1fr; }
+  #bar { grid-template-columns: minmax(150px, 1fr) minmax(280px, 1.6fr) auto; }
+  #vol, #bMute { display: none; }
+  #now { grid-template-columns: 1fr 1.25fr; }
+  .ly { font-size: 24px; }
+}
+@media (max-height: 620px) {
+  :root { --bar: 76px; --top: 50px; }
+  #app { gap: 6px; padding: 6px; }
+  #view { padding-left: 16px; padding-right: 16px; }
+  h1 { font-size: 24px; margin: 4px 0 12px; }
+  h2 { font-size: 18px; margin: 18px 0 8px; }
+  .hero { padding: 8px 0 12px; gap: 16px; }
+  .hero .cv { width: 120px; height: 120px; font-size: 40px; }
+  .hero h1 { font-size: 34px; letter-spacing: -.5px; }
+  .row { grid-auto-columns: 140px; }
+  .grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  #np .cv { width: 48px; height: 48px; }
+  #nowLeft { padding: 50px 16px 16px; gap: 14px; }
+  .turn, #nowInfo { width: min(40vh, 92%); }
+  #nowInfo b { font-size: 20px; }
+  #nowInfo small { font-size: 13px; }
+  #nowRight { padding-top: 46px; }
+  #chordBar { min-height: 74px; padding: 6px 12px; }
+  .best { min-height: 160px; }
+}
+#osk { position: fixed; left: 0; right: 0; bottom: 0; z-index: 200; background: #0E2426; padding: 6px 6px 8px; box-shadow: 0 -10px 30px rgba(0,0,0,.5); }
+#osk .r { display: flex; gap: 5px; margin-top: 5px; justify-content: center; }
+#osk button { flex: 1; max-width: 76px; height: 46px; border-radius: 8px; background: rgba(255,255,255,.12); color: #fff; font-size: 19px; font-weight: 700; }
+#osk button:active { background: var(--pl); color: var(--bg); }
+#osk button.fn { background: rgba(255,255,255,.2); max-width: 96px; }
+#osk button.sp { flex: 5; max-width: 420px; font-size: 14px; }
+.osk-on #main #view { padding-bottom: 300px; }
+.osk-on #gate { place-items: start center; padding-top: 14px; }
+.osk-on #gate img, .osk-on #gate p, .osk-on #gate h1 { display: none; }
+.osk-on #modal { place-items: start center; padding-top: 16px; }
+@media (max-height: 620px) { #osk button { height: 40px; } }

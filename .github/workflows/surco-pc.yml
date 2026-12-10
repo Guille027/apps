@@ -33,3 +33,35 @@ jobs:
           path: |
             surco-pc/dist/*.exe
           retention-days: 14
+
+  raspberry:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - arch: armv7l
+            ytdlp: yt-dlp_linux_armv7l
+          - arch: arm64
+            ytdlp: yt-dlp_linux_aarch64
+    defaults:
+      run:
+        working-directory: surco-pc
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Dependencias
+        run: npm install --no-audit --no-fund
+      - name: yt-dlp
+        run: |
+          mkdir -p bin
+          curl -L -o bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/${{ matrix.ytdlp }}
+          chmod +x bin/yt-dlp
+      - name: Compilar .deb
+        run: npx electron-builder --linux deb --${{ matrix.arch }} --publish never
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Surco-Raspberry-${{ matrix.arch }}
+          path: surco-pc/dist/*.deb
+          retention-days: 14

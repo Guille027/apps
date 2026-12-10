@@ -52,7 +52,7 @@ async function client(video, c) {
 function ytdlpPath() {
   const exe = process.platform === 'win32' ? 'yt-dlp.exe' : 'yt-dlp';
   const cands = [process.resourcesPath && path.join(process.resourcesPath, exe), path.join(__dirname, '..', 'bin', exe)].filter(Boolean);
-  for (const c of cands) if (fs.existsSync(c)) return c;
+  for (const c of cands) if (fs.existsSync(c)) { try { if (process.platform !== 'win32') fs.chmodSync(c, 0o755); } catch {} return c; }
   return null;
 }
 

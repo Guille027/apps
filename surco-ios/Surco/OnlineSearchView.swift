@@ -35,6 +35,7 @@ struct OnlineSearchView: View {
                 .padding(.trailing, 16).padding(.top, 4)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
+                        if q.trimmingCharacters(in: .whitespaces).isEmpty { SearchHistView { t in q = t; run(now: true) } }
                         if loading && results.isEmpty && found == nil { ProgressView().tint(T.pl).padding(30).frame(maxWidth: .infinity) }
                         if let f = found { FoundSection(f: f) }
                         mine
@@ -47,6 +48,7 @@ struct OnlineSearchView: View {
             }
         }
         .onAppear { focus = true }
+        .onDisappear { SearchHist.lastQuery = nil }
     }
 
     func row(_ v: YtFind.Video, _ i: Int) -> some View {
@@ -136,6 +138,7 @@ struct OnlineSearchView: View {
     func run(now: Bool) {
         task?.cancel()
         let s = q.trimmingCharacters(in: .whitespaces)
+        SearchHist.lastQuery = s
         guard s.count >= 2 else { if s.isEmpty { results = []; found = nil }; return }
         task = Task {
             if !now { try? await Task.sleep(nanoseconds: 450_000_000) }

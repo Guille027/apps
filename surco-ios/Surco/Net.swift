@@ -107,6 +107,48 @@ enum YtFind {
         return out
     }
 
+    /// Vídeos relacionados (lo que YouTube pondría a continuación).
+    static func related(_ id: String) async -> [Video] {
+        guard let s = try? await post("https://www.youtube.com/youtubei/v1/next?prettyPrint=false", origin: "https://www.youtube.com",
+                                      body: ["context": ["client": ["clientName": "WEB", "clientVersion": "2.20260901.00.00", "hl": "es", "gl": "ES"]], "videoId": id]),
+              let o = try? JSONSerialization.jsonObject(with: Data(s.utf8)) else { return [] }
+        var out: [Video] = []
+        let durRe = try! NSRegularExpression(pattern: "^\\d{1,2}(:\\d{2}){1,2}$")
+        func findDur(_ x: Any) -> String? {
+            if let st = x as? String, durRe.firstMatch(in: st, range: NSRange(location: 0, length: (st as NSString).length)) != nil { return st }
+            if let d = x as? [String: Any] { for v in d.values { if let r = findDur(v) { return r } } }
+            if let a = x as? [Any] { for v in a { if let r = findDur(v) { return r } } }
+            return nil
+        }
+        func walk(_ x: Any) {
+            if out.count >= 25 { return }
+            if let d = x as? [String: Any] {
+                if let vr = (d["compactVideoRenderer"] ?? d["videoRenderer"]) as? [String: Any], let vid = vr["videoId"] as? String {
+                    let t = text(vr["title"])
+                    if !t.isEmpty && vid != id { out.append(Video(id: vid, title: t, channel: text(vr["shortBylineText"] ?? vr["ownerText"]), length: text(vr["lengthText"]))) }
+                    return
+                }
+                if let lk = d["lockupViewModel"] as? [String: Any], let vid = lk["contentId"] as? String {
+                    let type = lk["contentType"] as? String ?? "LOCKUP_CONTENT_TYPE_VIDEO"
+                    let md = (lk["metadata"] as? [String: Any])?["lockupMetadataViewModel"] as? [String: Any]
+                    let t = (md?["title"] as? [String: Any])?["content"] as? String ?? ""
+                    var ch = ""
+                    if let rows = ((md?["metadata"] as? [String: Any])?["contentMetadataViewModel"] as? [String: Any])?["metadataRows"] as? [[String: Any]],
+                       let parts = rows.first?["metadataParts"] as? [[String: Any]], let tx = parts.first?["text"] as? [String: Any] {
+                        ch = tx["content"] as? String ?? ""
+                    }
+                    if type == "LOCKUP_CONTENT_TYPE_VIDEO", vid.count == 11, !t.isEmpty, vid != id {
+                        out.append(Video(id: vid, title: t, channel: ch, length: findDur(lk["contentImage"] ?? [:]) ?? ""))
+                    }
+                    return
+                }
+                for v in d.values { walk(v) }
+            } else if let a = x as? [Any] { for v in a { walk(v) } }
+        }
+        walk(o)
+        return out
+    }
+
     static func text(_ x: Any?) -> String {
         guard let d = x as? [String: Any] else { return "" }
         if let s = d["simpleText"] as? String { return s }

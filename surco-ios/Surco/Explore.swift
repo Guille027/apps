@@ -8,6 +8,7 @@ struct DzSong: Hashable, Identifiable {
     var id: String { "\(artist)|\(title)" }
     var title: String; var artist: String; var cover: String?; var album: String = ""; var albumId: Int = 0
     var artistId: Int = 0; var rank: Int = 0; var secs: Int = 0
+    var video: String? = nil   // si viene de YouTube (no está en Deezer)
 }
 
 /// Ruta para abrir el perfil de un artista
@@ -105,7 +106,7 @@ enum Explore {
     }
 
     @MainActor static func items(_ songs: [DzSong]) -> [Player.QItem] {
-        songs.map { AppModel.shared.streamItem(title: $0.title, artist: $0.artist, cover: $0.cover, list: nil) }
+        songs.map { AppModel.shared.streamItem(title: $0.title, artist: $0.artist, cover: $0.cover, videoId: $0.video, list: nil) }
     }
 
     /// Hasta ~80 canciones del artista (sus 50 más escuchadas y las de sus discos recientes)
@@ -604,7 +605,7 @@ enum Similar {
 enum Radio {
     @MainActor static var pool: [DzSong] = []
 
-    @MainActor static func reset() { pool = [] }
+    @MainActor static func reset() { pool = []; ytMode = false }
 
     /// Para seguir después de una lista: radio de Deezer de los artistas que más salen en ella (y alguno al azar)
     @MainActor static func seed(_ seeds: [(String, String)]) async {
@@ -626,13 +627,40 @@ enum Radio {
         pool = out.shuffled()
     }
 
-    @MainActor static func similar(artist: String, title: String, seen: Set<String>) async -> DzSong? {
-        if pool.isEmpty { pool = await Similar.radio(Similar.artistId(artist: artist, title: title), limit: 50) }
-        if pool.isEmpty { pool = await Similar.radio(Similar.artistId(artist: "", title: title), limit: 50) }   // solo por el título
+    @MainActor static var ytMode = false
+
+    @MainActor static func similar(artist: String, title: String, seen: Set<String>, vid: String? = nil) async -> DzSong? {
+        if pool.isEmpty && !ytMode { pool = await Similar.radio(Similar.artistId(artist: artist, title: title), limit: 50) }
+        if pool.isEmpty && !ytMode { pool = await Similar.radio(Similar.artistId(artist: "", title: title), limit: 50) }   // solo por el título
+        // no es una canción de Deezer (chirigotas, directos, podcasts…): lo que YouTube pondría después
+        if pool.isEmpty { ytMode = true; pool = await yt(vid: vid, artist: artist, title: title) }
         if let s = pick(title: title, seen: seen) { return s }
-        // agotada: seguimos desde el artista de la que suena
-        pool = await Similar.radio(Similar.artistId(artist: artist, title: title), limit: 50)
+        // agotada: seguimos desde la que suena
+        pool = ytMode ? [] : await Similar.radio(Similar.artistId(artist: artist, title: title), limit: 50)
+        if pool.isEmpty { pool = await yt(vid: vid, artist: artist, title: title) }
+        if let s = pick(title: title, seen: seen) { return s }
+        pool = await yt(vid: nil, artist: artist, title: "")   // último recurso: lo relacionado con el artista
         return pick(title: title, seen: seen)
+    }
+
+    /// Parecidas sacadas de YouTube: sus vídeos relacionados y, si no, una búsqueda del mismo estilo.
+    static func yt(vid: String?, artist: String, title: String) async -> [DzSong] {
+        var vs: [YtFind.Video] = []
+        if let v = vid, !v.isEmpty { vs += await YtFind.related(v) }
+        if vs.count < 6 {
+            let q = (Similar.cleanArtist(artist) + " " + Similar.cleanTitle(title)).split(separator: " ").prefix(6).joined(separator: " ")
+            if !q.isEmpty { vs += await YtFind.webSearch(q) }
+        }
+        var ids = Set<String>(); if let v = vid { ids.insert(v) }
+        var out: [DzSong] = []
+        for v in vs where ids.insert(v.id).inserted {
+            var s = DzSong(title: Engine.song(v.title), artist: Engine.titleArtist(v.title) ?? v.channel.replacingOccurrences(of: " - Topic", with: ""), cover: v.thumb)
+            s.video = v.id
+            let p = v.length.split(separator: ":").compactMap { Int($0) }
+            s.secs = p.reduce(0) { $0 * 60 + $1 }
+            out.append(s)
+        }
+        return out
     }
 
     @MainActor static func pick(title: String, seen: Set<String>) -> DzSong? {

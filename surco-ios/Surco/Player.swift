@@ -308,7 +308,8 @@ final class Player: ObservableObject {
         let c = Explore.credits(q.query.map { qq in qq.replacingOccurrences(of: "|", with: " - ") } ?? q.title)
         let seen = radioSeen
         Task {
-            let s = await Radio.similar(artist: c.artists.first ?? q.sub, title: c.song, seen: seen)
+            var s = await Radio.similar(artist: c.artists.first ?? q.sub, title: c.song, seen: seen, vid: q.vid)
+            if s == nil { Radio.ytMode = true; s = await Radio.similar(artist: c.artists.first ?? q.sub, title: c.song, seen: seen, vid: q.vid) }
             radioBusy = false
             guard radio else { return }
             guard let s = s else {

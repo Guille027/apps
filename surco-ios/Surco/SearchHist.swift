@@ -34,7 +34,7 @@ enum SearchHist {
         let artist = Engine.titleArtist(it.title) ?? it.sub
         put(HistEntry(k: "s", t: Engine.song(it.title), a: artist, full: it.title, v: it.vid, c: it.cover))
     }
-    static func item(_ e: HistEntry) -> Player.QItem {
+    @MainActor static func item(_ e: HistEntry) -> Player.QItem {
         if let v = e.v {
             return Player.QItem(id: "tmp:" + v, path: "", title: e.full ?? (e.a.isEmpty ? e.t : "\(e.a) - \(e.t)"), sub: e.a, isAudio: true, vid: v, cover: e.c, dlList: nil)
         }

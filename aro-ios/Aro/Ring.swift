@@ -273,7 +273,8 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     private func sendText5(_ w: String) {
         guard write1 != nil else { return }
-        let p = [0x3B, 0xED, 0x01] + w.map { Ring.seg[$0] ?? 0 } + [0x00, 0x00]
+        let segs: [UInt8] = w.map { Ring.seg[$0] ?? 0 }
+        let p: [UInt8] = [0x3B, 0xED, 0x01] + segs + [0x00, 0x00]
         guard let pk = peripheral, let c = write1 else { return }
         pk.writeValue(Ring.packet(p), for: c, type: c.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse)
     }

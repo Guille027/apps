@@ -130,12 +130,17 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         }
     }
 
+    private var lastTouch = Date.distantPast
+
     func peripheral(_ p: CBPeripheral, didUpdateValueFor ch: CBCharacteristic, error: Error?) {
-        guard let v = ch.value, v.count >= 3, v[0] == 0x73, v[1] == 0x30 else { return }
-        switch v[2] {
-        case 0x0F: tap()
-        default: break   // 0x12 = mantener: el anillo cambia de pantalla solo; 0x0D = movimiento, se ignora
-        }
+        guard let v = ch.value, v.count >= 15, v[0] == 0x73, v[1] == 0x30 else { return }
+        let type = v[2]
+        guard type == 0x0F || type == 0x12 else { return }   // 0x0D = movimiento, se ignora
+        let onSurco = v[14] == 1          // el anillo ya estaba en la pantalla de Surco
+        let wake = Date().timeIntervalSince(lastTouch) > 6   // pantalla apagada: el toque solo la enciende
+        lastTouch = Date()
+        guard type == 0x0F, onSurco, !wake else { return }   // 0x12 = mantener (sale de Surco), 0x0D = movimiento
+        tap()
     }
 
     /// Olvida el anillo guardado y vuelve a buscar.

@@ -78,15 +78,23 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         connect(p)
     }
 
+    private var connectTimer: Timer?
     private func connect(_ p: CBPeripheral) {
         ring = p; p.delegate = self
-        status = "Conectando…"
+        status = "Conectando a \(p.name ?? p.identifier.uuidString.prefix(8).description)…"
         central.connect(p)
+        connectTimer?.invalidate()
+        connectTimer = Timer.scheduledTimer(withTimeInterval: 12, repeats: false) { [weak self] _ in
+            guard let self, !self.connected else { return }
+            self.status = "No contesta; buscando otra vez…"
+            self.rescan()
+        }
     }
 
     func centralManager(_ c: CBCentralManager, didConnect p: CBPeripheral) {
+        connectTimer?.invalidate()
         UserDefaults.standard.set(p.identifier.uuidString, forKey: savedKey)
-        status = "Conectado"
+        status = "Conectado, preparando…"
         p.discoverServices([svc])
     }
 
@@ -99,11 +107,12 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     }
 
     func centralManager(_ c: CBCentralManager, didFailToConnect p: CBPeripheral, error: Error?) {
-        status = "No se pudo conectar"; c.connect(p)
+        status = "Error al conectar: \(error?.localizedDescription ?? "?")"
     }
 
     func peripheral(_ p: CBPeripheral, didDiscoverServices error: Error?) {
-        guard let s = p.services?.first(where: { $0.uuid == svc }) else { return }
+        guard let s = p.services?.first(where: { $0.uuid == svc }) else {
+            status = "Ese dispositivo no es el anillo (\(p.services?.count ?? 0) servicios)"; return }
         p.discoverCharacteristics([rxU, txU], for: s)
     }
 

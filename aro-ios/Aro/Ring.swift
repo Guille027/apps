@@ -222,8 +222,39 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         phase = .connected
         setTime()
         send([0x03])                  // batería
+        sendRingText()                // texto propio en la pantalla de pasos
         send([0x16, 0x01])            // leer intervalo de pulso
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.sync() }
+    }
+
+    // MARK: - Texto en la pantalla del anillo (firmware propio 1.11+)
+    // Sustituye la pantalla de pasos por un texto fijo de 5 caracteres de 7 segmentos.
+
+    @Published var ringText: String = UserDefaults.standard.string(forKey: "aro.ringText") ?? ""
+
+    static let seg: [Character: UInt8] = [
+        " ": 0, "-": 0x40, "_": 0x08, ".": 0x08, "'": 0x02, "?": 0x53, "!": 0x0A,
+        "0": 0x3F, "1": 0x06, "2": 0x5B, "3": 0x4F, "4": 0x66, "5": 0x6D, "6": 0x7D, "7": 0x07, "8": 0x7F, "9": 0x6F,
+        "A": 0x77, "B": 0x7C, "C": 0x39, "D": 0x5E, "E": 0x79, "F": 0x71, "G": 0x3D, "H": 0x76, "I": 0x06,
+        "J": 0x1E, "K": 0x75, "L": 0x38, "M": 0x37, "N": 0x54, "O": 0x3F, "P": 0x73, "Q": 0x67, "R": 0x50,
+        "S": 0x6D, "T": 0x78, "U": 0x3E, "V": 0x3E, "W": 0x2A, "X": 0x76, "Y": 0x6E, "Z": 0x5B]
+
+    static func cleanText(_ s: String) -> String {
+        String(s.uppercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "es_ES"))
+            .map { seg[$0] != nil ? $0 : " " }.prefix(5))
+    }
+
+    func setRingText(_ t: String) {
+        let c = Ring.cleanText(t)
+        ringText = c
+        UserDefaults.standard.set(c, forKey: "aro.ringText")
+        sendRingText()
+    }
+
+    private func sendRingText() {
+        if ringText.trimmingCharacters(in: .whitespaces).isEmpty { send([0x3B, 0xEC]); return }
+        let w = ringText.padding(toLength: 5, withPad: " ", startingAt: 0)
+        send([0x3B, 0xED, 0x01] + w.map { Ring.seg[$0] ?? 0 } + [0x00, 0x00])
     }
 
     // MARK: - Envío

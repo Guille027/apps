@@ -38,6 +38,8 @@ struct RingView: View {
                         if let d = ring.lastSync { Text("Última sincronización: \(Fmt.dayName(d)) a las \(Fmt.hm(d))") }
                     }
 
+                    RingTextSection()
+
                     Section {
                         Picker("Medir pulso cada", selection: Binding(
                             get: { ring.hrInterval ?? -1 },
@@ -161,5 +163,32 @@ struct LogView: View {
         .toolbar {
             ShareLink(item: ring.log.joined(separator: "\n")) { Image(systemName: "square.and.arrow.up") }
         }
+    }
+}
+
+
+struct RingTextSection: View {
+    @EnvironmentObject var ring: Ring
+    @State private var text = ""
+    var body: some View {
+        Section {
+            HStack {
+                TextField("Hasta 5 letras", text: $text)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .onChange(of: text) { _, v in if v.count > 5 { text = String(v.prefix(5)) } }
+                Button("Poner") { ring.setRingText(text) }
+                    .disabled(ring.phase != .connected)
+            }
+            if !ring.ringText.isEmpty {
+                Button("Quitar texto (vuelven los pasos)", role: .destructive) { text = ""; ring.setRingText("") }
+                    .disabled(ring.phase != .connected)
+            }
+        } header: {
+            Text("Texto en el anillo")
+        } footer: {
+            Text("Sale en lugar de la pantalla de pasos. Es una pantalla de 7 segmentos: letras como K, M, W o X se ven aproximadas. Necesita el firmware propio 1.11 o posterior.")
+        }
+        .onAppear { text = ring.ringText }
     }
 }

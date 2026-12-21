@@ -358,7 +358,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     private var tapTimes: [Date] = []
     private func quickTap() {
         let now = Date()
-        tapTimes = tapTimes.filter { now.timeIntervalSince($0) < 1.6 } + [now]
+        tapTimes = tapTimes.filter { now.timeIntervalSince($0) < 2.5 } + [now]
         if tapTimes.count >= 3 {
             tapTimes = []
             DispatchQueue.main.async { FindPhone.shared.ring() }
@@ -499,7 +499,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             }
         case 0x73:
             if b[1] == 0x0C { battery = Int(b[2]); charging = b[3] == 1 }
-            if b[1] == 0x30 && b[2] == 0x0F { quickTap() }   // toque en el anillo (firmware propio)
+            if b[1] == 0x30 && b[2] == 0x0F && b.count > 14 && b[14] == 0 { quickTap() }   // toque fuera de la pantalla de Surco
         case 0x43:
             if case .activity = current { if handleActivity(b) { next() } else { armTimer() } }
         case 0x15:

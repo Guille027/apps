@@ -1,5 +1,6 @@
 import Foundation
 import AVFoundation
+import UserNotifications
 
 // MARK: - Buscar el móvil: 3 toques rápidos en el anillo
 
@@ -12,8 +13,13 @@ final class FindPhone {
 
     func ring(seconds: Double = 30) {
         if ringing { stop(); return }          // otros 3 toques lo paran
+        // Aviso también por notificación por si iOS no deja empezar el sonido en segundo plano
+        let n = UNMutableNotificationContent()
+        n.title = "📱 Aquí estoy"; n.body = "Has pedido buscar el móvil desde el anillo."; n.sound = .default
+        n.interruptionLevel = .timeSensitive
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "aro.find", content: n, trigger: nil))
         let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .default, options: [])
+        try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
         try? s.setActive(true)
         player = try? AVAudioPlayer(data: FindPhone.beep())
         player?.numberOfLoops = -1

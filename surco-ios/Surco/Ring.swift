@@ -136,10 +136,10 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         guard let v = ch.value, v.count >= 15, v[0] == 0x73, v[1] == 0x30 else { return }
         let type = v[2]
         guard type == 0x0F || type == 0x12 else { return }   // 0x0D = movimiento, se ignora
-        let onSurco = v[14] == 1          // el anillo ya estaba en la pantalla de Surco
-        let wake = Date().timeIntervalSince(lastTouch) > 6   // pantalla apagada: el toque solo la enciende
+        // El firmware 1.14 ya decide: si el toque solo enciende la pantalla o sale de Surco, manda el bloqueo a 0
+        let onSurco = v[14] == 1
         lastTouch = Date()
-        guard type == 0x0F, onSurco, !wake else { return }   // 0x12 = mantener (sale de Surco), 0x0D = movimiento
+        guard type == 0x0F, onSurco else { return }   // 0x12 = mantener (sale de Surco), 0x0D = movimiento
         tap()
     }
 

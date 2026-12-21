@@ -220,7 +220,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         guard let r = ring, let rx else { return }
         var p = [UInt8](repeating: 0, count: 16)
         for (i, b) in bytes.prefix(15).enumerated() { p[i] = b }
-        p[15] = UInt8(p[0..<15].reduce(0) { $0 + Int($1) } % 255)
+        p[15] = UInt8(p[0..<15].reduce(0) { $0 + Int($1) } & 0xFF)
         r.writeValue(Data(p), for: rx, type: .withResponse)
     }
 

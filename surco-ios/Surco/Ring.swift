@@ -38,14 +38,17 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         super.init()
         central = CBCentralManager(delegate: self, queue: .main,
                                    options: [CBCentralManagerOptionRestoreIdentifierKey: "surco.ring"])
+    }
+
+    /// Se llama desde la app (hilo principal) al arrancar.
+    @MainActor func start() {
+        guard subs.isEmpty else { return }
         let p = Player.shared
         p.$isPlaying.combineLatest(p.$pos, p.$queue)
             .debounce(for: .milliseconds(150), scheduler: RunLoop.main)
-            .sink { [weak self] _ in self?.refreshDisplay() }
+            .sink { [weak self] _ in Task { @MainActor in self?.refreshDisplay() } }
             .store(in: &subs)
     }
-
-    func start() { _ = central }   // fuerza la creación al arrancar la app
 
     // MARK: Bluetooth
 
@@ -109,7 +112,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             connected = true
             status = "Anillo listo"
             lastFrame = []
-            refreshDisplay()
+            Task { @MainActor in self.refreshDisplay() }
         }
     }
 
@@ -128,12 +131,12 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         tapWork?.cancel()
         if taps >= 2 {
             taps = 0
-            Player.shared.next()
+            Task { @MainActor in Player.shared.next() }
             return
         }
         let w = DispatchWorkItem { [weak self] in
             self?.taps = 0
-            Player.shared.toggle()
+            Task { @MainActor in Player.shared.toggle() }
         }
         tapWork = w
         DispatchQueue.main.asyncAfter(deadline: .now() + tapGap, execute: w)
@@ -141,7 +144,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     // MARK: Pantalla
 
-    private func refreshDisplay() {
+    @MainActor private func refreshDisplay() {
         guard connected else { return }
         let p = Player.shared
         guard let q = p.current else { stopScroll(); send([0x3B, 0xEF]); return }

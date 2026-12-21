@@ -12,6 +12,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     @Published private(set) var status = "Buscando anillo…"
     @Published private(set) var connected = false
+    @Published private(set) var seen: [String] = []
 
     private let svc = CBUUID(string: "6E40FFF0-B5A3-F393-E0A9-E50E24DCCA9E")
     private let rxU = CBUUID(string: "6E400002-B5A3-F393-E0A9-E50E24DCCA9E")
@@ -71,7 +72,8 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     func centralManager(_ c: CBCentralManager, didDiscover p: CBPeripheral, advertisementData: [String: Any], rssi: NSNumber) {
         let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? p.name ?? ""
-        guard name.uppercased().hasPrefix("COLMI") else { return }
+        if !name.isEmpty, !seen.contains(name) { seen.append(name) }
+        guard name.uppercased().contains("COLMI") || name.uppercased().hasPrefix("R12") else { return }
         c.stopScan()
         connect(p)
     }
@@ -90,6 +92,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         connected = false; rx = nil; stopScroll()
+        guard ring?.identifier == p.identifier else { return }
         status = "Desconectado, reconectando…"
         Task { @MainActor in AppModel.shared.toast("💍 Anillo desconectado") }
         c.connect(p)   // iOS reintenta solo cuando el anillo vuelva a estar cerca
@@ -124,6 +127,17 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         case 0x0F: tap()
         default: break   // 0x12 = mantener: el anillo cambia de pantalla solo; 0x0D = movimiento, se ignora
         }
+    }
+
+    /// Olvida el anillo guardado y vuelve a buscar.
+    func rescan() {
+        if let r = ring { central.cancelPeripheralConnection(r) }
+        ring = nil; rx = nil; connected = false; seen = []
+        UserDefaults.standard.removeObject(forKey: savedKey)
+        guard central.state == .poweredOn else { status = "Bluetooth apagado"; return }
+        status = "Buscando anillo…"
+        central.stopScan()
+        central.scanForPeripherals(withServices: nil)
     }
 
     // MARK: Toques

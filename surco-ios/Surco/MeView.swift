@@ -171,6 +171,7 @@ struct MeView: View {
     var settings: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle(title: "Ajustes")
+            RingCard().padding(.horizontal, 18)
             Toggle(isOn: $app.mixWifi) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Nuevas de los Mix solo con WiFi").font(.dm(15, .semibold)).foregroundColor(T.t1)
@@ -300,5 +301,29 @@ struct SpeedCard: View {
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).cardBg(16)
+    }
+}
+
+
+struct RingCard: View {
+    @ObservedObject var ring = Ring.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("💍 Anillo").font(.dm(15, .semibold)).foregroundColor(T.t1)
+                Spacer()
+                Circle().fill(ring.connected ? Color.green : Color.orange).frame(width: 10, height: 10)
+            }
+            Text(ring.status).font(.dm(13)).foregroundColor(T.t2)
+            Text("1 toque: pausa/continuar · 2 toques: siguiente · mantener: cambiar de pantalla")
+                .font(.dm(12)).foregroundColor(T.t2).fixedSize(horizontal: false, vertical: true)
+            if !ring.connected && !ring.seen.isEmpty {
+                Text("Cerca: " + ring.seen.prefix(6).joined(separator: ", "))
+                    .font(.dm(11.5)).foregroundColor(T.t2).fixedSize(horizontal: false, vertical: true)
+            }
+            Button("Buscar de nuevo") { ring.rescan() }
+                .font(.dm(14, .semibold)).foregroundColor(T.p)
+        }
+        .padding(16).cardBg(16)
     }
 }

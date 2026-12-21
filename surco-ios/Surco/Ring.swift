@@ -191,8 +191,8 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         }
         let s = "     " + t + "     "
         if s == scrollText, scrollTimer != nil { return }
-        scrollText = s; scrollPos = 0
         stopScroll()
+        scrollText = s; scrollPos = 0
         stepScroll()
         scrollTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] _ in self?.stepScroll() }
     }

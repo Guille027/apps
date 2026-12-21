@@ -91,6 +91,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         connected = false; rx = nil; stopScroll()
         status = "Desconectado, reconectando…"
+        Task { @MainActor in AppModel.shared.toast("💍 Anillo desconectado") }
         c.connect(p)   // iOS reintenta solo cuando el anillo vuelva a estar cerca
     }
 
@@ -111,6 +112,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         if rx != nil {
             connected = true
             status = "Anillo listo"
+            Task { @MainActor in AppModel.shared.toast("💍 Anillo conectado") }
             lastFrame = []
             Task { @MainActor in self.refreshDisplay() }
         }

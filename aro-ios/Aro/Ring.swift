@@ -241,7 +241,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     static func cleanText(_ s: String) -> String {
         String(s.uppercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "es_ES"))
-            .map { seg[$0] != nil ? $0 : " " }.prefix(5))
+            .map { seg[$0] != nil ? $0 : " " }.prefix(80))
     }
 
     func setRingText(_ t: String) {
@@ -251,10 +251,31 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         sendRingText()
     }
 
+    private var textTimer: Timer?
+    private var textPos = 0
+
     private func sendRingText() {
-        if ringText.trimmingCharacters(in: .whitespaces).isEmpty { send([0x3B, 0xEC]); return }
-        let w = ringText.padding(toLength: 5, withPad: " ", startingAt: 0)
-        send([0x3B, 0xED, 0x01] + w.map { Ring.seg[$0] ?? 0 } + [0x00, 0x00])
+        textTimer?.invalidate(); textTimer = nil
+        let t = ringText.trimmingCharacters(in: .whitespaces)
+        if t.isEmpty { send([0x3B, 0xEC]); return }
+        if t.count <= 5 { sendText5(t.padding(toLength: 5, withPad: " ", startingAt: 0)); return }
+        // más de 5 letras: carrusel (el anillo lo pinta al momento si está en esa pantalla)
+        let a = Array("     " + t + "     ")
+        textPos = 0
+        let step = { [weak self] in
+            guard let self else { return }
+            self.sendText5(String(a[self.textPos..<self.textPos + 5]))
+            self.textPos = (self.textPos + 1) % (a.count - 4)
+        }
+        step()
+        textTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { _ in step() }
+    }
+
+    private func sendText5(_ w: String) {
+        guard write1 != nil else { return }
+        let p = [0x3B, 0xED, 0x01] + w.map { Ring.seg[$0] ?? 0 } + [0x00, 0x00]
+        guard let pk = peripheral, let c = write1 else { return }
+        pk.writeValue(Ring.packet(p), for: c, type: c.properties.contains(.writeWithoutResponse) ? .withoutResponse : .withResponse)
     }
 
     // MARK: - Envío

@@ -173,10 +173,10 @@ struct RingTextSection: View {
     var body: some View {
         Section {
             HStack {
-                TextField("Hasta 5 letras", text: $text)
+                TextField("Palabra o frase", text: $text)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
-                    .onChange(of: text) { _, v in if v.count > 5 { text = String(v.prefix(5)) } }
+                    .onChange(of: text) { _, v in if v.count > 80 { text = String(v.prefix(80)) } }
                 Button("Poner") { ring.setRingText(text) }
                     .disabled(ring.phase != .connected)
             }
@@ -187,7 +187,7 @@ struct RingTextSection: View {
         } header: {
             Text("Texto en el anillo")
         } footer: {
-            Text("Sale en lugar de la pantalla de pasos. Es una pantalla de 7 segmentos: letras como K, M, W o X se ven aproximadas. Necesita el firmware propio 1.11 o posterior.")
+            Text("Sale en lugar de la pantalla de pasos. Si tiene más de 5 letras se va deslizando. Es una pantalla de 7 segmentos: letras como K, M, W o X se ven aproximadas. Necesita el firmware propio 1.12 o posterior.")
         }
         .onAppear { text = ring.ringText }
     }

@@ -223,6 +223,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         setTime()
         send([0x03])                  // batería
         sendRingText()                // texto propio en la pantalla de pasos
+        if nightHR { send([0x1E, 0x01]) }   // si se cortó por la noche, seguir midiendo
         send([0x16, 0x01])            // leer intervalo de pulso
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.sync() }
     }
@@ -346,6 +347,24 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         }
     }
 
+    // MARK: - Pulso toda la noche (despertador inteligente)
+
+    private(set) var nightHR = false
+    func startNightHR() { nightHR = true; livePackets = 0; send([0x1E, 0x01]) }
+    func stopNightHR() { guard nightHR else { return }; nightHR = false; send([0x1E, 0x02]) }
+
+    // MARK: - 3 toques rápidos = buscar el móvil
+
+    private var tapTimes: [Date] = []
+    private func quickTap() {
+        let now = Date()
+        tapTimes = tapTimes.filter { now.timeIntervalSince($0) < 1.6 } + [now]
+        if tapTimes.count >= 3 {
+            tapTimes = []
+            DispatchQueue.main.async { FindPhone.shared.ring() }
+        }
+    }
+
     func stopLive(keepStatus: Bool = false) {
         liveOn = false
         liveTimer?.invalidate()
@@ -461,9 +480,12 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             if b[1] != 0x02 { hrInterval = b[2] == 0x01 ? Int(b[3]) : 0 }
         case 0x1E:
             if livePackets < 3 { addLog("← " + Ring.hex(b)) }
-            if b[1] > 0 { liveHR = Int(b[1]); liveStatus = "Pulso continuo" }
+            if b[1] > 0 {
+                liveHR = Int(b[1]); liveStatus = "Pulso continuo"
+                if nightHR { let v = Int(b[1]); Task { @MainActor in SmartWake.shared.sample(v) } }
+            }
             livePackets += 1
-            if liveOn && livePackets % 30 == 0 { send([0x1E, 0x03]) }   // seguir midiendo
+            if (liveOn || nightHR) && livePackets % 30 == 0 { send([0x1E, 0x03]) }   // seguir midiendo
         case 0x69:
             // 69 01 err bpm .. .. rawLo rawHi: el anillo manda la señal en bruto (bytes 6-7) hasta que calcula las pulsaciones
             if b[1] == 0x01 && b[2] == 0 && b[3] > 0 {
@@ -477,6 +499,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             }
         case 0x73:
             if b[1] == 0x0C { battery = Int(b[2]); charging = b[3] == 1 }
+            if b[1] == 0x30 && b[2] == 0x0F { quickTap() }   // toque en el anillo (firmware propio)
         case 0x43:
             if case .activity = current { if handleActivity(b) { next() } else { armTimer() } }
         case 0x15:

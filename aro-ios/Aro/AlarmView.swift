@@ -31,6 +31,7 @@ struct AlarmView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 16) {
+                    SmartWakeCard(deadline: SleepPlanner.next(clock(deadlineRaw)), cycle: cycle)
                     if let d = alarm.alarmDate { activeCard(d) }
                     Picker("", selection: $mode) {
                         Text("Despertarme").tag(0)
@@ -225,6 +226,41 @@ struct AlarmView: View {
         HStack(alignment: .top, spacing: 8) {
             Circle().fill(Th.accent).frame(width: 5, height: 5).padding(.top, 6)
             Text(t)
+        }
+    }
+}
+
+
+struct SmartWakeCard: View {
+    let deadline: Date
+    let cycle: Int
+    @ObservedObject var sw = SmartWake.shared
+    @EnvironmentObject var ring: Ring
+
+    var body: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Despertador inteligente", systemImage: "moon.zzz.fill").font(.headline)
+                switch sw.state {
+                case .off:
+                    Text("Pon tu hora máxima abajo (\(Fmt.hm(deadline))) y pulsa al meterte en la cama. El anillo mide tu pulso, ve cuándo te duermes y pone la alarma al final del último ciclo completo, nunca más tarde de tu hora máxima.")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button {
+                        Task { await sw.start(deadline: deadline, cycle: cycle) }
+                    } label: {
+                        Label("Me voy a dormir", systemImage: "bed.double.fill").frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(ring.phase != .connected)
+                    if ring.phase != .connected { Text("Conecta el anillo primero.").font(.footnote).foregroundStyle(.secondary) }
+                default:
+                    Text(sw.status).font(.subheadline)
+                    if let o = sw.onset { Text("Te dormiste ≈ \(Fmt.hm(o)) · ciclo de \(cycle) min").font(.footnote).foregroundStyle(.secondary) }
+                    Text("Deja Aro abierta o en segundo plano (no la cierres del todo). Hora máxima: \(Fmt.hm(sw.deadline ?? deadline)).")
+                        .font(.footnote).foregroundStyle(.secondary)
+                    Button("Cancelar", role: .destructive) { Task { await sw.cancel() } }
+                }
+            }
         }
     }
 }

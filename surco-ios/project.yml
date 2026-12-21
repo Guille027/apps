@@ -23,7 +23,7 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen:
           UIColorName: ""
-        UIBackgroundModes: [audio]
+        UIBackgroundModes: [audio, bluetooth-central]
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
         UIAppFonts: [surco_sans.ttf]
@@ -31,6 +31,7 @@ targets:
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
         NSSpeechRecognitionUsageDescription: Surco escucha la canción para deducir la letra cuando no la encuentra en internet.
+        NSBluetoothAlwaysUsageDescription: Surco se conecta a tu anillo para controlar la música con toques y mostrar la canción en su pantalla.
         NSPhotoLibraryUsageDescription: Para poner una foto como portada de una lista.
         NSLocalNetworkUsageDescription: Para pasar tu música desde Surco del Android por WiFi.
         NSAppTransportSecurity:

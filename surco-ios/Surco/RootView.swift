@@ -52,6 +52,7 @@ struct SurcoApp: App {
                 .preferredColorScheme(.dark)
                 .onAppear {
                     app.reload()
+                    Ring.shared.start()
                     Expiry.schedule()
                     // argumentos de prueba (capturas automáticas)
                     let a = ProcessInfo.processInfo.arguments

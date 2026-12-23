@@ -1,6 +1,6 @@
 // La app se abre sin internet: todo lo suyo queda guardado en el móvil.
-const V = 'surco-app-2', IMG = 'surco-portadas-1';
-const ARCHIVOS = ['./', 'index.html', 'style.css', 'mezcla.js', 'surco.js', 'lyrics.js', 'chords-worker.js', 'app.js', 'surco_sans.ttf', 'icon-180.png', 'icon-192.png', 'manifest.webmanifest'];
+const V = 'surco-app-3', IMG = 'surco-portadas-2';
+const ARCHIVOS = ['./', 'index.html', 'style.css', 'mezcla.js', 'surco.js', 'lyrics.js', 'chords-worker.js', 'app.js', 'vistas.js', 'arranque.js', 'surco_sans.ttf', 'icon-180.png', 'icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // este dominio lo comparten otras apps: solo se tocan las cachés de Surco
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('surco-') && k !== V && k !== IMG).map(k => caches.delete(k)))).then(() => self.clients.claim())));
@@ -19,7 +19,8 @@ self.addEventListener('fetch', e => {
   if (e.request.destination === 'image' && /(dzcdn\.net|ytimg\.com|deezer\.com)$/.test(u.hostname)) {
     e.respondWith(caches.open(IMG).then(async c => {
       const r = await c.match(e.request); if (r) return r;
-      const x = await fetch(e.request);
+      // con CORS, para poder sacar también el color de la portada
+      const x = await fetch(e.request.url, { mode: 'cors', credentials: 'omit' }).catch(() => fetch(e.request));
       if (x.ok || x.type === 'opaque') { e.waitUntil(c.put(e.request, x.clone()).then(async () => { if (++n % 40 === 0) { const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - 500))) await c.delete(k); } }).catch(() => {})); }
       return x;
     }));

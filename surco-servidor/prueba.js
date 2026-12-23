@@ -35,6 +35,22 @@ const pide = async (r, o = {}) => { const x = await fetch(B + r, { method: o.b ?
   assert.equal((await pide('/api/deezer?r=' + encodeURIComponent('//evil.com/x'), { t: a.token })).c, 400);
   assert.equal((await pide('/api/hola', { h: { origin: 'https://malo.com' } })).x.headers.get('access-control-allow-origin'), null);
   assert(D.quien(e.token));
+  // amigos: quien entra con una invitación ya es amigo de quien le invita
+  const S = async (t, r, b) => (await pide(r, { t, b })), id = e.nombre.toLowerCase();
+  assert.equal((await S(a.token, '/api/amigos')).j.amigos[0].id, id);
+  await S(e.token, '/api/amigos/ahora', { suena: true, s: { song: 'Hola', artist: 'Yo', cover: "https://x.com/a')b" } });
+  let am = (await S(a.token, '/api/amigos')).j.amigos[0]; assert.equal(am.ult[0].song, 'Hola'); assert(am.suena); assert(!am.ult[0].cover);
+  assert.equal((await S(a.token, '/api/mensajes', { con: id, x: 'hey', s: { song: 'S' } })).c, 200);
+  am = (await S(e.token, '/api/amigos')).j.amigos[0]; assert.equal(am.sinLeer, 1);
+  assert.equal((await S(e.token, '/api/mensajes?con=gille')).j.mensajes[0].mio, false); assert.equal((await S(e.token, '/api/amigos')).j.amigos[0].sinLeer, 0);
+  const o3 = (await pide('/api/registrar', { b: { nombre: 'leo', pass: 'abcdefgh', invitacion: D.invitar() } })).j;
+  assert.equal((await S(o3.token, '/api/mensajes', { con: 'gille', x: 'no' })).c, 403); assert.equal((await S(o3.token, '/api/mensajes?con=gille')).c, 403);
+  assert.equal((await S(o3.token, '/api/amigos/aceptar', { id: 'gille' })).c, 404); assert.equal((await S(o3.token, '/api/amigos/pedir', { nombre: '__proto__' })).c, 404);
+  assert((await S(o3.token, '/api/amigos/pedir', { nombre: 'Gille' })).j.pedido); assert.equal((await S(o3.token, '/api/amigos')).j.amigos.length, 0);
+  assert.equal((await S(a.token, '/api/amigos')).j.tePiden[0].id, 'leo'); await S(a.token, '/api/amigos/aceptar', { id: 'leo' }); assert.equal((await S(o3.token, '/api/amigos')).j.amigos[0].id, 'gille');
+  await S(e.token, '/api/amigos/ajustes', { comparte: false }); assert.equal((await S(a.token, '/api/amigos')).j.amigos.find(x => x.id === id).ult, undefined);
+  await S(o3.token, '/api/amigos/quitar', { id: 'gille' }); assert.equal((await S(a.token, '/api/amigos')).j.amigos.length, 1);
+  assert.equal(D.copia().social.S.am.gille[id] > 0, true); assert.equal(Object.keys(D.copia().social.mensajes).length, 1);
   // freno de contraseñas
   let c; for (let i = 0; i < 14; i++) c = (await pide('/api/entrar', { b: { nombre: 'gille', pass: 'mal' } })).c; assert.equal(c, 429);
   const copia = JSON.parse(JSON.stringify(D.copia())); assert(copia.bibliotecas.gille.st.songs.x); D.restaurar(copia);

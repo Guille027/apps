@@ -1,6 +1,6 @@
 // Servidor de Surco: cuentas, listas sincronizadas y audio para la app web.
 const http = require('http'), https = require('https'), fs = require('fs'), path = require('path');
-const D = require('./datos'), audio = require('./audio'), yt = require('./yt');
+const D = require('./datos'), social = require('./social'), audio = require('./audio'), yt = require('./yt');
 const VERSION = require('./package.json').version;
 
 const ORIGENES = (process.env.SURCO_ORIGENES || 'https://guille027.github.io').split(',').map(s => s.trim());
@@ -21,7 +21,7 @@ const ipDe = req => {
   return (!req.socket.encrypted && /^(::1|(::ffff:)?127\.)/.test(r) && req.headers['cf-connecting-ip']) || r;
 };
 
-function cuerpo(req, max = 4e6) {
+function cuerpo(req, max = 2e7) {
   return new Promise((res, rej) => {
     let n = 0; const b = [];
     req.on('data', d => { n += d.length; if (n > max) { rej(D.error(413, 'Demasiados datos')); req.destroy(); } else b.push(d); });
@@ -139,10 +139,12 @@ async function rutas(req, res) {
   if (p === '/api/spotify') return json(res, await require('./spotify')(q.get('u') || ''));
   if (p === '/api/yt/preparar') { const v = q.get('v'); if (!VIDEO.test(v || '')) throw D.error(400, 'Vídeo incorrecto'); await audio.archivo(v); return json(res, { ok: true }); }
 
+  if (yo.id && /^\/api\/(amigos|mensajes)/.test(p)) { const r = await social.rutas(p, post, q, yo.id, max => cuerpo(req, max), frena); if (r) return json(res, r); }
+
   if (p.startsWith('/api/admin/')) {
     if (!yo.admin) throw D.error(403, 'Solo para el administrador');
     if (p === '/api/admin/todo') return json(res, { usuarios: D.usuarios(), audio: audio.ocupado(), version: VERSION });
-    if (p === '/api/admin/invitar' && post) { const b = await cuerpo(req, 1000); return json(res, { codigo: D.invitar(Math.min(20, Math.max(1, +b.usos || 1)), 14, !!b.admin && yo.id === '') }); }
+    if (p === '/api/admin/invitar' && post) { const b = await cuerpo(req, 1000); return json(res, { codigo: D.invitar(Math.min(20, Math.max(1, +b.usos || 1)), 14, !!b.admin && yo.id === '', yo.id || null), direccion: D.leer(path.join(D.DIR, 'config.json'), {}).dominio || null }); }
     if (p === '/api/admin/borrar' && post) { const b = await cuerpo(req, 1000); if (b.id === yo.id) throw D.error(400, 'No puedes borrarte a ti mismo'); D.borrar(b.id); return json(res, { ok: true }); }
     if (p === '/api/admin/clave' && post) { const b = await cuerpo(req, 5000); await D.cambiarPass(b.id, b.nueva); return json(res, { ok: true }); }
     if (p === '/api/admin/copia') return json(res, D.copia());

@@ -18,7 +18,8 @@ const inicial = () => { const y = surco.yo(); return (y ? y.nombre : 'S').charAt
 const claveFoto = () => 'foto:' + (surco.yo() ? surco.yo().nombre.toLowerCase() : '');
 const avatar = (cls = '') => { const f = surco.ls.get(claveFoto(), null); return f ? `<span class="ava ${cls}" style="background-image:url('${f}')"></span>` : `<span class="ava ${cls}">${esc(inicial())}</span>`; };
 const hayAviso = () => avisos().some(a => !a.leido);
-const boton = () => `<button class="bava" aria-label="Tu perfil">${avatar()}${hayAviso() || JOBS.length ? '<i class="pto"></i>' : ''}</button>`;
+const hayPunto = () => hayAviso() || JOBS.length || sinLeer() || Soc.tePiden.length;
+const boton = () => `<button class="bava" aria-label="Tu perfil">${avatar()}${hayPunto() ? '<i class="pto"></i>' : ''}</button>`;
 function pintaAvatar() { $$('.bava').forEach(b => { b.outerHTML = boton(); }); }
 document.addEventListener('click', e => { if (e.target.closest('.bava')) { e.stopPropagation(); abreLado(); } }, true);
 
@@ -27,6 +28,7 @@ function avisa(id, txt, page) { const l = avisos(); if (l.some(a => a.id === id)
 surco.on('dl:fallo', t => avisa('dl' + t, `No se pudo descargar «${t}»`, 'downloads'));
 
 function abreLado() {
+  if (Date.now() - Soc.t > 4000) socTrae();
   const y = surco.yo(), otras = surco.otras(), q = P.cur;
   const fila = (i, t, p, x = '') => `<button class="lfila" data-ir="${p}">${ic(i)}<span>${t}</span>${x}</button>`;
   $('#lado').innerHTML = `<div class="lcaja"><button class="lperfil" data-ir="perfil">${avatar('gr')}<span><b>${esc(y ? y.nombre : 'Sin cuenta')}</b><small>Ver perfil</small></span></button>
@@ -34,11 +36,10 @@ function abreLado() {
       <button class="lperfil ot" id="lMas"><span class="ava">${ic('plus')}</span><span><b>${y ? 'Añadir cuenta' : 'Entrar o crear cuenta'}</b><small>${y ? 'Usa Surco con otra cuenta en este móvil' : 'Para buscar, descargar y sincronizar'}</small></span></button></div>
     ${fila('stats', 'Estadísticas de escucha', 'stats')}${fila('reloj', 'Recientes', 'recientes')}
     ${fila('down', 'Descargas', 'downloads', JOBS.length ? `<em>${JOBS.length}</em>` : '')}${fila('aviso', 'Tus avisos', 'avisos', hayAviso() ? '<i class="pto"></i>' : '')}${fila('gear', 'Configuración', 'settings')}
-    <h3>Amigos <em class="pronto">Pronto</em></h3>
-    <div class="amigos"><button class="amigo" data-ir="perfil">${avatar('gr')}${q ? cover(q.cover, q.song, 'mini') : ''}<b>Tú</b><small>${q ? esc(q.song) : 'Sin música'}</small></button><div class="amigo no"><span class="ava gr">${ic('amigos')}</span><b>Amigos</b><small>Qué escuchan</small></div></div>
-    <h3>Mensajes <em class="pronto">Pronto</em></h3><p class="muted">Aquí podrás pasarte canciones con tus amigos.</p>`;
+    ${ladoAmigos()}`;
   $('#lado').classList.add('on'); $('#veloLado').classList.add('on');
   $('#lado').onclick = e => {
+    if (ladoToca(e)) return;
     const c = e.target.closest('[data-cta]'); if (c) { audio.pause(); return surco.cambiaCuenta(otras[+c.dataset.cta]); }
     if (e.target.closest('#lMas')) { audio.pause(); return surco.otraCuenta(); }
     const b = e.target.closest('[data-ir]'); if (b) { cierraLado(); router.go(b.dataset.ir); }
@@ -51,9 +52,9 @@ $('#veloLado').onclick = cierraLado;
 Pages.perfil = () => {
   const y = surco.yo(), ar = artistas().filter(a => a.p > 0).slice(0, 10), ls = LIB.lists.filter(l => l.ids.length && !l.album);
   return { html: `<div class="hero">${`<button id="pFoto" aria-label="Cambiar foto">${avatar('xl')}</button>`}<div><h1>${esc(y ? y.nombre : 'Sin cuenta')}</h1><div class="meta">${nc(LIB.items.length)} · ${LIB.lists.length} listas · ${ar.length} artistas</div></div></div>
-      <div class="actions"><button class="pill" id="pCam">${ic('edit')} Cambiar foto</button><button class="pill" data-go="stats">${ic('stats')} Estadísticas</button></div>
+      <div class="actions"><button class="pill" id="pCam">${ic('edit')} Cambiar foto</button><button class="pill" data-go="stats">${ic('stats')} Estadísticas</button><button class="pill" data-go="amigos">${ic('amigos')} Amigos</button></div>
       ${ar.length ? `<h2>Los que más escuchas</h2><div class="row">${ar.map(cArtista).join('')}</div>` : ''}${ls.length ? `<h2>Tus listas</h2>${orden(ls, cEscuchas).slice(0, 8).map(filaLista).join('')}` : ''}`,
-    bind: v => { bindCards(v); const f = () => eligeFoto(200, d => { surco.ls.set(claveFoto(), d); pintaAvatar(); router.render(true); }); el('pFoto', f, v); el('pCam', f, v); } };
+    bind: v => { bindCards(v); const f = () => eligeFoto(200, d => { surco.ls.set(claveFoto(), d); subeFoto(); pintaAvatar(); router.render(true); }); el('pFoto', f, v); el('pCam', f, v); } };
 };
 /** Foto del carrete, recortada en cuadrado y pequeña */
 function eligeFoto(n, ok) {
@@ -72,7 +73,7 @@ const tipo = l => l.album ? 'Álbum' : 'Lista';
 const filaLista = l => `<button class="fila" data-l="${esc(l.name)}">${lcv(l)}<div><b>${esc(l.name)}</b><small>${tipo(l)} · ${nc(l.ids.length)}</small></div></button>`;
 const listCard = l => `<button class="card" data-l="${esc(l.name)}">${lcv(l)}<b>${esc(l.name)}</b><small>${tipo(l)} · ${nc(l.ids.length)}</small></button>`;
 const card = it => `<button class="card" data-it="${esc(it.id)}">${cover(it.cover, it.song)}<b>${esc(it.song)}</b><small>${esc(it.artist || 'Desconocido')}</small></button>`;
-const cAlbum = r => `<button class="card" data-al="${r.albumId}">${cover(r.cover || r.pic, r.album || r.name)}<b>${esc(r.album || r.name)}</b><small>${esc(r.name)}${r.because ? ' · como ' + esc(r.because) : ''}</small></button>`;
+const cAlbum = r => `<button class="card" data-al="${r.albumId}">${cover(r.cover || r.pic, r.album || r.name)}<b>${esc(r.album || r.name)}</b><small>${esc(r.name)}</small></button>`;
 const fRow = (t, h, ir) => `<h2>${t}${ir ? ` <a data-go="${ir}">Ver todo</a>` : ''}</h2><div class="row">${h}</div>`;
 /** Tus artistas, por lo que los escuchas */
 function artistas() {
@@ -109,6 +110,9 @@ Pages.home = () => {
   if (filtro === 3) { const its = orden(LIB.items.filter(i => i.local), i => i.added), rows = its.map(it => ({ it })), t = trackTable(rows, { rows, play: i => play(its.map(qFromItem), i, 'Descargadas') }); return { html: html + (its.length ? t.html : '<div class="empty"><b>No hay nada descargado</b>Lo que descargues suena sin internet.</div>'), bind: v => { bind(v); t.bind(v); } }; }
   const mx = mixes(), L = porUso(con);
   const rap = [...L.slice(0, 8 - Math.min(2, mx.length)).map(l => qk(lcv(l), l.name, `data-l="${esc(l.name)}"`)), ...mx.slice(0, 2).map(m => qk(mixTile(m), 'Mix ' + (m.n + 1), `data-mix="${m.n}"`))];
+  // con pocas listas, se completa con accesos que siempre sirven
+  const fijos = [qk('<div class="cv ico">' + ic('disco') + '</div>', 'Todas las canciones', 'data-go="all"'), qk('<div class="cv ico">' + ic('down') + '</div>', 'Descargadas', 'data-go="descargadas"'), qk('<div class="cv ico">' + ic('sparkle') + '</div>', 'Novedades', 'data-go="novedades"'), qk('<div class="cv ico">' + ic('radio') + '</div>', 'Algo como…', 'data-go="como"')];
+  while (rap.length < 4 || rap.length % 2) { const f = fijos.shift(); if (!f) break; rap.push(f); }
   html += `<div class="quick">${rap.join('')}</div>`;
   const mias = L.filter(l => !l.album && l.name !== 'Favoritas');
   if (mias.length) html += fRow('Tus listas', mias.slice(0, 12).map(listCard).join(''), 'library');
@@ -121,8 +125,8 @@ Pages.home = () => {
   if (rec) html += `<h2>${h < 6 ? 'Para esta madrugada' : h < 13 ? 'Para esta mañana' : h < 21 ? 'Para esta tarde' : 'Recomendado esta noche'}</h2><div class="ancha" data-l="${esc(rec.l.name)}">${lcv(rec.l)}<span><small>SURCO TE SUGIERE</small><b>${esc(rec.t)}</b><small>${esc(rec.s)}</small></span><button class="play" id="hPlay" data-n="${esc(rec.l.name)}" aria-label="Reproducir">${ic('play', true)}</button></div>`;
   const vuelve = orden(con.filter(cUltima), cUltima).slice(0, 10); if (vuelve.length) html += fRow('Vuelve a escuchar', vuelve.map(listCard).join(''));
   const ahora = Date.now(), pun = i => plays(i) * Math.pow(0.5, (ahora - ultima(i)) / (30 * DIA));
-  const top = orden(LIB.items.filter(i => plays(i) >= 2), pun).slice(0, 10); if (top.length) html += fRow('Lo que más pones', top.map(card).join(''));
-  const olv = barajar(orden(LIB.items.filter(i => plays(i) >= 2 && ahora - ultima(i) > 21 * DIA), plays).slice(0, 15), dado('olv')).slice(0, 6); if (olv.length) html += fRow('Hace tiempo que no suenan', olv.map(card).join(''));
+  const top = orden(LIB.items.filter(i => plays(i) >= 2), pun).slice(0, 10); if (top.length > 2) html += fRow('Lo que más pones', top.map(card).join(''));
+  const olv = barajar(orden(LIB.items.filter(i => plays(i) >= 2 && ahora - ultima(i) > 21 * DIA), plays).slice(0, 15), dado('olv')).slice(0, 6); if (olv.length > 2) html += fRow('Hace tiempo que no suenan', olv.map(card).join(''));
   const nue = orden(LIB.items, i => i.added).slice(0, 12); html += fRow('Añadidas hace poco', nue.map(card).join(''), 'all');
   setTimeout(() => { novedades(); descubre(); }, 1500);
   return { html, bind };
@@ -244,6 +248,7 @@ function comparteLista(l) {
 function listMenu(e, name) {
   const l = listOf(name); if (!l) return; const its = itemsOf(l.ids), nube = its.filter(i => i.cloud), fija = name === 'Favoritas';
   menu(e, [
+    ...(its.length && Soc.amigos.length ? [{ label: 'Pasar a un amigo', icon: 'mensaje', run: () => eligeAmigo(a => mandaLista(a, l)) }] : []),
     { label: 'Reproducir', icon: 'play', run: () => playList(name) }, { label: 'Aleatorio', icon: 'shuffle', run: () => playList(name, true) },
     { label: 'Añadir a la cola', icon: 'queue', run: () => { if (its.length) { addCola(its.map(qFromItem)); toast('Añadida a la cola'); } } },
     ...(nube.length ? [{ label: 'Descargar', nota: nc(nube.length) + ' sin descargar', icon: 'down', run: () => { nube.forEach(downloadCloud); toast('Descargando ' + nc(nube.length)); } }] : []), '-',
@@ -486,14 +491,14 @@ Pages.settings = async () => {
       <div class="set col"><div><b>Música en este móvil</b><small>${e.canciones} canciones · ${mb(e.bytes)}. Si borras la app se pierden las descargas.</small></div><button class="pill" id="sFil">${ic('plus')} Añadir archivos</button></div>
       <div class="set col"><div><b>Tus listas en un archivo</b><small>Para traerlas del Surco de iPhone, Android o PC, o llevártelas. Impórtalo una sola vez para no duplicar escuchas.</small></div><div class="dos"><button class="pill" id="dImp">Importar</button><button class="pill" id="dExp">Exportar</button></div></div>
       ${y ? `<div class="set"><div><b>Contraseña</b></div><button class="pill" id="sCla">Cambiar</button></div>` : ''}
-      ${adm ? `<h2>Administrar</h2><div class="set col"><div><b>Invitar a un amigo</b><small>Cada código vale para una cuenta, durante 14 días.</small></div><button class="pill fill" id="aInv">Crear código</button></div>
+      ${adm ? `<h2>Administrar</h2><div class="set col"><div><b>Invitar a un amigo</b><small>Le llega un mensaje con los pasos y, al entrar, ya sois amigos.</small></div><button class="pill fill" id="aInv">Crear invitación</button></div>
         <div class="set col"><div><b>Cuentas (${adm.usuarios.length})</b></div>${adm.usuarios.map(u => `<div class="us"><span>${esc(u.nombre)}${u.admin ? ' · admin' : ''}<small>${u.visto ? 'Última vez: ' + new Date(u.visto).toLocaleDateString('es-ES') : 'Sin sesión abierta'}</small></span><button class="ibtn" data-us="${esc(u.id)}">${ic('more')}</button></div>`).join('')}</div>
         <div class="set col"><div><b>Copia de seguridad</b><small>Cuentas y listas de todos. Guárdala fuera del servidor, y no la compartas. En el servidor hay ${adm.audio.canciones} canciones preparadas (${mb(adm.audio.bytes)}).</small></div><button class="pill" id="aCop">Descargar copia</button></div>` : ''}
       <div class="muted small pie">Surco web ${surco.VERSION} · ${screen.width}×${screen.height} / ${innerWidth}×${innerHeight}${c.hay ? ` · <a id="sDir">Dirección del servidor</a>` : ''}</div>`,
     bind: v => {
       v.onclick = null;
       const cl = (id, f) => { const b = $('#' + id, v); if (b) b.onclick = f; };
-      const dir = () => { ask('Dirección del servidor', c.manual || 'https://', async t => { try { const [u, cod] = t.trim().split('#'); const ok = await surco.setServidor(u === 'https://' ? '' : u); if (ok && cod && !surco.yo()) { surco.setInvitacion(cod); surco.setSolo(null); return location.reload(); } toast(ok ? 'Conectado' : 'No responde'); } catch (x) { toast(x.message); } router.render(true); }); };
+      const dir = () => { ask('Dirección del servidor', c.manual || (surco.ls.get('dominio', null) ? surco.ls.get('dominio').dominio + '.duckdns.org' : 'https://'), async t => { try { const [u, cod] = t.trim().split('#'); const ok = await surco.setServidor(u === 'https://' ? '' : u); if (ok && cod && !surco.yo()) { surco.setInvitacion(cod); surco.setSolo(null); return location.reload(); } toast(ok ? 'Conectado' : 'No responde'); } catch (x) { toast(x.message); } router.render(true); }); };
       cl('sEnt', () => { surco.setSolo(null); location.reload(); });
       cl('sSal', () => confirmBox('¿Salir de tu cuenta?', 'Tus listas se quedan guardadas en ella.', 'Salir', async () => { audio.pause(); await surco.sal(); location.reload(); }));
       cl('sRec', async () => { if (!c.hay) return dir(); toast('Conectando…'); toast(await surco.conecta() ? 'Conectado' : 'No responde'); router.render(true); });
@@ -503,10 +508,7 @@ Pages.settings = async () => {
         $('#cNo', m).onclick = closeModal;
         $('#cOk', m).onclick = async () => { try { const viejo = $('#c1', m).value, nueva = $('#c2', m).value; await surco.pide('/api/clave', { vieja: viejo, nueva }); await surco.entra({ nombre: y.nombre, pass: nueva }); closeModal(); toast('Contraseña cambiada'); } catch (x) { toast(x.message); } };
       }));
-      cl('aInv', async () => {
-        try { const { codigo } = await surco.pide('/api/admin/invitar', { usos: 1 }); const t = `Surco: abre ${location.origin + location.pathname} en Safari, dale a Compartir → «Añadir a pantalla de inicio», abre la app y crea tu cuenta con este código: ${codigo}`;
-          modal(`<h3>Código de invitación</h3><div class="codigo">${esc(codigo)}</div><div class="row2"><button class="pill" id="iNo">Cerrar</button><button class="pill fill" id="iSi">Enviar</button></div>`, m => { $('#iNo', m).onclick = closeModal; $('#iSi', m).onclick = () => navigator.share ? navigator.share({ text: t }).catch(() => {}) : navigator.clipboard.writeText(t).then(() => toast('Copiado')); }); } catch (x) { toast(x.message); }
-      });
+      cl('aInv', invita);
       cl('aCop', async () => { try { const o = await surco.pide('/api/admin/copia', null, 60000); modal(`<h3>Copia lista</h3><div class="muted">Elige dónde guardarla.</div><div class="row2"><button class="pill fill" id="gC">Guardar</button></div>`, m => { $('#gC', m).onclick = () => { closeModal(); comparte(`surco-copia-${hoy}.json`, o); }; }); } catch (x) { toast(x.message); } });
       $$('[data-us]', v).forEach(b => b.onclick = ev => { const id = b.dataset.us; menu(ev, [
         { label: 'Ponerle otra contraseña', icon: 'edit', run: () => ask('Contraseña nueva para ' + id, '', async n => { try { await surco.pide('/api/admin/clave', { id, nueva: n }); toast('Cambiada: ya puede entrar con ella'); } catch (x) { toast(x.message); } }) },

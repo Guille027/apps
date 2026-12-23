@@ -37,10 +37,10 @@ async function comprueba(pass, guardada) {
   return crypto.timingSafeEqual(x, Buffer.from(k, 'hex')) && !!guardada;
 }
 
-function invitar(usos = 1, dias = 14, admin = false) {
+function invitar(usos = 1, dias = 14, admin = false, de = null) {
   const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
   const cod = Array.from({ length: 10 }, () => ABC[crypto.randomInt(ABC.length)]).join('');
-  C.invitaciones[cod] = { usos, caduca: Date.now() + dias * 864e5, admin };
+  C.invitaciones[cod] = { usos, caduca: Date.now() + dias * 864e5, admin, ...(de ? { de } : {}) };
   guardar();
   return cod.slice(0, 5) + '-' + cod.slice(5);
 }
@@ -71,6 +71,7 @@ async function registrar(nombre, pass, cod) {
     const i = val(); if (!i) throw error(403, 'Esa invitación no vale o ya se ha usado');
     if (--i.usos <= 0) delete C.invitaciones[cod];
     C.usuarios[u] = { nombre, pass: p, admin: !!i.admin, creado: Date.now() };
+    if (i.de && Object.hasOwn(C.usuarios, i.de)) social().une(u, i.de);   // quien invita y quien entra ya son amigos
     return { token: sesion(u), nombre, admin: !!i.admin };
   } finally { creando.delete(u); }
 }
@@ -105,7 +106,10 @@ function borrar(u) {
   guardar();
   bibs.delete(u);
   try { fs.unlinkSync(fBib(u)); } catch {}
+  social().borrar(u);
 }
+const social = () => require('./social');
+const existe = u => Object.hasOwn(C.usuarios, u), nombreDe = u => existe(u) ? C.usuarios[u].nombre : u;
 const usuarios = () => Object.entries(C.usuarios).map(([id, c]) => ({ id, nombre: c.nombre, admin: !!c.admin, creado: c.creado, visto: Math.max(0, ...Object.values(C.sesiones).filter(s => s.u === id).map(s => s.vista)) }));
 
 const esSecreto = x => { const a = Buffer.from(h(String(x))), b = Buffer.from(h(C.secreto)); return crypto.timingSafeEqual(a, b); };
@@ -149,12 +153,14 @@ function sincronizar(u, cambios, desde, bibId) {
 function copia() {
   const o = { surcoCopia: 1, fecha: new Date().toISOString(), cuentas: { ...C, sesiones: {} }, bibliotecas: {} };
   for (const u of Object.keys(C.usuarios)) o.bibliotecas[u] = bib(u);
+  o.social = social().copia();
   return o;
 }
 function restaurar(o) {
   if (!o || o.surcoCopia !== 1 || !o.cuentas || !o.cuentas.usuarios) throw error(400, 'No es una copia de Surco');
   for (const [u, b] of Object.entries(o.bibliotecas || {})) escribir(fBib(u), { ...b, id: crypto.randomBytes(6).toString('hex') });
   escribir(F, { ...o.cuentas, sesiones: {} });
+  social().restaurar(o.social);
 }
 
-module.exports = { DIR, esSecreto, secreto: () => C.secreto, leer, escribir, error, invitar, registrar, entrar, quien, salir, cambiarPass, borrar, usuarios, pase, validaPase, sincronizar, copia, restaurar };
+module.exports = { DIR, esSecreto, secreto: () => C.secreto, leer, escribir, error, invitar, registrar, entrar, quien, salir, cambiarPass, borrar, usuarios, existe, nombreDe, pase, validaPase, sincronizar, copia, restaurar };

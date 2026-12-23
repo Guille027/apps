@@ -712,6 +712,7 @@ function songMenu(e, r, ctx) {
     { label: 'Reproducir', icon: 'play', run: () => ctx.play(rowsIndex(ctx, r)) },
     { label: 'Poner a continuación', icon: 'queue', run: () => { addNext(it ? qFromItem(it) : qFromSong(s)); toast('Sonará a continuación'); } },
     { label: 'Añadir a la cola', icon: 'plus', run: () => { addCola([it ? qFromItem(it) : qFromSong(s)]); toast('Añadida a la cola'); } },
+    { label: 'Enviar a un amigo', icon: 'mensaje', run: () => mandaCancion({ ...s, cover: s.cover, video: it?.video || s.video }) },
     { label: 'Radio de esta canción', icon: 'radio', run: () => playRadio({ song: s.song, artist: s.artist, cover: s.cover, video: it?.video || s.video }) },
     '-',
   ];
@@ -768,16 +769,24 @@ const router = {
       if (p instanceof Promise && !keepScroll) setTimeout(() => { if (token === this.token && !token.ok) { v.onclick = null; v.innerHTML = '<div class="empty">Cargando…</div>'; v.scrollTop = 0; } }, 180);
       const out = await p; token.ok = true;
       if (token !== this.token) return;
-      if (out) { v.onclick = null; v.oncontextmenu = null; v.innerHTML = out.html; out.bind && out.bind(v); }
+      if (out) { v.onclick = null; v.oncontextmenu = null; $('#chF')?.remove(); v.innerHTML = out.html; out.bind && out.bind(v); cabecera(v, page); }
     } catch (e) { console.error(e); v.innerHTML = `<div class="empty"><b>Algo ha fallado</b>${esc(e.message || e)}</div>`; }
     if (keepScroll) v.scrollTop = y; else v.scrollTop = 0;
     calientaVista();
   },
 };
+/** La cabecera va fuera de lo que se desplaza: así iOS no la difumina y el título aparece al bajar */
+function cabecera(v, page) {
+  const c = $('#cab'), b = $('.barra', v), h = $('h1', v); c.replaceChildren(); cabecera.h = null;
+  if (b) { c.append(b); b.querySelectorAll('[data-go]').forEach(x => { x.onclick = () => router.go(x.dataset.go); }); }
+  else if (h && page !== 'searchQ') { const t = document.createElement('b'); t.className = 'tit'; t.textContent = h.textContent; c.append(t); cabecera.h = h; }
+  document.documentElement.classList.toggle('chateando', page === 'chat'); ponTitulo();
+}
+function ponTitulo() { const t = $('#cab .tit'); if (t) t.classList.toggle('on', cabecera.h.classList.contains('oculto') || cabecera.h.getBoundingClientRect().bottom < $('#view').getBoundingClientRect().top + 4); }
 $('#back').onclick = () => router.back();
 addEventListener('popstate', e => { cierraLado(); if (!$('#now').classList.contains('off')) openNow(false); if (e.state && router.stack[e.state.i]) { router.idx = e.state.i; router.show(); } });
 $('#nav').onclick = e => { const b = e.target.closest('.nav'); if (!b) return; if (b.dataset.go === 'crear') return crear(e); openNow(false); if (router.cur.page !== b.dataset.go) router.go(b.dataset.go); else $('#view').scrollTo({ top: 0, behavior: 'smooth' }); };
-$('#view').addEventListener('scroll', () => { $('#top').classList.toggle('solid', $('#view').scrollTop > 40); calientaVista(); }, { passive: true });
+$('#view').addEventListener('scroll', () => { ponTitulo(); calientaVista(); }, { passive: true });
 let qT = null;
 $('#q').addEventListener('input', () => {
   clearTimeout(qT);

@@ -19,7 +19,11 @@ async function puerta(aviso) {
     $('#gSolo').onclick = () => { surco.setSolo(true); sale(); };
     $('#gForm').onsubmit = async e => {
       e.preventDefault(); const b = $('#gateGo'); if (b.disabled) return; b.disabled = true; $('#gateErr').textContent = '';
-      try { await surco.entra({ nombre: $('#gNom').value, pass: $('#gPas').value, ...(nueva ? { invitacion: $('#gInv').value } : {}) }, nueva); document.activeElement && document.activeElement.blur(); sale(); }
+      try {
+        // la invitación puede traer también la dirección del servidor: dirección#CÓDIGO
+        let cod = $('#gInv').value.trim(); const m = /^(\S+)#([\w-]+)$/.exec(cod.replace(/\s+/g, ''));
+        if (nueva && m) { if (!await surco.setServidor(m[1])) throw new Error('Ese servidor no responde. Comprueba que está encendido'); cod = m[2]; }
+        await surco.entra({ nombre: $('#gNom').value, pass: $('#gPas').value, ...(nueva ? { invitacion: cod } : {}) }, nueva); document.activeElement && document.activeElement.blur(); sale(); }
       catch (x) { $('#gateErr').textContent = x.message; const f = $('#gForm'); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake'); }
       finally { b.disabled = false; }
     };
@@ -42,6 +46,9 @@ ajustaAlto(); for (const e of ['resize', 'pageshow', 'orientationchange']) addEv
 const enSuSitio = () => { if (scrollY || scrollX) scrollTo(0, 0); };
 document.addEventListener('focusout', () => setTimeout(enSuSitio, 60)); addEventListener('scroll', () => { if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) enSuSitio(); });
 
+// en una conversación, la caja de escribir se queda justo encima del teclado
+if (window.visualViewport) { const vv = visualViewport, tec = () => { const k = Math.max(0, $('#main').clientHeight - vv.height - vv.offsetTop), a = k > 120 && $('#chF') ? k : 0; document.documentElement.style.setProperty('--tecl', a + 'px'); if (a && document.activeElement?.id === 'chX') { $('#view').scrollTop = 1e9; } }; vv.addEventListener('resize', tec); vv.addEventListener('scroll', tec); }
+
 // nada de zoom
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
@@ -62,8 +69,8 @@ document.addEventListener('dblclick', e => e.preventDefault());
   paintModes();
   await reload();
   router.go('home');
-  recuperaCola();
-  if (surco.ls.get('version') !== surco.VERSION) { avisa('v' + surco.VERSION, 'Surco se ha actualizado: nuevo diseño, estadísticas y canciones al instante', 'stats'); surco.ls.set('version', surco.VERSION); }
+  recuperaCola(); socTrae();
+  if (surco.ls.get('version') !== surco.VERSION) { avisa('v' + surco.VERSION, 'Surco se ha actualizado: ya puedes añadir amigos, ver qué escuchan y pasarles canciones', 'amigos'); surco.ls.set('version', surco.VERSION); }
   surco.on('conexion', () => { if (surco.conectado()) { calientaVista(); if (P.cur && audio.paused) calienta([P.cur], 1); } });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   let av = false;

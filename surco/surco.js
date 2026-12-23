@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '1.2.0';
+  const VERSION = '1.3.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -135,7 +135,7 @@ const surco = (() => {
   const srv = { base: null, via: null, pase: null, paseT: 0, buscando: null, t: 0 };
   const manual = () => ls.get('servidor', '');
   const conTiempo = (u, ms, o = {}) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(u, { ...o, signal: c.signal }).finally(() => clearTimeout(t)); };
-  let hayServidor = !!manual();
+  let hayServidor = !!manual() || !!ls.get('dominio', null);
   async function candidatos() {
     const puesta = manual() ? [[manual(), 'manual', 0]] : [];
     let c = ls.get('dominio', null);
@@ -403,6 +403,6 @@ const surco = (() => {
     invitacion: () => ls.get('inv', ''), setInvitacion: c => ls.set('inv', c),
     yo: () => yo, solo: () => ls.get('solo', false), setSolo: v => ls.set('solo', v), entra, sal, pide, conecta, sinc,
     srv: () => ({ base: srv.base, via: srv.via, hay: hayServidor, manual: manual(), sinc: ls.get('sinc', 0) }),
-    setServidor: u => { u = String(u || '').trim().replace(/\/+$/, ''); if (u && !/^https:\/\/[^/]+$/.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) throw new Error('Tiene que empezar por https://'); ls.set('servidor', u || null); hayServidor = !!u; srv.base = null; return conecta(); },
+    setServidor: u => { u = String(u || '').trim().replace(/\/+$/, ''); const d = /^(?:https:\/\/)?([a-z0-9-]{1,63})\.duckdns\.org(?::(\d+))?$/i.exec(u); if (d) { ls.set('dominio', { dominio: d[1].toLowerCase(), puerto: +d[2] || 8443 }); ls.set('servidor', null); hayServidor = true; srv.base = null; return Promise.resolve(srv.buscando).then(() => { srv.base = null; return conecta(); }); } if (u && !/^https:\/\/[^/]+$/.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) throw new Error('Tiene que empezar por https://'); ls.set('servidor', u || null); hayServidor = !!u; srv.base = null; return Promise.resolve(srv.buscando).then(() => { srv.base = null; return conecta(); }); },
   };
 })();

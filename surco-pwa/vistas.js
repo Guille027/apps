@@ -325,7 +325,7 @@ function crear(e) {
   menu(e, [
     { label: 'Lista', nota: 'Junta canciones a tu gusto', icon: 'lib', run: () => ask('Nueva lista', '', async n => { const x = await surco.listCreate(n); await reload(); router.go('list', x); }) },
     { label: 'Álbum', nota: 'Una lista que se guarda en Álbumes', icon: 'disco', run: () => ask('Nuevo álbum', '', async n => { const x = await surco.listCreate(n, true); await reload(); router.go('list', x); }) },
-    { label: 'Importar de Spotify', nota: 'Pega el enlace de una playlist o un álbum', icon: 'share', run: () => router.go('spotify') },
+    { label: 'Importar de Spotify', nota: 'Una playlist, varias o toda tu cuenta', icon: 'share', run: () => router.go('spotify') },
     { label: 'Descargar de YouTube', nota: 'Con un enlace o por el nombre', icon: 'down', run: () => router.go('downloads') },
     { label: 'Añadir archivos de música', nota: 'Desde Archivos, iCloud o Drive', icon: 'folder', run: eligeMusica },
     { label: 'Traer mis listas', nota: 'Del Surco de iPhone, Android o PC', icon: 'cloud', run: eligeDatos },
@@ -414,11 +414,12 @@ Pages.como = () => ({ html: `<h1>Quiero algo como…</h1><p class="muted">Escrib
 // ============================================================ importar de Spotify y descargar por enlace
 let imp = null;
 Pages.spotify = () => {
-  const cab = `<h1>Importar de Spotify</h1><p class="muted">Pega el enlace de una playlist o un álbum público (Compartir → Copiar enlace), o una lista de canciones, una por línea: «Artista - Canción».</p><textarea class="f" id="sT" rows="3" placeholder="https://open.spotify.com/playlist/…">${esc(imp ? imp.txt : '')}</textarea><button class="pill fill ancho" id="sL">Leer canciones</button>`;
+  const cab = `<h1>Importar de Spotify</h1><p class="muted">Pega el enlace de una playlist o un álbum público (Compartir → Copiar enlace). Si pegas varios, uno por línea, se traen todos de golpe. También vale una lista de canciones: «Artista - Canción».</p><textarea class="f" id="sT" rows="3" placeholder="https://open.spotify.com/playlist/…">${esc(imp ? imp.txt : '')}</textarea><button class="pill fill ancho" id="sL">Leer canciones</button>`;
   const t = imp && imp.canciones ? trackTable(imp.canciones.map(s => ({ s })), { rows: [], play: i => play(imp.canciones.map(qFromSong), i, imp.nombre) }) : null;
-  return { html: cab + (imp && imp.err ? `<div class="empty">${esc(imp.err)}</div>` : '') + (t ? `<div class="hero">${cover(imp.cover, imp.nombre)}<div><div class="meta">${nc(imp.canciones.length)}</div></div></div><input class="f" id="sN" value="${esc(imp.nombre)}" placeholder="Nombre de la lista">${imp.cortada ? '<p class="muted">Spotify solo enseña las 100 primeras. Para el resto, pega la lista en texto (la que saca tu Exportador).</p>' : ''}<button class="pill fill ancho" id="sC">Crear la lista sin descargar</button><button class="pill ancho" id="sD">${ic('down')} Crearla y descargarla</button>${t.html}` : ''),
+  return { html: cab.replace('</h1>', `</h1><button class="ancha" id="sTodo" style="margin-bottom:18px"><div class="cv ico" style="width:52px;height:52px">${ic('sparkle')}</div><span><b>Traer todo mi Spotify</b><small>Playlists, me gusta y todas tus escuchas</small></span></button>`) + (imp && imp.err ? `<div class="empty">${esc(imp.err)}</div>` : '') + (t ? `<div class="hero">${cover(imp.cover, imp.nombre)}<div><div class="meta">${nc(imp.canciones.length)}</div></div></div><input class="f" id="sN" value="${esc(imp.nombre)}" placeholder="Nombre de la lista">${imp.cortada ? '<p class="muted">Spotify solo enseña las 100 primeras. Para el resto, pega la lista en texto (la que saca tu Exportador).</p>' : ''}<button class="pill fill ancho" id="sC">Crear la lista sin descargar</button><button class="pill ancho" id="sD">${ic('down')} Crearla y descargarla</button>${t.html}` : ''),
     bind: v => { v.onclick = null; if (t) t.bind(v);
-      el('sL', async () => { const txt = $('#sT', v).value.trim(); if (!txt) return; $('#sT', v).blur(); imp = { txt };
+      el('sTodo', () => router.go('spotifyTodo'), v);
+      el('sL', async () => { const txt = $('#sT', v).value.trim(); if (!txt) return; $('#sT', v).blur(); const us = enlacesDe(txt); if (us.length > 1) return variosEnlaces(us.slice(0, 60)); imp = { txt };
         if (/open\.spotify\.com|spotify:/.test(txt) && !/\n.+\n/.test(txt)) { toast('Leyendo…'); try { imp = { txt, ...(await surco.spotify(txt)) }; } catch (e) { imp.err = e.message; } }
         else { const c = txt.split('\n').map(x => x.trim().replace(/^\d+[.)]\s*/, '')).filter(x => x.length > 1 && !/^http/.test(x)).map(x => { const m = /^(.+?)\s+[-–—]\s+(.+)$/.exec(x); return m ? { artist: m[1], song: m[2] } : { artist: '', song: x }; }); if (c.length) Object.assign(imp, { nombre: 'Importada', canciones: c }); else imp.err = 'No encontré canciones en el texto.'; }
         router.render(); }, v);

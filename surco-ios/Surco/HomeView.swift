@@ -124,6 +124,7 @@ struct HomeView: View {
                 }.padding(.horizontal, 18)
             }
         }
+        if f != 2 && !s.artists.isEmpty { ReleasesCard().onAppear { Releases.shared.refresh(s) } }
         if f != 2 { discoverRow }
         if let rec = Engine.recommend(s, f) {
             let hr = Calendar.current.component(.hour, from: Date())

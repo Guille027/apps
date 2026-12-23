@@ -271,12 +271,13 @@ struct AlbumDownloadView: View {
                             .padding(.horizontal, 18).padding(.top, 16)
                             HStack(spacing: 18) {
                                 Button { playFrom(0) } label: { Label("Escuchar ya", systemImage: "play.fill") }
+                                Button { addToList(tracks.filter { selected.isEmpty || selected.contains($0.id) }) } label: { Label("A una lista", systemImage: "text.badge.plus") }
                                 if app.nube { Button { download(cloud: false) } label: { Label("Descargarlo", systemImage: "arrow.down.circle") } }
                             }
                             .font(.dm(14, .semibold)).foregroundColor(T.pl)
                             .padding(.horizontal, 20).padding(.top, 12)
                             .disabled(tracks.isEmpty)
-                            Text(app.nube ? "Se guarda como álbum sin ocupar espacio: suena desde internet. Toca una canción para oírla ya." : "Busco cada canción en YouTube y se guardan como álbum con su portada. Toca una canción para oírla ya (se va bajando mientras suena).").font(.dm(12)).foregroundColor(T.t3).padding(.horizontal, 20).padding(.top, 8)
+                            Text(app.nube ? "Con + añades solo esa canción a una de tus listas (sin guardar el álbum). Se guarda como álbum sin ocupar espacio: suena desde internet. Toca una canción para oírla ya." : "Busco cada canción en YouTube y se guardan como álbum con su portada. Toca una canción para oírla ya (se va bajando mientras suena).").font(.dm(12)).foregroundColor(T.t3).padding(.horizontal, 20).padding(.top, 8)
                         }
                     }
                     if loading { ProgressView().tint(T.pl).padding(30).frame(maxWidth: .infinity) }
@@ -291,6 +292,9 @@ struct AlbumDownloadView: View {
                                 }
                                 Spacer()
                                 Text(fmtDur(Double(s.secs))).font(.dm(12.5)).foregroundColor(T.t3)
+                                Button { addToList([s]) } label: {
+                                    Image(systemName: "plus.circle").font(.system(size: 21)).foregroundColor(T.pl).frame(width: 36, height: 36)
+                                }.buttonStyle(.plain)
                                 Button {
                                     if selected.contains(s.id) { selected.remove(s.id) } else { selected.insert(s.id) }
                                 } label: {
@@ -344,6 +348,22 @@ struct AlbumDownloadView: View {
         let list: String? = app.nube ? nil : prepareAlbum()
         let items = tracks.map { app.streamItem(title: $0.title, artist: $0.artist, cover: rec.cover, list: list) }
         app.playStreams(items, start: i, label: rec.album ?? rec.name)
+    }
+
+    /// Añade canciones sueltas a una de tus listas, sin guardar el álbum ni descargar.
+    func addToList(_ chosen: [Discover.Song]) {
+        guard !chosen.isEmpty else { return }
+        let all = app.snap.lists.filter { !$0.special }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        func put(_ key: String, _ name: String) {
+            for s in chosen { _ = Library.shared.addCloud(title: "\(s.artist) - \(s.title)", cover: rec.cover ?? rec.pic, videoId: nil, list: key, secs: Double(s.secs)) }
+            app.reload()
+            app.toast(chosen.count == 1 ? "Añadida a «\(name)»" : "\(songs(chosen.count)) añadidas a «\(name)»")
+        }
+        var items = all.map { c in ActionItem(title: c.name) { put(c.key, c.name) } }
+        items.insert(ActionItem(title: "Nueva lista…") {
+            ui.prompt("Nueva lista", placeholder: "Nombre") { n in if !n.isEmpty { let k = Library.shared.createList(n); put(k, n) } }
+        }, at: 0)
+        ui.actions(chosen.count == 1 ? "Añadir «\(chosen[0].title)» a…" : "Añadir \(songs(chosen.count)) a…", items)
     }
 
     func download(cloud: Bool) {

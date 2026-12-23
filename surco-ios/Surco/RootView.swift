@@ -13,6 +13,7 @@ enum Route: Hashable {
     case online
     case deezer(DeezerSrc)
     case artist(ArtistRef)
+    case releases
 }
 
 /// Menús y diálogos compartidos
@@ -181,6 +182,7 @@ struct RootView: View {
         case .online: OnlineSearchView()
         case .deezer(let s): DeezerListView(src: s)
         case .artist(let r): ArtistView(ref: r)
+        case .releases: ReleasesView()
         }
     }
 }

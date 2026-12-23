@@ -54,35 +54,95 @@ enum YtFind {
     static func find(title: String, artist: String?) async -> Hit? {
         let first = (artist ?? "").components(separatedBy: ",").first?.trimmingCharacters(in: .whitespaces) ?? ""
         let q = (first + " " + title).trimmingCharacters(in: .whitespaces)
-        let key = "yt:" + q.lowercased()
+        let key = "yt2:" + q.lowercased()
         if let d = UserDefaults.standard.data(forKey: key), let h = try? JSONDecoder().decode(Hit.self, from: d) { return h }
         var atv: String?, omv: String?, other: String?
         if let s = try? await post("https://music.youtube.com/youtubei/v1/search?prettyPrint=false", origin: "https://music.youtube.com",
                                    body: ["context": ["client": ["clientName": "WEB_REMIX", "clientVersion": "1.20260901.01.00", "hl": "es", "gl": "ES"]], "query": q]) {
-            let re = try! NSRegularExpression(pattern: "\"videoId\":\"([A-Za-z0-9_-]{11})\"")
-            let tipo = try! NSRegularExpression(pattern: "\"musicVideoType\":\"(MUSIC_VIDEO_TYPE_\\w+)\"")
-            let ns = s as NSString
-            for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
-                if atv != nil { break }
-                let id = ns.substring(with: m.range(at: 1))
-                let start = m.range.location + m.range.length
-                let len = min(700, ns.length - start)
-                var t = ""
-                if let tm = tipo.firstMatch(in: s, range: NSRange(location: start, length: len)) { t = ns.substring(with: tm.range(at: 1)) }
-                if t == "MUSIC_VIDEO_TYPE_ATV" { atv = id }
-                else if t == "MUSIC_VIDEO_TYPE_OMV" && omv == nil { omv = id }
-                else if !t.isEmpty && !t.contains("PODCAST") && other == nil { other = id }
+            // puntuamos cada resultado: la canción original del artista gana a remixes, mashups, covers, directos…
+            if let best = pick(s, title: title, artist: first) {
+                if best.1 == "ATV" { atv = best.0 } else if best.1 == "OMV" { omv = best.0 } else { other = best.0 }
             }
         }
         var r: Hit?
         if let a = atv { r = Hit(id: a, kind: "audio") }
         else if let o = omv { r = Hit(id: o, kind: "vídeo") }
-        else {
-            if let id = await webSearch(q).first?.id { r = Hit(id: id, kind: "vídeo") }
-            if r == nil, let o = other { r = Hit(id: o, kind: "vídeo") }
-        }
+        else if let o = other { r = Hit(id: o, kind: "vídeo") }
+        else if let id = await webSearch(q).first?.id { r = Hit(id: id, kind: "vídeo") }
         if let h = r, let d = try? JSONEncoder().encode(h) { UserDefaults.standard.set(d, forKey: key) }
         return r
+    }
+
+    static let bad = ["remix", "rmx", "mashup", "mash up", "mezcla", "cover", "sped up", "speed up", "slowed", "nightcore",
+                      "8d", "reverb", "bass boost", "karaoke", "instrumental", "live", "en vivo", "en directo", "directo", "concierto",
+                      "edit", "versión", "version", "acoustic", "acústic", "tiktok", "loop", "1 hour", "1 hora", "lyrics", "letra", "parodia", "reacción", "reaction"].map { nrm($0) }
+
+    static func nrm(_ x: String) -> String {
+        let f = x.lowercased().folding(options: .diacriticInsensitive, locale: Locale(identifier: "es"))
+        let cleaned = String(f.map { ($0.isLetter || $0.isNumber || $0 == " ") ? $0 : " " })
+        return cleaned.split(separator: " ").joined(separator: " ")
+    }
+    static func hasWord(_ hay: String, _ w: String) -> Bool { (" " + hay + " ").contains(" " + w + " ") }
+
+    /// (videoId, tipo) del resultado de YouTube Music que más se parece a la canción original.
+    static func pick(_ body: String, title: String, artist: String) -> (String, String)? {
+        guard let o = try? JSONSerialization.jsonObject(with: Data(body.utf8)) else { return nil }
+        var cands: [(String, String, String, String)] = []
+        func runs(_ x: Any?) -> String {
+            var out = ""
+            func w(_ y: Any?) {
+                if let d = y as? [String: Any] {
+                    if let t = d["text"] as? String { out += t }
+                    for (k, v) in d where !(k == "text" && v is String) { w(v) }
+                } else if let a = y as? [Any] { for v in a { w(v) } }
+            }
+            w(x); return out
+        }
+        func firstMatch(_ re: String, _ s: String) -> String? {
+            guard let r = try? NSRegularExpression(pattern: re), let m = r.firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) else { return nil }
+            return (s as NSString).substring(with: m.range(at: 1))
+        }
+        func walk(_ x: Any) {
+            if let d = x as? [String: Any] {
+                var r = d["musicResponsiveListItemRenderer"] as? [String: Any]
+                var card = false
+                if r == nil, let c = d["musicCardShelfRenderer"] as? [String: Any] { r = c; card = true }
+                if let r = r {
+                    let js = String(decoding: (try? JSONSerialization.data(withJSONObject: r)) ?? Data(), as: UTF8.self)
+                    if let vid = firstMatch("\"videoId\":\"([A-Za-z0-9_-]{11})\"", js) {
+                        let tipo = (firstMatch("\"musicVideoType\":\"MUSIC_VIDEO_TYPE_(\\w+)\"", js)) ?? ""
+                        var ti = "", sub = ""
+                        if card { ti = runs(r["title"]); sub = runs(r["subtitle"]) }
+                        else if let fc = r["flexColumns"] as? [Any] { ti = fc.count > 0 ? runs(fc[0]) : ""; sub = fc.count > 1 ? runs(fc[1]) : "" }
+                        if !ti.isEmpty { cands.append((vid, tipo, ti, sub)) }
+                    }
+                    if !card { return }
+                }
+                for v in d.values { walk(v) }
+            } else if let a = x as? [Any] { for v in a { walk(v) } }
+        }
+        walk(o)
+        let nt = nrm(title), na = nrm(artist)
+        var best: (String, String)?; var bs = -1e9
+        for c in cands {
+            let ct = nrm(c.2), sub = nrm(c.3), tipo = c.1
+            if tipo.contains("PODCAST") { continue }
+            var sc = 0.0
+            sc += tipo == "ATV" ? 25 : tipo == "OMV" ? 15 : -10
+            let artistOk = !na.isEmpty && (sub.contains(na) || ct.contains(na))
+            if artistOk { sc += 40 } else if !na.isEmpty { sc -= 30 }
+            let rest = na.isEmpty ? ct : ct.replacingOccurrences(of: na, with: " ")
+            if rest.contains(nt) { sc += 25 } else {
+                let w = nt.split(separator: " ").map(String.init)
+                let hit = w.filter { !$0.isEmpty && rest.contains($0) }.count
+                sc += 25.0 * Double(hit) / Double(max(1, w.count)) - 10
+            }
+            for b in bad where hasWord(ct, b) && !hasWord(nt, b) { sc -= 45 }
+            if ct.contains(" x ") && !nt.contains(" x ") { sc -= 15 }
+            sc -= Double(max(0, rest.count - nt.count - 25)) * 0.3
+            if sc > bs { bs = sc; best = (c.0, tipo) }
+        }
+        return best
     }
 
     struct Video: Identifiable { let id: String; let title: String; let channel: String; let length: String; var thumb: String { "https://i.ytimg.com/vi/\(id)/mqdefault.jpg" } }

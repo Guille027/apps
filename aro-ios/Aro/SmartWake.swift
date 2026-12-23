@@ -1,6 +1,8 @@
 import Foundation
 import AVFoundation
 import UserNotifications
+import MediaPlayer
+import UIKit
 
 // MARK: - Buscar el móvil: 3 toques rápidos en el anillo
 
@@ -8,24 +10,47 @@ import UserNotifications
 final class FindPhone {
     static let shared = FindPhone()
     private var player: AVAudioPlayer?
+    private var ramp: Timer?
     private var stopWork: DispatchWorkItem?
+    private var savedVolume: Float?
     private(set) var ringing = false
+    private lazy var volumeView = MPVolumeView(frame: CGRect(x: -2000, y: -2000, width: 1, height: 1))
 
-    func ring(seconds: Double = 30) {
-        if ringing { stop(); return }          // otros 3 toques lo paran
-        // Aviso también por notificación por si iOS no deja empezar el sonido en segundo plano
+    private init() {
+        // Se para al desbloquear el móvil o al abrir Aro
+        for name in [UIApplication.protectedDataDidBecomeAvailableNotification, UIApplication.didBecomeActiveNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in self?.stop() }
+        }
+    }
+
+    /// Suena 5 s aunque el iPhone esté en silencio, subiendo el volumen poco a poco
+    func ring(seconds: Double = 5) {
+        if ringing { return }
         let n = UNMutableNotificationContent()
-        n.title = "📱 Aquí estoy"; n.body = "Has pedido buscar el móvil desde el anillo."; n.sound = .default
+        n.title = "📱 Aquí estoy"; n.body = "Lo has pedido desde el anillo."; n.sound = .default
         n.interruptionLevel = .timeSensitive
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "aro.find", content: n, trigger: nil))
+
         let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? s.setCategory(.playback, mode: .default, options: [])   // .playback ignora el modo silencio
         try? s.setActive(true)
+        savedVolume = s.outputVolume
         player = try? AVAudioPlayer(data: FindPhone.beep())
         player?.numberOfLoops = -1
-        player?.volume = 1
+        player?.volume = 0.3
         player?.play()
         ringing = true
+        setSystemVolume(max(s.outputVolume, 0.4))
+
+        // De flojo a fuerte en 5 s
+        let t0 = Date()
+        ramp?.invalidate()
+        ramp = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            guard let self, self.ringing else { return }
+            let f = Float(min(1, Date().timeIntervalSince(t0) / seconds))
+            self.player?.volume = 0.3 + 0.7 * f
+            self.setSystemVolume(0.4 + 0.6 * f)
+        }
         stopWork?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.stop() }
         stopWork = w
@@ -33,8 +58,23 @@ final class FindPhone {
     }
 
     func stop() {
+        guard ringing else { return }
+        ramp?.invalidate(); ramp = nil
+        stopWork?.cancel()
         player?.stop(); player = nil; ringing = false
+        if let v = savedVolume { setSystemVolume(v) }   // deja el volumen como estaba
+        savedVolume = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    /// Cambia el volumen del sistema mediante el control de volumen oculto de iOS
+    private func setSystemVolume(_ v: Float) {
+        if volumeView.superview == nil,
+           let w = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.windows.first }).first {
+            w.addSubview(volumeView)
+        }
+        guard let slider = volumeView.subviews.compactMap({ $0 as? UISlider }).first else { return }
+        slider.value = v
     }
 
     /// Pitido agudo intermitente generado en el momento (WAV 16 bits mono)

@@ -353,15 +353,19 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
     func startNightHR() { nightHR = true; livePackets = 0; send([0x1E, 0x01]) }
     func stopNightHR() { guard nightHR else { return }; nightHR = false; send([0x1E, 0x02]) }
 
-    // MARK: - 3 toques rápidos = buscar el móvil
+    // MARK: - Buscar el móvil: mantener pulsado en la pantalla de batería
 
-    private var tapTimes: [Date] = []
-    private func quickTap() {
-        let now = Date()
-        tapTimes = tapTimes.filter { now.timeIntervalSince($0) < 2.5 } + [now]
-        if tapTimes.count >= 3 {
-            tapTimes = []
-            DispatchQueue.main.async { FindPhone.shared.ring() }
+    /// Última pantalla del anillo según sus toques (1 hora, 2 pasos, 3 pulso/Surco, 5 batería)
+    private var ringPage = 1
+    private func touchEvent(_ b: [UInt8]) {
+        guard b.count > 4 else { return }
+        switch b[2] {
+        case 0x0F:
+            ringPage = Int(b[4])
+            if FindPhone.shared.ringing { DispatchQueue.main.async { FindPhone.shared.stop() } }   // un toque lo para
+        case 0x12:
+            if ringPage == 5 { DispatchQueue.main.async { FindPhone.shared.ring() } }
+        default: break
         }
     }
 
@@ -499,7 +503,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
             }
         case 0x73:
             if b[1] == 0x0C { battery = Int(b[2]); charging = b[3] == 1 }
-            if b[1] == 0x30 && b[2] == 0x0F && b.count > 14 && b[14] == 0 { quickTap() }   // toque fuera de la pantalla de Surco
+            if b[1] == 0x30 { touchEvent(b) }   // toques del anillo (firmware propio)
         case 0x43:
             if case .activity = current { if handleActivity(b) { next() } else { armTimer() } }
         case 0x15:

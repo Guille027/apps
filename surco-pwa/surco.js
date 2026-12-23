@@ -1,0 +1,330 @@
+// Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
+'use strict';
+const surco = (() => {
+  const VERSION = '1.0.0';
+  const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
+  const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
+  const oye = {};
+  const on = (c, f) => { (oye[c] = oye[c] || new Set()).add(f); return () => oye[c].delete(f); };
+  const di = (c, ...a) => (oye[c] || []).forEach(f => f(...a));
+  const nk = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ]+/g, ' ').trim();
+  const skey = (a, s) => nk(a) + '|' + nk(s);
+
+  // ---------- base de datos del navegador
+  let dbP = null;
+  function db() {
+    return dbP || (dbP = new Promise((res, rej) => {
+      const r = indexedDB.open('surco', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('audio'); };
+      r.onsuccess = () => { r.result.onclose = r.result.onversionchange = () => { try { r.result.close(); } catch {} dbP = null; }; res(r.result); };
+      r.onerror = () => { dbP = null; rej(r.error); };
+    }));
+  }
+  async function tx(st, modo, f) {
+    for (let i = 0; ; i++) {
+      try {
+        const d = await db();
+        return await new Promise((res, rej) => { const t = d.transaction(st, modo); const q = f(t.objectStore(st)); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => rej(t.error || new Error('almacén')); });
+      } catch (e) { dbP = null; if (i || e.name === 'QuotaExceededError') throw e; }   // iOS a veces cierra la base al volver a la app
+    }
+  }
+  const kvGet = k => tx('kv', 'readonly', s => s.get(k)), kvSet = (k, v) => tx('kv', 'readwrite', s => s.put(v, k));
+
+  // ---------- estado
+  let S = null, FILES = new Set();
+  const dev = ls.get('disp') || (() => { const d = 'd' + rid(5); ls.set('disp', d); return d; })();
+  const nuevo = () => ({ st: Mezcla.vacio(), dirty: {}, id: null, rev: 0, recs: {} });
+  let yo = ls.get('yo', null);   // {nombre, token, admin}
+  const kEstado = () => 'estado:' + (yo ? yo.nombre.toLowerCase() : '');
+
+  let gT = null, gP = Promise.resolve();
+  const guarda = () => { clearTimeout(gT); gT = setTimeout(guardaYa, 250); };
+  const guardaYa = () => { clearTimeout(gT); const k = kEstado(), v = S; gP = gP.then(() => kvSet(k, v)).catch(e => console.error('No se pudo guardar', e)); return gP; };
+  async function abre() {
+    S = { ...nuevo(), ...(await kvGet(kEstado()) || {}) };
+    FILES = new Set(await tx('audio', 'readonly', s => s.getAllKeys()));
+    if (!S.st.lists.fav) S.st.lists.fav = { name: 'Favoritas', ids: [], u: 1 };
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && S) guardaYa(); });
+
+  function toca(t, id, x) { const v = S.st[t][id]; S.st[t][id] = { ...(v || {}), ...x, u: Math.max(Date.now(), ((v && v.u) || 0) + 1) }; S.dirty[t + ':' + id] = 1; guarda(); sincLuego(); }
+  const vivos = t => Object.entries(S.st[t]).filter(([, x]) => !x.del);
+  const song = id => { const x = S.st.songs[id]; return x && !x.del ? x : null; };
+  const lista = n => { const e = vivos('lists').find(([, l]) => l.name === n); return e ? { id: e[0], ...e[1] } : null; };
+  const cambia = () => di('lib:changed');
+
+  function lib() {
+    const ls_ = vivos('lists').map(([id, l]) => ({ id, name: l.name, album: !!l.album, u: l.u, ids: [...new Set(l.ids || [])].filter(song) }));
+    const de = new Map(); for (const l of ls_) for (const i of l.ids) if (!de.has(i)) de.set(i, l.name);
+    const items = vivos('songs').map(([id, s]) => { const f = FILES.has(id); return { id, song: s.song || '¿?', artist: s.artist || '', cover: s.cover || null, secs: s.secs || 0, added: s.added || 0, video: s.video || null, list: de.get(id) || null, local: f, cloud: !f, path: f ? id : null }; });
+    const plays = {}; for (const m of Object.values(S.st.plays)) for (const [i, n] of Object.entries(m)) plays[i] = (plays[i] || 0) + n;
+    const recent = Object.entries(S.st.recent).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    return { items, lists: ls_, loose: items.filter(i => !de.has(i.id)).map(i => i.id), plays, recent, recs: S.recs };
+  }
+
+  const limpio = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  function listCreate(n, album) {
+    n = limpio(n) || 'Sin título';
+    if (!lista(n)) { toca('lists', 'l' + rid(6), { name: n, ids: [], ...(album ? { album: true } : {}) }); cambia(); }
+    return n;
+  }
+  function listAdd(n, ids) { listCreate(n); const l = lista(n); toca('lists', l.id, { ids: [...new Set([...l.ids, ...ids])] }); cambia(); return true; }
+  function listRemove(n, id) { const l = lista(n); if (l) toca('lists', l.id, { ids: l.ids.filter(x => x !== id) }); cambia(); return true; }
+  function listRename(a, b) { b = limpio(b); const l = lista(a); if (!l || !b || (a !== b && lista(b))) return a; toca('lists', l.id, { name: b }); if (S.recs[a]) { S.recs[b] = S.recs[a]; delete S.recs[a]; } cambia(); return b; }
+  function listDelete(n) {
+    const l = lista(n); if (!l || l.id === 'fav') return false;
+    toca('lists', l.id, { del: true, ids: [] }); delete S.recs[n];
+    const usadas = new Set(vivos('lists').flatMap(([, x]) => x.ids || []));
+    for (const i of l.ids) if (song(i) && !FILES.has(i) && !usadas.has(i)) borraSong(i);   // las descargadas se quedan en «sin lista»
+    cambia(); return true;
+  }
+  const borraSong = id => { S.st.songs[id] = {}; toca('songs', id, { del: true }); };
+  async function songDelete(id) {
+    for (const [lid, l] of vivos('lists')) if ((l.ids || []).includes(id)) toca('lists', lid, { ids: l.ids.filter(x => x !== id) });
+    borraSong(id); await fileDelete(id); return true;
+  }
+  async function fileDelete(id) { await tx('audio', 'readwrite', s => s.delete(id)); FILES.delete(id); cambia(); }
+
+  /** La canción con ese nombre, o una nueva. Devuelve su id */
+  function asegura(o) {
+    const k = skey(o.artist, o.song);
+    const e = vivos('songs').find(([, s]) => skey(s.artist, s.song) === k);
+    if (e) return e[0];
+    const id = 's' + rid(8);
+    toca('songs', id, { song: limpio(o.song), artist: limpio(o.artist), cover: o.cover || null, video: o.video || null, secs: Math.round(o.secs || 0), added: Date.now() });
+    return id;
+  }
+  function cloudAdd(o, n) { const id = asegura(o); const l = lista(n); if (l && l.ids.includes(id)) return false; listAdd(n, [id]); return true; }
+  const metaSet = (id, m) => { if (song(id)) toca('songs', id, m); };
+  function playLog(id) {
+    if (!song(id)) return;
+    const m = S.st.plays[dev] = S.st.plays[dev] || {}; m[id] = (m[id] || 0) + 1;
+    S.st.recent[id] = Date.now(); guarda(); sincLuego();
+  }
+
+  // ---------- servidor
+  const srv = { base: null, via: null, pase: null, paseT: 0, buscando: null, t: 0 };
+  const manual = () => ls.get('servidor', '');
+  const conTiempo = (u, ms, o = {}) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(u, { ...o, signal: c.signal }).finally(() => clearTimeout(t)); };
+  let hayServidor = !!manual();
+  async function candidatos() {
+    if (manual()) return [[manual(), 'manual', 0]];
+    let c = ls.get('dominio', null);
+    try { const n = await (await conTiempo('servidor.json', 6000)).json(); if (n.dominio) { c = n; ls.set('dominio', n); } } catch {}
+    if (!c || !c.dominio) return [];
+    hayServidor = true;
+    const dom = c.dominio + '.duckdns.org';
+    // la dirección del túnel de reserva va apuntada en el dominio
+    const tun = (async () => {
+      const lee = u => conTiempo(u, 6000, { headers: { accept: 'application/dns-json' } }).then(r => r.json()).then(j => { const t = (j.Answer || []).map(a => String(a.data).replace(/"/g, '')).find(x => /^t=https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(x)); if (!t) throw 0; return t.slice(2); });
+      return Promise.any([lee(`https://dns.google/resolve?name=${dom}&type=TXT`), lee(`https://cloudflare-dns.com/dns-query?name=${dom}&type=TXT`)]);
+    })();
+    tun.catch(() => {});
+    return [[`https://${dom}:${c.puerto || 8443}`, 'directa', 0], [tun, 'túnel', 900]];
+  }
+  function conecta() {
+    if (srv.buscando) return srv.buscando;
+    return srv.buscando = (async () => {
+      try {
+        const cs = await candidatos();
+        if (!cs.length) { srv.base = null; return false; }
+        const [b, via] = await Promise.any(cs.map(async ([b, via, ms]) => { await new Promise(r => setTimeout(r, ms)); b = await b; const j = await (await conTiempo(b + '/api/hola', 9000)).json(); if (j.surco !== 1) throw 0; return [b, via]; }));
+        srv.base = b; srv.via = via; srv.t = Date.now();
+        if (yo) { try { await refresca(); sincLuego(300); } catch {} }
+        return true;
+      } catch { srv.base = null; return false; }
+      finally { srv.buscando = null; di('conexion'); }
+    })();
+  }
+  class Fallo extends Error { constructor(t, c) { super(t); this.codigo = c; } }
+  async function pide(ruta, cuerpo, ms = 30000, reintento = true) {
+    if (!srv.base && !await conecta()) throw new Fallo(hayServidor ? 'No se puede conectar con el servidor' : 'Todavía no hay servidor', 0);
+    let r;
+    try { r = await conTiempo(srv.base + ruta, ms, { method: cuerpo ? 'POST' : 'GET', headers: { ...(yo ? { Authorization: 'Bearer ' + yo.token } : {}), ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) }, body: cuerpo ? JSON.stringify(cuerpo) : undefined }); }
+    catch (e) { srv.base = null; di('conexion'); if (reintento && e.name !== 'AbortError') return pide(ruta, cuerpo, ms, false); throw new Fallo('No se puede conectar con el servidor', 0); }
+    let j = null; try { j = await r.json(); } catch {}
+    if (r.ok) return j;
+    if (r.status === 401 && yo && !/entrar|registrar/.test(ruta)) di('sesion');
+    throw new Fallo((j && j.error) || 'Fallo del servidor', r.status);
+  }
+  async function refresca() { const j = await pide('/api/yo'); srv.pase = j.pase; srv.paseT = Date.now(); if (yo && yo.admin !== j.admin) { yo.admin = j.admin; ls.set('yo', yo); } }
+  const conectado = () => !!(srv.base && yo && srv.pase);
+  async function listo() { if (!yo) return false; if (!srv.base) await conecta(); if (srv.base && (!srv.pase || Date.now() - srv.paseT > 12 * 3600e3)) { try { await refresca(); } catch {} } return conectado(); }
+  const audioUrl = v => `${srv.base}/api/audio/${v}?k=${srv.pase}`;
+  addEventListener('online', () => conecta()); addEventListener('offline', () => { srv.base = null; di('conexion'); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && (!srv.base || Date.now() - srv.t > 600000)) conecta(); else if (!document.hidden) sincLuego(500); });
+  setInterval(() => { if (!srv.base && yo && !document.hidden && navigator.onLine) conecta(); }, 45000);
+
+  async function entra(datos, nueva) {
+    const j = await pide(nueva ? '/api/registrar' : '/api/entrar', datos);
+    // lo que tuvieras sin cuenta se pasa a la cuenta
+    let previo = null;
+    if (!yo) { await guardaYa(); if (vivos('songs').length || vivos('lists').length > 1) previo = S; }
+    else await guardaYa();
+    yo = { nombre: j.nombre, token: j.token, admin: j.admin }; ls.set('yo', yo); ls.set('solo', null);
+    srv.pase = null;
+    await abre();
+    if (previo) {
+      const ch = Mezcla.mezclar(S.st, previo.st);
+      if (ch) for (const t of ['songs', 'lists']) for (const id of Object.keys(ch[t])) S.dirty[t + ':' + id] = 1;
+      await guardaYa(); await kvSet('estado:', nuevo());
+    }
+    await refresca().catch(() => {}); sincLuego(100); cambia();
+  }
+  async function sal() { try { await sinc(); } catch {} pide('/api/salir', {}).catch(() => {}); await guardaYa(); yo = null; ls.set('yo', null); srv.pase = null; }
+
+  let sT = null, sinP = null;
+  function sincLuego(ms = 4000) { if (!yo) return; clearTimeout(sT); sT = setTimeout(() => sinc().catch(() => {}), ms); }
+  function sinc() { return sinP || (sinP = sinc_().finally(() => { sinP = null; })); }
+  async function sinc_() {
+    if (!yo || !srv.base) return;
+    const mio = S, ch = Mezcla.vacio(), env = {};
+    for (const k of Object.keys(mio.dirty)) { const i = k.indexOf(':'), t = k.slice(0, i), id = k.slice(i + 1), x = mio.st[t][id]; if (x) { ch[t][id] = x; env[k] = x.u; } }
+    ch.plays = { [dev]: mio.st.plays[dev] || {} }; ch.recent = mio.st.recent;
+    const j = await pide('/api/sinc', { id: mio.id, desde: mio.rev, cambios: ch });
+    if (mio !== S) return;
+    if (mio.id && mio.id !== j.id) for (const t of ['songs', 'lists']) for (const id of Object.keys(mio.st[t])) mio.dirty[t + ':' + id] = 1;   // el servidor empezó de cero o se restauró: se le manda todo
+    else for (const [k, u] of Object.entries(env)) { const i = k.indexOf(':'); if (mio.st[k.slice(0, i)][k.slice(i + 1)].u === u) delete mio.dirty[k]; }
+    mio.id = j.id; mio.rev = j.rev;
+    const nue = Mezcla.mezclar(mio.st, j.cambios);
+    guarda(); ls.set('sinc', Date.now());
+    if (nue && (Object.keys(nue.songs).length || Object.keys(nue.lists).length)) { fundeListas(); cambia(); }
+    if (Object.keys(mio.dirty).length) sincLuego(1500);
+  }
+  /** Dos móviles pueden haber creado la misma lista sin conexión: se juntan en una */
+  function fundeListas() {
+    const por = {};
+    for (const [id, l] of vivos('lists').sort((a, b) => a[0] === 'fav' ? -1 : b[0] === 'fav' ? 1 : a[0] < b[0] ? -1 : 1)) {
+      if (!por[l.name]) { por[l.name] = id; continue; }
+      toca('lists', por[l.name], { ids: [...new Set([...S.st.lists[por[l.name]].ids, ...l.ids])] }); toca('lists', id, { del: true, ids: [] });
+    }
+  }
+
+  // ---------- Deezer y letras
+  let jN = 0;
+  function jsonp(ruta) {   // sin servidor: Deezer solo deja preguntar así desde una web
+    return new Promise(res => {
+      const n = 'surcoDz' + (++jN), s = document.createElement('script');
+      const fin = o => { clearTimeout(t); delete window[n]; s.remove(); res(o); }, t = setTimeout(() => { window[n] = () => {}; s.remove(); res(null); }, 10000);
+      window[n] = fin; s.onerror = () => fin(null);
+      s.src = 'https://api.deezer.com/' + ruta + (ruta.includes('?') ? '&' : '?') + 'output=jsonp&callback=' + n; document.head.append(s);
+    });
+  }
+  async function json(url) {
+    const d = 'https://api.deezer.com/';
+    if (url.startsWith(d)) {
+      if (!navigator.onLine) return null;
+      if (yo && srv.base) { try { return await pide('/api/deezer?r=' + encodeURIComponent(url.slice(d.length)), null, 12000); } catch {} }
+      return jsonp(url.slice(d.length));
+    }
+    try { const r = await conTiempo(url, 12000); return r.ok ? await r.json() : null; } catch { return null; }
+  }
+
+  // ---------- YouTube (a través del servidor)
+  const q = encodeURIComponent;
+  const yt = f => async (...a) => { if (!yo) return null; try { return await f(...a); } catch { return null; } };
+  const ytFind = yt(async (t, a) => (await pide(`/api/yt/encontrar?t=${q(t)}&a=${q(a || '')}`)).id);
+  const ytAlt = yt(async (b, no) => (await pide(`/api/yt/otra?q=${q(b)}&no=${q(no)}`, null, 45000)).id);
+  const ytSearch = async s => (await yt(() => pide('/api/yt/buscar?q=' + q(s)))()) || [];
+
+  /** Canción entera desde el servidor */
+  async function baja(video, prog) {
+    if (!await listo()) throw new Error('Sin conexión con el servidor');
+    const r = await fetch(audioUrl(video));
+    if (!r.ok) { let t = ''; try { t = (await r.json()).error; } catch {} throw new Error(t || 'No se pudo descargar'); }
+    const total = +r.headers.get('content-length') || 0;
+    if (!r.body || !prog) return new Blob([await r.arrayBuffer()], { type: 'audio/mp4' });
+    const rd = r.body.getReader(), tr = []; let n = 0;
+    for (;;) { const { done, value } = await rd.read(); if (done) break; tr.push(value); n += value.length; if (total) prog(n / total); }
+    if (total && n < total) throw new Error('Se cortó la descarga');
+    return new Blob(tr, { type: 'audio/mp4' });
+  }
+
+  // ---------- descargas
+  const jobs = new Map(); const cola = []; let activas = 0, jT = 0;
+  const avisa = ya => { if (!ya && Date.now() - jT < 300) return; jT = Date.now(); di('dl:jobs', [...jobs.values()]); };
+  function download(o) {
+    let id = o.cloudId;
+    if (!id) { id = asegura(o); if (o.list) listAdd(o.list, [id]); cambia(); }
+    if (FILES.has(id) || jobs.has(id)) return id;
+    jobs.set(id, { key: id, title: (o.artist ? o.artist + ' - ' : '') + o.song, p: 0, status: 'En cola' });
+    cola.push(id); avisa(true); sigue(); return id;
+  }
+  async function sigue() {
+    if (activas >= 2 || !cola.length) return;
+    activas++; const id = cola.shift(), j = jobs.get(id); let ms = 2500;
+    try {
+      const s = song(id); if (!s) throw new Error('Ya no está');
+      j.status = 'Buscando…'; avisa(true);
+      if (!s.video) { const v = await ytFind(s.song, s.artist); if (!v) throw new Error(conectado() ? 'No está en YouTube' : 'Sin conexión con el servidor'); toca('songs', id, { video: v }); }
+      j.status = 'Descargando…'; avisa(true);
+      const b = await baja(song(id).video, p => { j.p = p; avisa(); });
+      if (!song(id)) throw new Error('Ya no está');
+      const datos = await b.arrayBuffer();   // los datos sueltos se guardan mejor que un Blob en Safari
+      await tx('audio', 'readwrite', st => st.put({ d: datos, type: 'audio/mp4' }, id)); FILES.add(id);
+      j.status = 'Hecho'; j.p = 1; cambia();
+    } catch (e) { j.status = 'Error: ' + (e.name === 'QuotaExceededError' ? 'no queda espacio en el móvil' : e.message || e); ms = 9000; }
+    avisa(true); activas--; setTimeout(() => { jobs.delete(id); avisa(true); }, ms); sigue();
+  }
+
+  // ---------- tus archivos
+  const TIPOS = { mp3: 'audio/mpeg', m4a: 'audio/mp4', mp4: 'audio/mp4', aac: 'audio/aac', flac: 'audio/flac', wav: 'audio/wav' };
+  async function addFiles(files, prog) {
+    let n = 0, mal = 0, i = 0;
+    for (const f of files) {
+      prog && prog(++i, files.length);
+      const ext = f.name.split('.').pop().toLowerCase();
+      if (!TIPOS[ext]) { mal++; continue; }
+      const base = f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' ').normalize('NFC'), d = base.indexOf(' - ');
+      const o = d > 0 ? { artist: base.slice(0, d).trim(), song: base.slice(d + 3).trim() } : { artist: '', song: base.trim() };
+      try { const datos = await f.arrayBuffer(); const id = asegura(o); await tx('audio', 'readwrite', s => s.put({ d: datos, type: TIPOS[ext] }, id)); FILES.add(id); n++; }
+      catch (e) { if (e.name === 'QuotaExceededError') { cambia(); throw new Error(`No queda espacio (${n} añadidas)`); } mal++; }
+    }
+    cambia(); if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    return { n, mal };
+  }
+  const blob = async id => { const x = await tx('audio', 'readonly', s => s.get(id)); return x ? new Blob([x.d], { type: x.type }) : null; };
+  async function espacio() { let u = 0; try { u = (await navigator.storage.estimate()).usage || 0; } catch {} return { canciones: vivos('songs').filter(([i]) => FILES.has(i)).length, bytes: u }; }
+
+  // ---------- exportar / importar (mismo archivo que iPhone, Android y PC)
+  function dataExport() {
+    const L = lib(), songs = {}, k = {}; let n = 0;
+    const by = new Map(L.items.map(i => [i.id, i]));
+    const key = id => { if (k[id]) return k[id]; const s = by.get(id); if (!s) return null; k[id] = 's' + (++n); songs[k[id]] = { song: s.song, artist: s.artist, ...(s.video ? { video: s.video } : {}), ...(s.cover ? { cover: s.cover } : {}), ...(s.secs ? { secs: Math.round(s.secs) } : {}) }; return k[id]; };
+    const lists = L.lists.map(l => ({ name: l.name, album: l.album, songs: l.ids.map(key).filter(Boolean) })), t = {};
+    for (const [id, c] of Object.entries(L.plays)) { const x = key(id); if (x) t[x] = [c, S.st.recent[id] || 0, 0, 0, new Array(24).fill(0), 0]; }
+    return { surco: 1, from: 'web', date: new Date().toISOString(), songs, lists, history: { t, x: {}, d: {} } };
+  }
+  function dataImport(o) {
+    if (!o || !(o.surco >= 1)) throw new Error('No es un archivo de datos de Surco');
+    const mias = new Map(vivos('songs').map(([id, s]) => [skey(s.artist, s.song), id])), map = {}; let added = 0, placed = 0, nl = 0;
+    const songs = o.songs || {};
+    const pon = (sk, crea) => {
+      if (map[sk]) return map[sk]; const s = songs[sk]; if (!s || !s.song) return null;
+      const k = skey(s.artist, s.song); let id = mias.get(k);
+      if (!id) { if (!crea) return null; id = 's' + rid(8); mias.set(k, id); added++; toca('songs', id, { song: limpio(s.song), artist: limpio(s.artist), video: /^[\w-]{11}$/.test(s.video || '') ? s.video : null, cover: /^https:/.test(s.cover || '') ? s.cover : s.video ? `https://i.ytimg.com/vi/${s.video}/hqdefault.jpg` : null, secs: +s.secs || 0, added: Date.now() }); }
+      return map[sk] = id;
+    };
+    for (const l of o.lists || []) {
+      const n = limpio(l.name); if (!n) continue; nl++;
+      if (!lista(n)) toca('lists', 'l' + rid(6), { name: n, ids: [], ...(l.album ? { album: true } : {}) });
+      const x = lista(n), ids = new Set(x.ids), antes = ids.size;
+      for (const sk of l.songs || []) { const id = pon(sk, true); if (id) ids.add(id); }
+      placed += ids.size - antes; toca('lists', x.id, { ids: [...ids] });
+    }
+    const m = S.st.plays[dev] = S.st.plays[dev] || {};
+    for (const [sk, a] of Object.entries((o.history && o.history.t) || {})) { const id = pon(sk, true); if (!id || !Array.isArray(a)) continue; if (a[0] > 0) m[id] = (m[id] || 0) + a[0]; if (a[1] > 0) S.st.recent[id] = Math.max(S.st.recent[id] || 0, a[1] < 1e11 ? a[1] * 1000 : a[1]); }
+    guarda(); sincLuego(500); cambia();
+    return { lists: nl, placed, added };
+  }
+
+  return {
+    VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
+    cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },
+    download, jobs: () => [...jobs.values()], ytSearch, ytFind, ytAlt, json, baja, blob, audioUrl, listo, conectado, addFiles, espacio, dataExport, dataImport,
+    cfgGet: () => ({ saveMode: 'cloud', ...ls.get('cfg', {}) }), cfgSet: o => ls.set('cfg', { ...ls.get('cfg', {}), ...o }),
+    yo: () => yo, solo: () => ls.get('solo', false), setSolo: v => ls.set('solo', v), entra, sal, pide, conecta, sinc,
+    srv: () => ({ base: srv.base, via: srv.via, hay: hayServidor, manual: manual(), sinc: ls.get('sinc', 0) }),
+    setServidor: u => { u = String(u || '').trim().replace(/\/+$/, ''); if (u && !/^https:\/\/[^/]+$/.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) throw new Error('Tiene que empezar por https://'); ls.set('servidor', u || null); hayServidor = !!u; srv.base = null; return conecta(); },
+  };
+})();

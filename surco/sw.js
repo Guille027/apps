@@ -1,5 +1,5 @@
 // La app se abre sin internet: todo lo suyo queda guardado en el móvil.
-const V = 'surco-app-1', IMG = 'surco-portadas-1';
+const V = 'surco-app-2', IMG = 'surco-portadas-1';
 const ARCHIVOS = ['./', 'index.html', 'style.css', 'mezcla.js', 'surco.js', 'lyrics.js', 'chords-worker.js', 'app.js', 'surco_sans.ttf', 'icon-180.png', 'icon-192.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // este dominio lo comparten otras apps: solo se tocan las cachés de Surco

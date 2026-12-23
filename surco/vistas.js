@@ -482,7 +482,7 @@ Pages.settings = async () => {
     html: `<h1>Configuración</h1>
       <div class="set">${avatar()}<div><b>${y ? esc(y.nombre) : 'Sin cuenta'}</b><small>${y ? (hace ? 'Listas al día: ' + hace : 'Tus listas se guardan en tu cuenta') : 'Tu música está solo en este móvil'}</small></div>
         ${y ? '<button class="pill" id="sSal">Salir</button>' : '<button class="pill fill" id="sEnt">Entrar</button>'}</div>
-      <div class="set"><div><b><i class="punto ${c.base ? 'ok' : ''}"></i>Servidor</b><small>${c.base ? via : c.hay ? 'No se puede conectar ahora. Lo descargado suena igual' : 'Todavía no está puesto en marcha'}</small></div><button class="pill" id="sRec">${c.hay ? 'Probar' : 'Dirección'}</button></div>
+      <div class="set col"><div><b><i class="punto ${c.base ? 'ok' : ''}"></i>Servidor</b><small>${c.base ? via : c.hay ? 'No se puede conectar ahora. Lo descargado suena igual' : 'Todavía no está puesto en marcha'}</small></div><div class="dos">${c.hay ? '<button class="pill" id="sRec">Probar conexión</button>' : ''}<button class="pill ${c.base ? '' : 'fill'}" id="sDir">Cambiar servidor</button></div></div>
       <div class="set col"><div><b>Al guardar canciones</b><small>Descargadas suenan sin internet; sin descargar no ocupan espacio.</small></div><div class="seg"><button data-m="cloud" class="${CFG.saveMode !== 'download' ? 'on' : ''}">Sin descargar</button><button data-m="download" class="${CFG.saveMode === 'download' ? 'on' : ''}">Descargarlas</button></div></div>
       <div class="set col"><div><b>Calidad de las descargas</b><small>${['La original de YouTube · 1 MB por minuto', '0,7 MB por minuto', '0,5 MB por minuto'][CFG.calidad || 0]}</small></div><div class="seg">${['Alta', 'Normal', 'Ahorro'].map((t, i) => `<button data-cal="${i}" class="${(CFG.calidad || 0) === i ? 'on' : ''}">${t}</button>`).join('')}</div></div>
       <button class="set inter ${CFG.ahorro ? '' : 'on'}" id="sPre"><span><b>Precargar canciones</b><small>Prepara las que ves en pantalla para que suenen al instante. Gasta más datos.</small></span><i></i></button>
@@ -494,11 +494,18 @@ Pages.settings = async () => {
       ${adm ? `<h2>Administrar</h2><div class="set col"><div><b>Invitar a un amigo</b><small>Le llega un mensaje con los pasos y, al entrar, ya sois amigos.</small></div><button class="pill fill" id="aInv">Crear invitación</button></div>
         <div class="set col"><div><b>Cuentas (${adm.usuarios.length})</b></div>${adm.usuarios.map(u => `<div class="us"><span>${esc(u.nombre)}${u.admin ? ' · admin' : ''}<small>${u.visto ? 'Última vez: ' + new Date(u.visto).toLocaleDateString('es-ES') : 'Sin sesión abierta'}</small></span><button class="ibtn" data-us="${esc(u.id)}">${ic('more')}</button></div>`).join('')}</div>
         <div class="set col"><div><b>Copia de seguridad</b><small>Cuentas y listas de todos. Guárdala fuera del servidor, y no la compartas. En el servidor hay ${adm.audio.canciones} canciones preparadas (${mb(adm.audio.bytes)}).</small></div><button class="pill" id="aCop">Descargar copia</button></div>` : ''}
-      <div class="muted small pie">Surco web ${surco.VERSION} · ${screen.width}×${screen.height} / ${innerWidth}×${innerHeight}${c.hay ? ` · <a id="sDir">Dirección del servidor</a>` : ''}</div>`,
+      <div class="muted small pie">Surco web ${surco.VERSION} · ${screen.width}×${screen.height} / ${innerWidth}×${innerHeight}</div>`,
     bind: v => {
       v.onclick = null;
       const cl = (id, f) => { const b = $('#' + id, v); if (b) b.onclick = f; };
-      const dir = () => { ask('Dirección del servidor', c.manual || (surco.ls.get('dominio', null) ? surco.ls.get('dominio').dominio + '.duckdns.org' : 'https://'), async t => { try { const [u, cod] = t.trim().split('#'); const ok = await surco.setServidor(u === 'https://' ? '' : u); if (ok && cod && !surco.yo()) { surco.setInvitacion(cod); surco.setSolo(null); return location.reload(); } toast(ok ? 'Conectado' : 'No responde'); } catch (x) { toast(x.message); } router.render(true); }); };
+      const dir = () => { ask('Servidor nuevo (el nombre de DuckDNS o la dirección)', '', async t => {
+        const [u, cod] = t.replace(/\s+/g, '').split('#'); toast('Conectando…');
+        try {
+          let ok = await surco.setServidor(u);
+          for (let k = 0; !ok && k < 2; k++) { toast('Sigo intentándolo…'); await sleep(2500); ok = await surco.conecta(); }   // el nombre tarda un poco en apuntar a la dirección nueva
+          if (ok && cod && !surco.yo()) { surco.setInvitacion(cod); surco.setSolo(null); return location.reload(); }
+          toast(ok ? 'Conectado al servidor nuevo' : 'Guardado, pero no responde. ¿Está encendido?');
+        } catch (x) { toast(x.message); } router.render(true); }); };
       cl('sEnt', () => { surco.setSolo(null); location.reload(); });
       cl('sSal', () => confirmBox('¿Salir de tu cuenta?', 'Tus listas se quedan guardadas en ella.', 'Salir', async () => { audio.pause(); await surco.sal(); location.reload(); }));
       cl('sRec', async () => { if (!c.hay) return dir(); toast('Conectando…'); toast(await surco.conecta() ? 'Conectado' : 'No responde'); router.render(true); });

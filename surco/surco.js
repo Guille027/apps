@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '1.3.1';
+  const VERSION = '1.4.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -211,11 +211,13 @@ const surco = (() => {
     for (const k of Object.keys(mio.dirty)) { const i = k.indexOf(':'), t = k.slice(0, i), id = k.slice(i + 1), x = mio.st[t][id]; if (x) { ch[t][id] = x; env[k] = x.u; } }
     ch.plays = { [dev]: mio.st.plays[dev] || {} }; ch.recent = mio.st.recent;
     const hv = mio.histNuevo && mio.st.hist[dev] ? mio.st.hist[dev].v : 0; if (hv) ch.hist = { [dev]: mio.st.hist[dev] };
-    const j = await pide('/api/sinc', { id: mio.id, desde: mio.rev, cambios: ch });
+    const ot = mio.otroHist, ov = ot && mio.st.hist[ot] ? mio.st.hist[ot].v : 0; if (ov) { ch.hist[ot] = mio.st.hist[ot]; ch.plays[ot] = mio.st.plays[ot] || {}; }
+    const j = await pide('/api/sinc', { id: mio.id, desde: mio.rev, cambios: ch }, 120000);
     if (mio !== S) return;
-    if (mio.id && mio.id !== j.id) for (const t of ['songs', 'lists']) for (const id of Object.keys(mio.st[t])) (mio.dirty[t + ':' + id] = 1, mio.histNuevo = 1);   // el servidor empezó de cero o se restauró: se le manda todo
+    if (mio.id && mio.id !== j.id) for (const t of ['songs', 'lists']) for (const id of Object.keys(mio.st[t])) (mio.dirty[t + ':' + id] = 1, mio.histNuevo = 1, mio.otroHist = mio.st.hist.spotify ? 'spotify' : null);   // el servidor empezó de cero o se restauró: se le manda todo
     else for (const [k, u] of Object.entries(env)) { const i = k.indexOf(':'); if (mio.st[k.slice(0, i)][k.slice(i + 1)].u === u) delete mio.dirty[k]; }
     if (hv && mio.id === j.id && mio.st.hist[dev].v === hv) mio.histNuevo = 0;
+    if (ov && mio.id === j.id && mio.st.hist[ot].v === ov) mio.otroHist = null;
     mio.id = j.id; mio.rev = j.rev;
     const nue = Mezcla.mezclar(mio.st, j.cambios);
     guarda(); ls.set('sinc', Date.now());
@@ -357,7 +359,7 @@ const surco = (() => {
     for (const [p, n] of Object.entries(H.x)) { const [a, b] = p.split('>').map(i => k[i]); if (a && b) x[a + '>' + b] = n; }
     return { surco: 1, from: 'web', date: new Date().toISOString(), songs, lists, history: { t, x, d: H.d } };
   }
-  function dataImport(o) {
+  function dataImport(o, clave) {
     if (!o || !(o.surco >= 1)) throw new Error('No es un archivo de datos de Surco');
     const mias = new Map(vivos('songs').map(([id, s]) => [skey(s.artist, s.song), id])), map = {}; let added = 0, placed = 0, nl = 0;
     const songs = o.songs || {};
@@ -374,14 +376,16 @@ const surco = (() => {
       for (const sk of l.songs || []) { const id = pon(sk, true); if (id) ids.add(id); }
       placed += ids.size - antes; toca('lists', x.id, { ids: [...ids] });
     }
-    const m = S.st.plays[dev] = S.st.plays[dev] || {};
+    // lo de Spotify lleva su propia clave y se sustituye entero: repetir la importación no suma dos veces
+    const m = clave ? (o.history && Object.keys(o.history.t || {}).length ? S.st.plays[clave] = {} : {}) : S.st.plays[dev] = S.st.plays[dev] || {};
     for (const [sk, a] of Object.entries((o.history && o.history.t) || {})) { const id = pon(sk, true); if (!id || !Array.isArray(a)) continue; if (a[0] > 0) m[id] = (m[id] || 0) + a[0]; if (a[1] > 0) S.st.recent[id] = Math.max(S.st.recent[id] || 0, a[1] < 1e11 ? a[1] * 1000 : a[1]); }
     // horas, días y combinaciones del historial importado
-    const h = hist(), H = o.history || {}, num = v => (+v > 0 ? +v : 0);
+    const H = o.history || {}, h = clave ? { v: (S.st.hist[clave] || {}).v || 0, t: {}, d: {}, x: {} } : hist(), num = v => (+v > 0 ? +v : 0);
     for (const [sk, a] of Object.entries(H.t || {})) { const id = map[sk]; if (!id || !Array.isArray(a)) continue; const e = h.t[id] = h.t[id] || [0, 0, 0, 0, Array(24).fill(0), 0]; e[0] += num(a[0]); e[1] = Math.max(e[1], num(a[1])); e[2] += num(a[2]); e[3] = e[3] && num(a[3]) ? Math.min(e[3], num(a[3])) : e[3] || num(a[3]); (Array.isArray(a[4]) ? a[4] : []).slice(0, 24).forEach((n, i) => { e[4][i] += num(n); }); e[5] += num(a[5]); }
     for (const [k, a] of Object.entries(H.d || {})) if (/^\d{8}$/.test(k) && Array.isArray(a)) { const e = h.d[k] = h.d[k] || [0, 0]; e[0] += num(a[0]); e[1] += num(a[1]); }
     for (const [p, n] of Object.entries(H.x || {}).sort((a, b) => b[1] - a[1]).slice(0, 3000)) { const [a, b] = p.split('>').map(x => map[x]); if (a && b) h.x[a + '>' + b] = (h.x[a + '>' + b] || 0) + num(n); }
-    h.v = Math.max(Date.now(), h.v + 1); S.histNuevo = 1;
+    if (clave && Object.keys(h.t).length) { S.st.hist[clave] = h; S.otroHist = clave; }
+    h.v = Math.max(Date.now(), h.v + 1); if (!clave) S.histNuevo = 1;
     guarda(); sincLuego(500); cambia();
     return { lists: nl, placed, added };
   }
@@ -394,7 +398,7 @@ const surco = (() => {
   const olvidaCuenta = n => ls.set('cuentas', ls.get('cuentas', []).filter(c => c.nombre !== n));
 
   return {
-    ls, listSet, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
+    ls, limpio, listSet, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
     enLinea: () => !!srv.base, spotify: u => pide('/api/spotify?u=' + q(u)),
     VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },

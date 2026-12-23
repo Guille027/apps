@@ -144,6 +144,7 @@ async function fillCovers() {
       await sleep(150);
     }
     if (todo.length) repinta();
+    if (todo.length === 40) { clearTimeout(fillCovers.t); fillCovers.t = setTimeout(fillCovers, 4000); }   // quedan más
   } finally { coverBusy = false; }
 }
 fillCovers.tried = new Set();
@@ -753,7 +754,7 @@ const router = {
   show() {
     this.cur = this.stack[this.idx];
     $('#back').classList.toggle('hidden', ['home', 'search', 'library'].includes(this.cur.page));
-    const de = { home: 'home', search: 'search', searchQ: 'search', dzlist: 'search', como: 'search', parecidos: 'search', library: 'library', list: 'library', loose: 'library', all: 'library', artistas: 'library', descargadas: 'library', carpeta: 'library', mia: 'library', editar: 'library', spotify: 'library' }[this.cur.page];
+    const de = { home: 'home', search: 'search', searchQ: 'search', dzlist: 'search', como: 'search', parecidos: 'search', library: 'library', list: 'library', loose: 'library', all: 'library', artistas: 'library', descargadas: 'library', carpeta: 'library', mia: 'library', editar: 'library', spotify: 'library', spotifyTodo: 'library' }[this.cur.page];
     if (de) this.tab = de;
     $$('.nav').forEach(n => n.classList.toggle('on', n.dataset.go === this.tab));
     $('#searchBox').classList.toggle('hidden', this.cur.page !== 'searchQ');

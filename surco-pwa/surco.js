@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '1.0.0';
+  const VERSION = '1.0.1';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -108,10 +108,10 @@ const surco = (() => {
   const conTiempo = (u, ms, o = {}) => { const c = new AbortController(), t = setTimeout(() => c.abort(), ms); return fetch(u, { ...o, signal: c.signal }).finally(() => clearTimeout(t)); };
   let hayServidor = !!manual();
   async function candidatos() {
-    if (manual()) return [[manual(), 'manual', 0]];
+    const puesta = manual() ? [[manual(), 'manual', 0]] : [];
     let c = ls.get('dominio', null);
     try { const n = await (await conTiempo('servidor.json', 6000)).json(); if (n.dominio) { c = n; ls.set('dominio', n); } } catch {}
-    if (!c || !c.dominio) return [];
+    if (!c || !c.dominio) return puesta;
     hayServidor = true;
     const dom = c.dominio + '.duckdns.org';
     // la dirección del túnel de reserva va apuntada en el dominio
@@ -120,7 +120,7 @@ const surco = (() => {
       return Promise.any([lee(`https://dns.google/resolve?name=${dom}&type=TXT`), lee(`https://cloudflare-dns.com/dns-query?name=${dom}&type=TXT`)]);
     })();
     tun.catch(() => {});
-    return [[`https://${dom}:${c.puerto || 8443}`, 'directa', 0], [tun, 'túnel', 900]];
+    return [...puesta, [`https://${dom}:${c.puerto || 8443}`, 'directa', 0], [tun, 'túnel', 900]];
   }
   function conecta() {
     if (srv.buscando) return srv.buscando;
@@ -161,7 +161,7 @@ const surco = (() => {
     let previo = null;
     if (!yo) { await guardaYa(); if (vivos('songs').length || vivos('lists').length > 1) previo = S; }
     else await guardaYa();
-    yo = { nombre: j.nombre, token: j.token, admin: j.admin }; ls.set('yo', yo); ls.set('solo', null);
+    yo = { nombre: j.nombre, token: j.token, admin: j.admin }; ls.set('yo', yo); ls.set('solo', null); ls.set('inv', null);
     srv.pase = null;
     await abre();
     if (previo) {
@@ -323,6 +323,7 @@ const surco = (() => {
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },
     download, jobs: () => [...jobs.values()], ytSearch, ytFind, ytAlt, json, baja, blob, audioUrl, listo, conectado, addFiles, espacio, dataExport, dataImport,
     cfgGet: () => ({ saveMode: 'cloud', ...ls.get('cfg', {}) }), cfgSet: o => ls.set('cfg', { ...ls.get('cfg', {}), ...o }),
+    invitacion: () => ls.get('inv', ''), setInvitacion: c => ls.set('inv', c),
     yo: () => yo, solo: () => ls.get('solo', false), setSolo: v => ls.set('solo', v), entra, sal, pide, conecta, sinc,
     srv: () => ({ base: srv.base, via: srv.via, hay: hayServidor, manual: manual(), sinc: ls.get('sinc', 0) }),
     setServidor: u => { u = String(u || '').trim().replace(/\/+$/, ''); if (u && !/^https:\/\/[^/]+$/.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) throw new Error('Tiene que empezar por https://'); ls.set('servidor', u || null); hayServidor = !!u; srv.base = null; return conecta(); },

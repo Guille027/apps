@@ -111,6 +111,7 @@ async function fillCovers() {
         it.cover = t.album.cover_medium;
         await surco.metaSet(it.id, { cover: it.cover, secs: it.secs || t.duration || 0 });
       }
+      if (fillCovers.tried.size % 6 === 0 && router.cur && router.cur.page === 'home') router.render(true);
       await sleep(150);
     }
     if (todo.length) { renderSide(); if (router.cur && ['home', 'library', 'list', 'loose', 'all'].includes(router.cur.page)) router.render(true); }
@@ -991,7 +992,7 @@ Pages.settings = async () => {
       <div class="muted small pie">Surco web ${surco.VERSION}${c.hay ? ` · <a id="sDir">Dirección del servidor</a>` : ''}</div>`,
     bind: v => {
       const cl = (id, f) => { const b = $('#' + id, v); if (b) b.onclick = f; };
-      const dir = () => { ask('Dirección del servidor', c.manual || 'https://', async t => { try { const ok = await surco.setServidor(t === 'https://' ? '' : t); toast(ok ? 'Conectado' : 'No responde'); } catch (x) { toast(x.message); } router.render(true); }); };
+      const dir = () => { ask('Dirección del servidor', c.manual || 'https://', async t => { try { const [u, cod] = t.trim().split('#'); const ok = await surco.setServidor(u === 'https://' ? '' : u); if (ok && cod && !surco.yo()) { surco.setInvitacion(cod); surco.setSolo(null); return location.reload(); } toast(ok ? 'Conectado' : 'No responde'); } catch (x) { toast(x.message); } router.render(true); }); };
       cl('sEnt', () => { surco.setSolo(null); location.reload(); });
       cl('sSal', () => confirmBox('¿Salir de tu cuenta?', 'Tus listas se quedan guardadas en ella.', 'Salir', async () => { audio.pause(); await surco.sal(); location.reload(); }));
       cl('sRec', async () => { if (!c.hay) return dir(); toast('Conectando…'); toast(await surco.conecta() ? 'Conectado' : 'No responde'); router.render(true); });
@@ -1219,7 +1220,8 @@ function runChords(pcm) {
 /** Entrar, crear cuenta o usarla sin cuenta */
 async function puerta(aviso) {
   const g = $('#gate'); g.classList.remove('hidden');
-  let nueva = false;
+  // dirección de prueba con invitación incluida (https://…#CÓDIGO)
+  const inv = surco.invitacion(); let nueva = !!inv; if (inv) $('#gInv').value = inv;
   const pinta = () => {
     $('#gInv').classList.toggle('hidden', !nueva); $('#gateGo').textContent = nueva ? 'Crear cuenta' : 'Entrar';
     $('#gCam').textContent = nueva ? 'Ya tengo cuenta' : 'Tengo una invitación'; $('#gPas').autocomplete = nueva ? 'new-password' : 'current-password';
@@ -1240,12 +1242,26 @@ async function puerta(aviso) {
   });
 }
 
+/** Instalada en el iPhone: se ocupa la pantalla entera, hasta el borde de abajo */
+function ajustaAlto() {
+  const inst = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  const alto = screen.height, falta = alto - innerHeight;
+  // solo si lo que falta es la barra de estado; con el teclado abierto o girado no se toca
+  if (inst && /iPhone/.test(navigator.userAgent) && innerWidth < innerHeight && falta >= 0 && falta < 80) document.documentElement.style.setProperty('--alto', alto + 'px');
+}
+ajustaAlto(); addEventListener('resize', ajustaAlto); addEventListener('pageshow', ajustaAlto);
+
 // nada de zoom
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
 
 (async function start() {
-  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+  if ('serviceWorker' in navigator) {
+    const habia = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    // versión nueva: se aplica sola si no hay nada sonando
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (habia && audio.paused && $('#gate').classList.contains('hidden')) location.reload(); });
+  }
   await surco.abre();
   const instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (!instalada && /iPhone|iPad/.test(navigator.userAgent)) $('#gIns').classList.remove('hidden');

@@ -82,7 +82,17 @@ async function rutas(req, res) {
     if (!D.validaPase(q.get('k'))) throw D.error(401, 'El pase ha caducado');
     const v = p.slice(11); if (!VIDEO.test(v)) throw D.error(400, 'Vídeo incorrecto');
     frena('au:' + q.get('k'), 600, 60000);
-    return manda(req, res, await audio.archivo(v));
+    return manda(req, res, await audio.archivo(v, true, { 96: 96, 64: 64 }[q.get('c')]));
+  }
+  // la canción mientras se baja: lista HLS (Safari la entiende) y sus trozos
+  if ((p.startsWith('/api/hls/') || p.startsWith('/api/crudo/')) && ['GET', 'HEAD'].includes(req.method)) {
+    if (!D.validaPase(q.get('k'))) throw D.error(401, 'El pase ha caducado');
+    const v = p.split('/').pop().replace(/\.(m3u8|m4s)$/, ''); if (!VIDEO.test(v)) throw D.error(400, 'Vídeo incorrecto');
+    frena('au:' + q.get('k'), 600, 60000);
+    if (p.startsWith('/api/crudo/')) return audio.mandaCrudo(req, res, v);
+    const l = Buffer.from(await audio.hls(v, `../crudo/${v}.m4s?k=${encodeURIComponent(q.get('k'))}`));
+    res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': l.length, 'Cache-Control': 'no-store' });
+    return res.end(req.method === 'HEAD' ? undefined : l);
   }
   if (req.method === 'POST' && (p === '/api/entrar' || p === '/api/registrar')) {
     frena('ip:' + ip, 12, 10 * 60000);
@@ -113,6 +123,20 @@ async function rutas(req, res) {
   if (p === '/api/yt/buscar') return json(res, await yt.search(String(q.get('q') || '').slice(0, 200)));
   if (p === '/api/yt/encontrar') return json(res, { id: await yt.find(String(q.get('t') || '').slice(0, 200), String(q.get('a') || '').slice(0, 200)) });
   if (p === '/api/yt/otra') { const no = q.get('no'); if (VIDEO.test(no || '')) yt.forget(no); return json(res, { id: await yt.alternative(String(q.get('q') || '').slice(0, 200), no) }); }
+  // poner una canción: buscarla, empezar a bajarla y decir cómo se escucha, todo en una sola pregunta
+  if (p === '/api/yt/abrir') {
+    const v = VIDEO.test(q.get('v') || '') ? q.get('v') : await yt.find(String(q.get('t') || '').slice(0, 200), String(q.get('a') || '').slice(0, 200));
+    if (!v) return json(res, { id: null });
+    return json(res, { id: v, ...(await audio.abrir(v, q.get('hls') === '1')) });
+  }
+  // las que se ven en pantalla: se buscan y se van dejando listas sin prisa
+  if (p === '/api/yt/calentar' && post) {
+    const b = await cuerpo(req, 40000), cs = (Array.isArray(b.canciones) ? b.canciones : []).slice(0, 12);
+    const ids = await Promise.all(cs.map(async c => { try { return VIDEO.test(c.v || '') ? c.v : await yt.find(String(c.t || '').slice(0, 200), String(c.a || '').slice(0, 200)); } catch { return null; } }));
+    if (b.audio !== false) for (const v of new Set(ids.filter(Boolean))) audio.calentar(v);
+    return json(res, { ids });
+  }
+  if (p === '/api/spotify') return json(res, await require('./spotify')(q.get('u') || ''));
   if (p === '/api/yt/preparar') { const v = q.get('v'); if (!VIDEO.test(v || '')) throw D.error(400, 'Vídeo incorrecto'); await audio.archivo(v); return json(res, { ok: true }); }
 
   if (p.startsWith('/api/admin/')) {

@@ -135,12 +135,13 @@ function sincronizar(u, cambios, desde, bibId) {
   const ch = Mezcla.mezclar(b.st, cambios);
   if (ch) {
     b.rev++;
-    for (const t of ['songs', 'lists']) for (const id of Object.keys(ch[t])) b.n[t][id] = b.rev;
+    b.n.hist = b.n.hist || {};
+    for (const t of ['songs', 'lists', 'hist']) for (const id of Object.keys(ch[t])) b.n[t][id] = b.rev;
     escribir(fBib(u), b);
   }
   if (bibId !== b.id) desde = 0;   // otra biblioteca (p. ej. tras restaurar una copia): se manda entera
   const out = Mezcla.vacio();
-  for (const t of ['songs', 'lists']) for (const [id, x] of Object.entries(b.st[t])) if ((b.n[t][id] || 0) > desde) out[t][id] = x;
+  for (const t of ['songs', 'lists', 'hist']) for (const [id, x] of Object.entries(b.st[t] || {})) if (((b.n[t] || {})[id] || 0) > desde) out[t][id] = x;
   out.plays = b.st.plays; out.recent = b.st.recent;
   return { id: b.id, rev: b.rev, cambios: out };
 }

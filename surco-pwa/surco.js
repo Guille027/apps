@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '1.0.1';
+  const VERSION = '1.2.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -14,8 +14,8 @@ const surco = (() => {
   let dbP = null;
   function db() {
     return dbP || (dbP = new Promise((res, rej) => {
-      const r = indexedDB.open('surco', 1);
-      r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('audio'); };
+      const r = indexedDB.open('surco', 2);
+      r.onupgradeneeded = () => { for (const n of ['kv', 'audio', 'cache']) if (!r.result.objectStoreNames.contains(n)) r.result.createObjectStore(n); };
       r.onsuccess = () => { r.result.onclose = r.result.onversionchange = () => { try { r.result.close(); } catch {} dbP = null; }; res(r.result); };
       r.onerror = () => { dbP = null; rej(r.error); };
     }));
@@ -43,6 +43,7 @@ const surco = (() => {
   async function abre() {
     S = { ...nuevo(), ...(await kvGet(kEstado()) || {}) };
     FILES = new Set(await tx('audio', 'readonly', s => s.getAllKeys()));
+    S.st.hist = S.st.hist || {};
     if (!S.st.lists.fav) S.st.lists.fav = { name: 'Favoritas', ids: [], u: 1 };
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden && S) guardaYa(); });
@@ -54,28 +55,30 @@ const surco = (() => {
   const cambia = () => di('lib:changed');
 
   function lib() {
-    const ls_ = vivos('lists').map(([id, l]) => ({ id, name: l.name, album: !!l.album, u: l.u, ids: [...new Set(l.ids || [])].filter(song) }));
+    const ls_ = vivos('lists').map(([id, l]) => ({ id, name: l.name, album: !!l.album, cover: l.cover || null, desc: l.desc || '', folder: l.folder || null, c: l.c || 0, u: l.u, ids: [...new Set(l.ids || [])].filter(song) }));
     const de = new Map(); for (const l of ls_) for (const i of l.ids) if (!de.has(i)) de.set(i, l.name);
     const items = vivos('songs').map(([id, s]) => { const f = FILES.has(id); return { id, song: s.song || '¿?', artist: s.artist || '', cover: s.cover || null, secs: s.secs || 0, added: s.added || 0, video: s.video || null, list: de.get(id) || null, local: f, cloud: !f, path: f ? id : null }; });
     const plays = {}; for (const m of Object.values(S.st.plays)) for (const [i, n] of Object.entries(m)) plays[i] = (plays[i] || 0) + n;
     const recent = Object.entries(S.st.recent).sort((a, b) => b[1] - a[1]).map(x => x[0]);
-    return { items, lists: ls_, loose: items.filter(i => !de.has(i.id)).map(i => i.id), plays, recent, recs: S.recs };
+    return { items, lists: ls_, loose: items.filter(i => !de.has(i.id)).map(i => i.id), plays, recent, recentT: S.st.recent, recs: S.recs };
   }
 
   const limpio = s => String(s || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   function listCreate(n, album) {
     n = limpio(n) || 'Sin título';
-    if (!lista(n)) { toca('lists', 'l' + rid(6), { name: n, ids: [], ...(album ? { album: true } : {}) }); cambia(); }
+    if (!lista(n)) { toca('lists', 'l' + rid(6), { name: n, ids: [], c: Date.now(), ...(album ? { album: true } : {}) }); cambia(); }
     return n;
   }
   function listAdd(n, ids) { listCreate(n); const l = lista(n); toca('lists', l.id, { ids: [...new Set([...l.ids, ...ids])] }); cambia(); return true; }
   function listRemove(n, id) { const l = lista(n); if (l) toca('lists', l.id, { ids: l.ids.filter(x => x !== id) }); cambia(); return true; }
   function listRename(a, b) { b = limpio(b); const l = lista(a); if (!l || !b || (a !== b && lista(b))) return a; toca('lists', l.id, { name: b }); if (S.recs[a]) { S.recs[b] = S.recs[a]; delete S.recs[a]; } cambia(); return b; }
-  function listDelete(n) {
+  /** Portada, descripción, carpeta, álbum u orden de una lista */
+  function listSet(n, x) { const l = lista(n); if (l) { toca('lists', l.id, x); cambia(); } }
+  function listDelete(n, borraTodo) {
     const l = lista(n); if (!l || l.id === 'fav') return false;
     toca('lists', l.id, { del: true, ids: [] }); delete S.recs[n];
     const usadas = new Set(vivos('lists').flatMap(([, x]) => x.ids || []));
-    for (const i of l.ids) if (song(i) && !FILES.has(i) && !usadas.has(i)) borraSong(i);   // las descargadas se quedan en «sin lista»
+    for (const i of l.ids) if (song(i) && !usadas.has(i)) { if (borraTodo) songDelete(i); else if (!FILES.has(i)) borraSong(i); }   // las descargadas se quedan en «sin lista»
     cambia(); return true;
   }
   const borraSong = id => { S.st.songs[id] = {}; toca('songs', id, { del: true }); };
@@ -96,10 +99,36 @@ const surco = (() => {
   }
   function cloudAdd(o, n) { const id = asegura(o); const l = lista(n); if (l && l.ids.includes(id)) return false; listAdd(n, [id]); return true; }
   const metaSet = (id, m) => { if (song(id)) toca('songs', id, m); };
-  function playLog(id) {
+  function playLog(id, antes) {
     if (!song(id)) return;
     const m = S.st.plays[dev] = S.st.plays[dev] || {}; m[id] = (m[id] || 0) + 1;
-    S.st.recent[id] = Date.now(); guarda(); sincLuego();
+    S.st.recent[id] = Date.now();
+    const h = hist(), e = h.t[id] = h.t[id] || [0, 0, 0, 0, Array(24).fill(0), 0], t = Date.now();
+    e[0]++; e[1] = t; e[3] = e[3] || t; e[4][new Date().getHours()]++;
+    (h.d[dia()] = h.d[dia()] || [0, 0])[0]++;
+    if (antes && antes !== id && song(antes)) { const k = antes + '>' + id; h.x[k] = (h.x[k] || 0) + 1; }
+    histToca();
+  }
+  // historial de este móvil: horas, días, saltos y qué suena después de qué
+  const dia = (d = new Date()) => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
+  const hist = () => S.st.hist[dev] = S.st.hist[dev] || { v: 0, t: {}, d: {}, x: {} };
+  function histToca() { const h = hist(); h.v = Math.max(Date.now(), h.v + 1); S.histNuevo = 1; guarda(); sincLuego(20000); }
+  function oido(id, ms, salto) {
+    if (!song(id) || !(ms > 0 || salto)) return;
+    const h = hist(), e = h.t[id] = h.t[id] || [0, 0, 0, 0, Array(24).fill(0), 0];
+    if (ms > 0 && ms < 6 * 3600e3) { e[5] += Math.round(ms); (h.d[dia()] = h.d[dia()] || [0, 0])[1] += Math.round(ms); }
+    if (salto) e[2]++;
+    histToca();
+  }
+  /** Historial de todos tus móviles sumado */
+  function historial() {
+    const o = { t: {}, d: {}, x: {} };
+    for (const h of Object.values(S.st.hist)) {
+      for (const [i, a] of Object.entries(h.t || {})) { if (!song(i)) continue; const e = o.t[i] = o.t[i] || [0, 0, 0, 0, Array(24).fill(0), 0]; e[0] += a[0]; e[1] = Math.max(e[1], a[1]); e[2] += a[2]; e[3] = e[3] && a[3] ? Math.min(e[3], a[3]) : e[3] || a[3]; (a[4] || []).forEach((n, k) => { e[4][k] += n; }); e[5] += a[5] || 0; }
+      for (const [k, a] of Object.entries(h.d || {})) { const e = o.d[k] = o.d[k] || [0, 0]; e[0] += a[0]; e[1] += a[1]; }
+      for (const [k, n] of Object.entries(h.x || {})) o.x[k] = (o.x[k] || 0) + n;
+    }
+    return o;
   }
 
   // ---------- servidor
@@ -171,7 +200,7 @@ const surco = (() => {
     }
     await refresca().catch(() => {}); sincLuego(100); cambia();
   }
-  async function sal() { try { await sinc(); } catch {} pide('/api/salir', {}).catch(() => {}); await guardaYa(); yo = null; ls.set('yo', null); srv.pase = null; }
+  async function sal() { try { await sinc(); } catch {} pide('/api/salir', {}).catch(() => {}); await guardaYa(); if (yo) olvidaCuenta(yo.nombre); yo = null; ls.set('yo', null); srv.pase = null; }
 
   let sT = null, sinP = null;
   function sincLuego(ms = 4000) { if (!yo) return; clearTimeout(sT); sT = setTimeout(() => sinc().catch(() => {}), ms); }
@@ -181,10 +210,12 @@ const surco = (() => {
     const mio = S, ch = Mezcla.vacio(), env = {};
     for (const k of Object.keys(mio.dirty)) { const i = k.indexOf(':'), t = k.slice(0, i), id = k.slice(i + 1), x = mio.st[t][id]; if (x) { ch[t][id] = x; env[k] = x.u; } }
     ch.plays = { [dev]: mio.st.plays[dev] || {} }; ch.recent = mio.st.recent;
+    const hv = mio.histNuevo && mio.st.hist[dev] ? mio.st.hist[dev].v : 0; if (hv) ch.hist = { [dev]: mio.st.hist[dev] };
     const j = await pide('/api/sinc', { id: mio.id, desde: mio.rev, cambios: ch });
     if (mio !== S) return;
-    if (mio.id && mio.id !== j.id) for (const t of ['songs', 'lists']) for (const id of Object.keys(mio.st[t])) mio.dirty[t + ':' + id] = 1;   // el servidor empezó de cero o se restauró: se le manda todo
+    if (mio.id && mio.id !== j.id) for (const t of ['songs', 'lists']) for (const id of Object.keys(mio.st[t])) (mio.dirty[t + ':' + id] = 1, mio.histNuevo = 1);   // el servidor empezó de cero o se restauró: se le manda todo
     else for (const [k, u] of Object.entries(env)) { const i = k.indexOf(':'); if (mio.st[k.slice(0, i)][k.slice(i + 1)].u === u) delete mio.dirty[k]; }
+    if (hv && mio.id === j.id && mio.st.hist[dev].v === hv) mio.histNuevo = 0;
     mio.id = j.id; mio.rev = j.rev;
     const nue = Mezcla.mezclar(mio.st, j.cambios);
     guarda(); ls.set('sinc', Date.now());
@@ -227,10 +258,39 @@ const surco = (() => {
   const ytAlt = yt(async (b, no) => (await pide(`/api/yt/otra?q=${q(b)}&no=${q(no)}`, null, 45000)).id);
   const ytSearch = async s => (await yt(() => pide('/api/yt/buscar?q=' + q(s)))()) || [];
 
+  /** Todo lo que hace falta para empezar a oír una canción, en una sola pregunta: { id, hls } */
+  const abrir = (o, hls) => pide(`/api/yt/abrir?hls=${hls ? 1 : 0}&v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}`, null, 60000);
+  /** Las que se ven en pantalla: el servidor las busca (y las va bajando si audio). Devuelve sus vídeos */
+  const calentar = async (os, audio) => (await pide('/api/yt/calentar', { audio, canciones: os.map(o => ({ v: o.video || undefined, t: o.song, a: o.artist })) }, 30000)).ids;
+  const hlsUrl = v => `${srv.base}/api/hls/${v}.m3u8?k=${srv.pase}`;
+
+  // ---------- caché: lo que ya ha sonado (o está a punto) se queda un tiempo para que arranque al instante
+  const TOPE = 500e6; let idx = null;
+  const cIdx = () => idx || (idx = ls.get('cache', {}));
+  const enCache = v => !!cIdx()[v];
+  async function cacheLee(v) {
+    if (!enCache(v)) return null;
+    let x = null; try { x = await tx('cache', 'readonly', s => s.get(v)); } catch {}
+    if (!x) { delete cIdx()[v]; ls.set('cache', idx); return null; }
+    cIdx()[v][1] = Date.now(); ls.set('cache', idx);
+    return new Blob([x], { type: 'audio/mp4' });
+  }
+  async function cacheGuarda(v, b) {
+    try {
+      const d = await b.arrayBuffer(); if (d.byteLength > 40e6) return;
+      await tx('cache', 'readwrite', s => s.put(d, v)); cIdx()[v] = [d.byteLength, Date.now()];
+      let n = Object.values(idx).reduce((a, x) => a + x[0], 0);
+      for (const [k, x] of Object.entries(idx).sort((a, b) => a[1][1] - b[1][1])) { if (n <= TOPE) break; if (k === v) continue; delete idx[k]; n -= x[0]; await tx('cache', 'readwrite', s => s.delete(k)); }
+      ls.set('cache', idx);
+    } catch {}
+  }
+  async function cacheVacia() { idx = {}; ls.set('cache', null); try { await tx('cache', 'readwrite', s => s.clear()); } catch {} }
+  const cacheBytes = () => Object.values(cIdx()).reduce((a, x) => a + x[0], 0);
+
   /** Canción entera desde el servidor */
-  async function baja(video, prog) {
+  async function baja(video, prog, kbps) {
     if (!await listo()) throw new Error('Sin conexión con el servidor');
-    const r = await fetch(audioUrl(video));
+    const r = await fetch(audioUrl(video) + (kbps ? '&c=' + kbps : ''));
     if (!r.ok) { let t = ''; try { t = (await r.json()).error; } catch {} throw new Error(t || 'No se pudo descargar'); }
     const total = +r.headers.get('content-length') || 0;
     if (!r.body || !prog) return new Blob([await r.arrayBuffer()], { type: 'audio/mp4' });
@@ -258,12 +318,12 @@ const surco = (() => {
       j.status = 'Buscando…'; avisa(true);
       if (!s.video) { const v = await ytFind(s.song, s.artist); if (!v) throw new Error(conectado() ? 'No está en YouTube' : 'Sin conexión con el servidor'); toca('songs', id, { video: v }); }
       j.status = 'Descargando…'; avisa(true);
-      const b = await baja(song(id).video, p => { j.p = p; avisa(); });
+      const b = await baja(song(id).video, p => { j.p = p; avisa(); }, [0, 96, 64][(ls.get('cfg', {}).calidad) || 0]);
       if (!song(id)) throw new Error('Ya no está');
       const datos = await b.arrayBuffer();   // los datos sueltos se guardan mejor que un Blob en Safari
       await tx('audio', 'readwrite', st => st.put({ d: datos, type: 'audio/mp4' }, id)); FILES.add(id);
       j.status = 'Hecho'; j.p = 1; cambia();
-    } catch (e) { j.status = 'Error: ' + (e.name === 'QuotaExceededError' ? 'no queda espacio en el móvil' : e.message || e); ms = 9000; }
+    } catch (e) { di('dl:fallo', j.title); j.status = 'Error: ' + (e.name === 'QuotaExceededError' ? 'no queda espacio en el móvil' : e.message || e); ms = 9000; }
     avisa(true); activas--; setTimeout(() => { jobs.delete(id); avisa(true); }, ms); sigue();
   }
 
@@ -292,8 +352,10 @@ const surco = (() => {
     const by = new Map(L.items.map(i => [i.id, i]));
     const key = id => { if (k[id]) return k[id]; const s = by.get(id); if (!s) return null; k[id] = 's' + (++n); songs[k[id]] = { song: s.song, artist: s.artist, ...(s.video ? { video: s.video } : {}), ...(s.cover ? { cover: s.cover } : {}), ...(s.secs ? { secs: Math.round(s.secs) } : {}) }; return k[id]; };
     const lists = L.lists.map(l => ({ name: l.name, album: l.album, songs: l.ids.map(key).filter(Boolean) })), t = {};
-    for (const [id, c] of Object.entries(L.plays)) { const x = key(id); if (x) t[x] = [c, S.st.recent[id] || 0, 0, 0, new Array(24).fill(0), 0]; }
-    return { surco: 1, from: 'web', date: new Date().toISOString(), songs, lists, history: { t, x: {}, d: {} } };
+    const H = historial(), x = {};
+    for (const [id, c] of Object.entries(L.plays)) { const y = key(id), h = H.t[id]; if (y) t[y] = h ? [Math.max(c, h[0]), h[1], h[2], h[3], h[4], h[5]] : [c, S.st.recent[id] || 0, 0, 0, new Array(24).fill(0), 0]; }
+    for (const [p, n] of Object.entries(H.x)) { const [a, b] = p.split('>').map(i => k[i]); if (a && b) x[a + '>' + b] = n; }
+    return { surco: 1, from: 'web', date: new Date().toISOString(), songs, lists, history: { t, x, d: H.d } };
   }
   function dataImport(o) {
     if (!o || !(o.surco >= 1)) throw new Error('No es un archivo de datos de Surco');
@@ -314,11 +376,26 @@ const surco = (() => {
     }
     const m = S.st.plays[dev] = S.st.plays[dev] || {};
     for (const [sk, a] of Object.entries((o.history && o.history.t) || {})) { const id = pon(sk, true); if (!id || !Array.isArray(a)) continue; if (a[0] > 0) m[id] = (m[id] || 0) + a[0]; if (a[1] > 0) S.st.recent[id] = Math.max(S.st.recent[id] || 0, a[1] < 1e11 ? a[1] * 1000 : a[1]); }
+    // horas, días y combinaciones del historial importado
+    const h = hist(), H = o.history || {}, num = v => (+v > 0 ? +v : 0);
+    for (const [sk, a] of Object.entries(H.t || {})) { const id = map[sk]; if (!id || !Array.isArray(a)) continue; const e = h.t[id] = h.t[id] || [0, 0, 0, 0, Array(24).fill(0), 0]; e[0] += num(a[0]); e[1] = Math.max(e[1], num(a[1])); e[2] += num(a[2]); e[3] = e[3] && num(a[3]) ? Math.min(e[3], num(a[3])) : e[3] || num(a[3]); (Array.isArray(a[4]) ? a[4] : []).slice(0, 24).forEach((n, i) => { e[4][i] += num(n); }); e[5] += num(a[5]); }
+    for (const [k, a] of Object.entries(H.d || {})) if (/^\d{8}$/.test(k) && Array.isArray(a)) { const e = h.d[k] = h.d[k] || [0, 0]; e[0] += num(a[0]); e[1] += num(a[1]); }
+    for (const [p, n] of Object.entries(H.x || {}).sort((a, b) => b[1] - a[1]).slice(0, 3000)) { const [a, b] = p.split('>').map(x => map[x]); if (a && b) h.x[a + '>' + b] = (h.x[a + '>' + b] || 0) + num(n); }
+    h.v = Math.max(Date.now(), h.v + 1); S.histNuevo = 1;
     guarda(); sincLuego(500); cambia();
     return { lists: nl, placed, added };
   }
 
+  // ---------- varias cuentas en el mismo móvil
+  const otras = () => ls.get('cuentas', []).filter(c => !yo || c.nombre !== yo.nombre);
+  const guardaCuenta = () => { if (yo) ls.set('cuentas', [yo, ...otras()].slice(0, 5)); };
+  async function cambiaCuenta(c) { guardaCuenta(); await guardaYa(); ls.set('yo', c); ls.set('solo', null); location.reload(); }
+  async function otraCuenta() { guardaCuenta(); await guardaYa(); ls.set('yo', null); ls.set('solo', null); location.reload(); }
+  const olvidaCuenta = n => ls.set('cuentas', ls.get('cuentas', []).filter(c => c.nombre !== n));
+
   return {
+    ls, listSet, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
+    enLinea: () => !!srv.base, spotify: u => pide('/api/spotify?u=' + q(u)),
     VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },
     download, jobs: () => [...jobs.values()], ytSearch, ytFind, ytAlt, json, baja, blob, audioUrl, listo, conectado, addFiles, espacio, dataExport, dataImport,

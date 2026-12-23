@@ -1,27 +1,92 @@
 // Audio de YouTube → archivo .m4a normal guardado en el servidor (con tope de espacio).
 // YouTube da el audio troceado (DASH) y Safari le calcula mal la duración; por eso se rehace con ffmpeg sin recomprimir.
+// Para no esperar a que baje entera, mientras tanto se sirve como lista HLS: cada trozo sale en cuanto llega.
 const fs = require('fs'), path = require('path');
 const { execFile } = require('child_process');
 const yt = require('./yt');
-const { DIR } = require('./datos');
+const { DIR, error } = require('./datos');
 
 const CACHE = process.env.SURCO_CACHE || path.join(DIR, 'audio');
 const TOPE = (parseFloat(process.env.SURCO_CACHE_GB) || 6) * 1e9;
 fs.mkdirSync(CACHE, { recursive: true });
 for (const f of fs.readdirSync(CACHE)) if (!f.endsWith('.m4a')) fs.rmSync(path.join(CACHE, f), { force: true });
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const ffmpeg = a => new Promise((res, rej) => execFile('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...a], { timeout: 600000, windowsHide: true }, (e, _o, err) => e ? rej(new Error('ffmpeg: ' + String(err).slice(0, 200))) : res()));
 
+const crudos = new Map();   // video → { file, n (bytes ya escritos), total, hecho, error, avisos, hls }
 const enCurso = new Map();
-let activos = 0; const cola = [];
-const turno = () => new Promise(r => { const go = () => { activos++; r(); }; activos < 3 ? go() : cola.push(go); });
-const libre = () => { activos--; const n = cola.shift(); if (n) n(); };
+const avisa = c => { const a = c.avisos; c.avisos = []; a.forEach(f => f()); };
 
-const ffmpeg = a => new Promise((res, rej) => execFile('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...a], { timeout: 600000 }, (e, _o, err) => e ? rej(new Error('ffmpeg: ' + String(err).slice(0, 200))) : res()));
+/** Índice de trozos (caja sidx) → [bytes iniciales, [[desde, cuántos, segundos]…]] */
+function indice(b) {
+  let p = 0;
+  while (p + 8 <= b.length) {
+    const n = b.readUInt32BE(p), t = b.toString('latin1', p + 4, p + 8);
+    if (n < 8) return null;
+    if (t === 'sidx') {
+      if (p + n > b.length) return null;
+      const v = b[p + 8], escala = b.readUInt32BE(p + 16);
+      let q = p + 20, desde = p + n;
+      if (v === 0) { desde += b.readUInt32BE(q + 4); q += 8; } else { desde += Number(b.readBigUInt64BE(q + 8)); q += 16; }
+      const ini = p, k = b.readUInt16BE(q + 2); q += 4;
+      const tr = [];
+      for (let i = 0; i < k; i++, q += 12) { const c = b.readUInt32BE(q) & 0x7fffffff; tr.push([desde, c, b.readUInt32BE(q + 4) / escala]); desde += c; }
+      return tr.length ? [ini, tr] : null;
+    }
+    if (t === 'moof' || t === 'mdat') return null;
+    p += n;
+  }
+  return null;
+}
 
-async function hacer(video, final) {
-  const crudo = path.join(CACHE, video + '.crudo'), tmp = path.join(CACHE, video + '.tmp');
-  await turno();
+/** Baja el original escribiéndolo poco a poco, para poder servirlo a la vez */
+async function bajar(video, c) {
+  const l = await yt.link(video);
+  let cab = l.cab, total = l.total; l.cab = null;
+  if (!cab) {   // enlace guardado de antes o de yt-dlp
+    const r = await fetch(l.url, { headers: { 'User-Agent': l.ua, Range: 'bytes=0-262143' }, signal: AbortSignal.timeout(15000) });
+    if (r.status !== 206) { yt.forget(video); throw new Error('http ' + r.status); }
+    total = +String(r.headers.get('content-range') || '').split('/').pop() || 0; cab = Buffer.from(await r.arrayBuffer());
+  }
+  if (!(total > 1000)) throw new Error('sin tamaño');
+  if (total > yt.MAX_BYTES) throw Object.assign(new Error('demasiado largo'), { fatal: true });
+  const fh = await fs.promises.open(c.file, 'w');
   try {
-    await yt.download(video, crudo);
+    await fh.write(cab, 0, cab.length, 0);
+    c.total = total; c.n = cab.length; c.hls = indice(cab); avisa(c); c.listaCab();
+    const TROZO = 1_000_000; let sig = c.n, fallos = 0;
+    const listos = new Map();
+    // tres trozos a la vez; se da por escrito lo que va seguido
+    await Promise.all([0, 1, 2].map(async () => {
+      while (sig < total) {
+        const a = sig, b = Math.min(a + TROZO, total) - 1; sig = b + 1;
+        for (;;) {
+          try {
+            const r = await fetch(l.url, { headers: { 'User-Agent': l.ua, Range: `bytes=${a}-${b}` }, signal: AbortSignal.timeout(30000) });
+            if (r.status !== 206) throw new Error('http ' + r.status);
+            const d = Buffer.from(await r.arrayBuffer()); if (d.length !== b - a + 1) throw new Error('trozo cortado');
+            await fh.write(d, 0, d.length, a); listos.set(a, b + 1); break;
+          } catch (e) { if (++fallos > 6) throw e; await espera(400 * fallos); }
+        }
+        while (listos.has(c.n)) { const x = listos.get(c.n); listos.delete(c.n); c.n = x; }
+        avisa(c);
+      }
+    }));
+  } finally { await fh.close(); }
+}
+
+async function hacer(video, final, c) {
+  const tmp = path.join(CACHE, video + '.tmp');
+  await turno(c);
+  try {
+    try { await bajar(video, c); }
+    catch (e) {
+      c.error = e; avisa(c); c.listaCab();
+      if (e.fatal) throw e;
+      const f2 = c.file + '2'; fs.rmSync(f2, { force: true });
+      await yt.ytdlp(video, f2); c.otro = f2;
+    }
+    const crudo = c.otro || c.file;
     const cab = Buffer.alloc(12); const fd = fs.openSync(crudo, 'r'); fs.readSync(fd, cab, 0, 12, 0); fs.closeSync(fd);
     const out = ['-movflags', '+faststart', '-f', 'mp4', tmp];
     try {
@@ -30,28 +95,93 @@ async function hacer(video, final) {
     } catch { await ffmpeg(['-i', crudo, '-vn', '-map', '0:a:0', '-c:a', 'aac', '-b:a', '160k', ...out]); }
     fs.renameSync(tmp, final);
   } finally {
-    libre();
-    for (const f of [crudo, crudo + '.part', tmp]) fs.rmSync(f, { force: true });
+    libre(); fs.rmSync(tmp, { force: true }); if (c.otro) fs.rmSync(c.otro, { force: true });
+    // quien la esté oyendo por trozos los necesita un rato más
+    setTimeout(() => { if (crudos.get(video) === c) crudos.delete(video); fs.rm(c.file, { force: true }, () => {}); }, c.error ? 0 : 3 * 3600e3).unref();
   }
   limpiar(final);
   return final;
 }
 
-/** Ruta del archivo listo (lo prepara si hace falta; si dos lo piden a la vez, se hace una vez) */
-async function archivo(video) {
+// ---------- turnos: lo que alguien quiere oír ya pasa delante de lo que se prepara por si acaso
+let activos = 0; const cola = [];
+function turno(c) { return new Promise(r => { c.pasa = () => { activos++; c.pasa = null; r(); }; if (activos < (c.prisa ? 5 : 2)) c.pasa(); else cola.push(c); }); }
+function libre() { activos--; siguiente(); }
+function siguiente() { let i = cola.findIndex(c => c.prisa); if (i < 0) i = 0; const c = cola[i]; if (c && activos < (c.prisa ? 5 : 2)) { cola.splice(i, 1); c.pasa(); } }
+let nCrudo = 0;
+function empezar(video, prisa) {
   const final = path.join(CACHE, video + '.m4a');
-  if (fs.existsSync(final)) { const t = new Date(); fs.utimes(final, t, t, () => {}); return final; }
-  if (!enCurso.has(video)) enCurso.set(video, hacer(video, final).finally(() => enCurso.delete(video)));
-  return enCurso.get(video);
+  let e = enCurso.get(video);
+  if (!e) {
+    const c = { file: path.join(CACHE, `${video}.${++nCrudo}.crudo`), n: 0, total: 0, avisos: [], hls: null, prisa };
+    c.cab = new Promise(r => { c.listaCab = r; });
+    crudos.set(video, c);
+    e = { c, prom: hacer(video, final, c).finally(() => enCurso.delete(video)) };
+    e.prom.catch(() => {});
+    enCurso.set(video, e);
+  } else if (prisa && !e.c.prisa) { e.c.prisa = true; if (cola.includes(e.c)) { cola.splice(cola.indexOf(e.c), 1); activos < 5 ? e.c.pasa() : cola.unshift(e.c); } }
+  return e;
+}
+const hay = video => { const f = path.join(CACHE, video + '.m4a'); if (!fs.existsSync(f)) return null; const t = new Date(); fs.utimes(f, t, t, () => {}); return f; };
+
+/** Ruta del archivo listo (lo prepara si hace falta; si dos lo piden a la vez, se hace una vez) */
+async function archivo(video, prisa = true, kbps) {
+  const f = hay(video) || await empezar(video, prisa).prom;
+  if (!kbps) return f;
+  const chico = path.join(CACHE, `${video}.${kbps}.m4a`);
+  if (!fs.existsSync(chico)) {
+    const t = `${chico}.${++nCrudo}.tmp`;
+    try { await ffmpeg(['-i', f, '-vn', '-c:a', 'aac', '-b:a', kbps + 'k', '-movflags', '+faststart', '-f', 'mp4', t]); fs.renameSync(t, chico); } finally { fs.rmSync(t, { force: true }); }
+  }
+  return chico;
+}
+/** Lo mínimo para empezar a oírla: el archivo entero si ya está, o los primeros trozos */
+async function abrir(video, puedeHls) {
+  if (hay(video)) return { hls: false };
+  const e = empezar(video, true);
+  if (puedeHls) { await Promise.race([e.c.cab, e.prom]); if (e.c.hls && !e.c.error) return { hls: true }; }
+  await e.prom; return { hls: false };
+}
+function calentar(video) { if (hay(video) || enCurso.has(video) || cola.length > 24) return; empezar(video, false); }
+
+async function hls(video, uri) {
+  const c = crudos.get(video);
+  if (!c) throw error(404, 'Ya no está');
+  await c.cab; if (!c.hls || c.error) throw error(404, 'Sin trozos');
+  const [ini, tr] = c.hls;
+  return ['#EXTM3U', '#EXT-X-VERSION:7', '#EXT-X-TARGETDURATION:' + Math.ceil(Math.max(...tr.map(t => t[2]))), '#EXT-X-MEDIA-SEQUENCE:0', '#EXT-X-PLAYLIST-TYPE:VOD', '#EXT-X-INDEPENDENT-SEGMENTS',
+    `#EXT-X-MAP:URI="${uri}",BYTERANGE="${ini}@0"`, ...tr.flatMap(([a, n, s]) => [`#EXTINF:${s.toFixed(5)},`, `#EXT-X-BYTERANGE:${n}@${a}`, uri]), '#EXT-X-ENDLIST', ''].join('\n');
+}
+async function mandaCrudo(req, res, video) {
+  const c = crudos.get(video); if (!c) throw error(404, 'Ya no está');
+  await c.cab; if (!c.total) throw error(404, 'Ya no está');
+  const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || '');
+  const a = m ? +m[1] : 0, b = m && m[2] ? Math.min(+m[2], c.total - 1) : c.total - 1;
+  if (a > b) { res.writeHead(416, { 'Content-Range': `bytes */${c.total}` }); return res.end(); }
+  res.writeHead(m ? 206 : 200, { 'Content-Type': 'audio/mp4', 'Accept-Ranges': 'bytes', 'Content-Length': b - a + 1, 'Cache-Control': 'private, max-age=3600', ...(m ? { 'Content-Range': `bytes ${a}-${b}/${c.total}` } : {}) });
+  if (req.method === 'HEAD') return res.end();
+  let fuera = false; res.on('close', () => { fuera = true; avisa(c); });
+  const fh = await fs.promises.open(c.file, 'r').catch(() => null);
+  if (!fh) return res.destroy();
+  try {
+    let p = a; const buf = Buffer.alloc(65536), fin = Date.now() + 90000;
+    while (p <= b && !fuera) {
+      if (c.n <= p) { if (c.error || Date.now() > fin) return res.destroy(); await Promise.race([new Promise(r => c.avisos.push(r)), espera(5000)]); continue; }
+      const { bytesRead } = await fh.read(buf, 0, Math.min(buf.length, b - p + 1, c.n - p), p);
+      if (!bytesRead) return res.destroy();
+      p += bytesRead;
+      if (!res.write(Buffer.from(buf.subarray(0, bytesRead)))) await new Promise(r => { const f = () => { res.off('drain', f); res.off('close', f); r(); }; res.on('drain', f); res.on('close', f); });
+    }
+    res.end();
+  } finally { await fh.close(); }
 }
 
 /** Si se pasa del tope, se borran las que hace más que nadie escucha */
 function limpiar(menos) {
-  const fs2 = fs.readdirSync(CACHE).filter(f => f.endsWith('.m4a')).map(f => { const p = path.join(CACHE, f); const s = fs.statSync(p); return { p, t: s.mtimeMs, n: s.size }; });
-  let total = fs2.reduce((a, f) => a + f.n, 0);
-  for (const f of fs2.sort((a, b) => a.t - b.t)) { if (total <= TOPE) break; if (f.p === menos) continue; fs.rmSync(f.p, { force: true }); total -= f.n; }
+  const l = fs.readdirSync(CACHE).filter(f => f.endsWith('.m4a')).map(f => { const p = path.join(CACHE, f); const s = fs.statSync(p); return { p, t: s.mtimeMs, n: s.size }; });
+  let total = l.reduce((a, f) => a + f.n, 0);
+  for (const f of l.sort((a, b) => a.t - b.t)) { if (total <= TOPE) break; if (f.p === menos) continue; fs.rmSync(f.p, { force: true }); total -= f.n; }
 }
 function ocupado() { const l = fs.readdirSync(CACHE).filter(f => f.endsWith('.m4a')); return { canciones: l.length, bytes: l.reduce((a, f) => a + fs.statSync(path.join(CACHE, f)).size, 0) }; }
-function olvidar(video) { fs.rmSync(path.join(CACHE, video + '.m4a'), { force: true }); }
 
-module.exports = { archivo, ocupado, olvidar };
+module.exports = { archivo, abrir, calentar, hls, mandaCrudo, ocupado, indice };

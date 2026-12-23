@@ -44,11 +44,11 @@ async function client(video, c) {
     if ((f.bitrate || 0) > rate) { rate = f.bitrate || 0; best = f.url; }
   }
   if (!best) throw new Error(name + ' sin audio');
-  // se comprueba que el enlace deja leer
-  const t = await withTimeout(fetch(best, { headers: { 'User-Agent': ua, Range: 'bytes=0-1023' } }), 6000);
-  try { await t.arrayBuffer(); } catch {}
-  if (t.status !== 200 && t.status !== 206) throw new Error(name + ' ' + t.status);
-  return { url: best, ua, at: Date.now(), via: name };
+  // se comprueba que el enlace deja leer; lo leído ya es el principio de la canción
+  const t = await withTimeout(fetch(best, { headers: { 'User-Agent': ua, Range: 'bytes=0-262143' } }), 6000);
+  if (t.status !== 206) { try { await t.body.cancel(); } catch {} throw new Error(name + ' ' + t.status); }
+  const cab = Buffer.from(await t.arrayBuffer()), total = +String(t.headers.get('content-range') || '').split('/').pop() || 0;
+  return { url: best, ua, at: Date.now(), via: name, cab, total };
 }
 
 function ytdlpPath() { return process.env.SURCO_YTDLP || 'yt-dlp'; }
@@ -175,55 +175,15 @@ async function alternative(q, not) {
   return null;
 }
 
-/** Descarga el audio a un archivo (trozos con Range; si falla, yt-dlp) */
-async function download(video, dest, onProgress) {
-  try {
-    const l = await link(video);
-    await fetchToFile(l.url, l.ua, dest, onProgress);
-    return dest;
-  } catch (e) {
-    if (e.fatal) throw e;
-    forget(video); bad.delete(video);
-    const bin = ytdlpPath();
-    await new Promise((res, rej) => {
-      const { spawn } = require('child_process');
-      const p = spawn(bin, [...ytdlpArgsBase(), '-f', 'bestaudio[ext=m4a]/bestaudio', '--max-filesize', '250M', '--newline', '-o', dest, 'https://www.youtube.com/watch?v=' + video], { env: ytdlpEnv(), windowsHide: true });
-      p.stdout.on('data', d => { const m = /(\d+(?:\.\d+)?)%/.exec(String(d)); if (m && onProgress) onProgress(parseFloat(m[1]) / 100); });
-      let err = ''; p.stderr.on('data', d => { err = (err + d).slice(-2000); });
-      p.on('close', c => c === 0 && fs.existsSync(dest) ? res() : rej(new Error('yt-dlp: ' + (err.split('\n').find(l => l.startsWith('ERROR')) || 'código ' + c).slice(0, 220))));
-      p.on('error', rej);
-    });
-    return dest;
-  }
+/** Descarga con yt-dlp (más lento, pero casi siempre puede) */
+function ytdlp(video, dest) {
+  forget(video); bad.delete(video);
+  return new Promise((res, rej) => {
+    const { spawn } = require('child_process');
+    const p = spawn(ytdlpPath(), [...ytdlpArgsBase(), '-f', 'bestaudio[ext=m4a]/bestaudio', '--max-filesize', '250M', '-o', dest, 'https://www.youtube.com/watch?v=' + video], { env: ytdlpEnv(), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = ''; p.stderr.on('data', d => { err = (err + d).slice(-2000); });
+    p.on('close', c => c === 0 && fs.existsSync(dest) ? res(dest) : rej(new Error('yt-dlp: ' + (err.split('\n').find(l => l.startsWith('ERROR')) || 'código ' + c).slice(0, 220))));
+    p.on('error', rej);
+  });
 }
-
-async function fetchToFile(url, ua, dest, onProgress) {
-  const chunk = 4_000_000;
-  let start = 0, total = -1, fails = 0;
-  const tmp = dest + '.part';
-  const fh = await fs.promises.open(tmp, 'w');
-  try {
-    while (total < 0 || start < total) {
-      try {
-        const r = await withTimeout(fetch(url, { headers: { 'User-Agent': ua, Range: `bytes=${start}-${start + chunk - 1}` } }), 30000);
-        if (r.status !== 206 && r.status !== 200) throw new Error('http ' + r.status);
-        const cr = r.headers.get('content-range');
-        if (cr && cr.includes('/')) total = parseInt(cr.split('/').pop(), 10);
-        if (total > MAX_BYTES) throw Object.assign(new Error('demasiado largo'), { fatal: true });
-        const b = Buffer.from(await r.arrayBuffer());
-        if (r.status === 200) total = start + b.length;
-        if (!b.length) break;
-        await fh.write(b, 0, b.length, start);
-        start += b.length; fails = 0;
-        if (onProgress && total > 0) onProgress(start / total);
-      } catch (e) {
-        if (e.fatal || ++fails > 3) throw e;
-        await new Promise(r => setTimeout(r, 1000));
-      }
-    }
-  } finally { await fh.close(); }
-  if (start < 1000) throw new Error('vacío');
-  await fs.promises.rename(tmp, dest);
-}
-
-module.exports = { link, forget, search, find, alternative, download, fetchToFile, videoInfo, WEB_UA };
+module.exports = { ytdlp, link, forget, search, find, alternative, MAX_BYTES, videoInfo, WEB_UA };

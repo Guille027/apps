@@ -13,7 +13,6 @@ const DJ = {
     const s = ++this.sesion; toque(); toast('El DJ se está preparando…'); this.usadas = new Set(surco.ls.get('djusadas', []).slice(-60)); this.tipos = []; this.bloques.clear(); this.tandas.clear(); this.saltos = 0;
     await this.miraVoz(); const b = pedido ? await this.pedido(pedido) : await this.bloque(true); if (s !== this.sesion) return; if (!b) return toast('Ahora mismo no sé qué ponerte. Prueba dentro de un rato');
     // para empezar pronto, la primera tanda es corta: mientras saluda, el servidor ya la está mezclando
-    if (this.mezcla && b.songs.length > 4) for (const x of b.songs.splice(4)) this.usadas.delete(this.k(x));
     const saluda = pedido ? b.texto : this.saludo(b), cola = b.songs, habla = this.conVoz ? this.clip(saluda, 9000).catch(() => null) : null, lista = (async () => { await Promise.race([habla, sleep(5000)]); return s === this.sesion && this.encarga(b, null); })(); let voz = null;   // primero la voz, que es lo que se espera
     if (habla) voz = await habla; else if (this.mezcla) await Promise.race([lista, sleep(6000)]); if (s !== this.sesion) return;
     if (voz) cola.unshift(voz); else cola[0].dice = saluda; delete cola[voz ? 1 : 0].dj;
@@ -32,20 +31,23 @@ const DJ = {
   tandas: new Map(), get mezcla() { return surco.sabe('djmezcla') && surco.conectado() && surco.ls.get('djmezcla', true); },
   tanda(q) { const x = q && this.on && !P.jam && this.tandas.get(q.key); return x && !x.set.malo ? x : null; },
   async encarga(b, texto) {
-    const qs = b.songs.filter(q => !q.voz), s = this.sesion; if (!surco.sabe('djmezcla') || !surco.ls.get('djmezcla', true) || qs.length < 2) return false;
+    const qs = [...b.songs.filter(q => !q.voz), ...(surco.sabe('djelige') ? b.reserva || [] : [])], s = this.sesion; if (!surco.sabe('djmezcla') || !surco.ls.get('djmezcla', true) || qs.length < 2) return false;
     for (let k = 0; !surco.conectado(); k++) { if (k > 5 || s !== this.sesion) return false; if (!await surco.listo()) await sleep(4000); }   // un corte de un momento no deja la tanda sin mezclar
     try {
-      let r = null; const pon = () => surco.pide('/api/dj/set', { texto, quien: surco.ls.get('djquien', 1), canciones: qs.map(q => ({ k: q.key, video: videoSabido(q), song: q.song, artist: q.artist })) }, 20000); try { r = await pon(); } catch (e) { if (e.codigo) throw e; await sleep(3000); r = await pon(); }
+      let r = null; const pon = () => surco.pide('/api/dj/set', { texto, quien: surco.ls.get('djquien', 1), cuantas: Math.min(5, qs.length), canciones: qs.map(q => ({ k: q.key, video: videoSabido(q), song: q.song, artist: q.artist })) }, 20000); try { r = await pon(); } catch (e) { if (e.codigo) throw e; await sleep(3000); r = await pon(); }
       for (const t = Date.now(); r.falta;) { if (s !== this.sesion || Date.now() - t > 6 * 60000) return false; try { r = await surco.pide('/api/dj/set?id=' + r.id, null, 30000); } catch (e) { if (e.codigo) throw e; await sleep(2000); } }
       if (s !== this.sesion || !r.marcas) return false; const set = { id: r.id, url: surco.djUrl(r.id), marcas: r.marcas };
       for (const q of qs) if (r.videos?.[q.key] && !q.video) apuntaVideo(q, r.videos[q.key]); if (r.habla) { const q = qs.find(x => x.key === r.marcas[0].k); if (q) q.djOk = { habla: r.habla, desde: r.desde }; }
       b.set = set; r.marcas.forEach((m, i) => this.tandas.set(m.k, { set, i })); this.coloca(b); return true;
     } catch (e) { console.error('DJ, mezcla:', e.message); return false; }
   },
-  /** La cola, en el orden en que las ha mezclado (lo que ya ha sonado no se toca) */
+  /** La cola, con las que ha elegido y en el orden en que las ha mezclado (lo que ya ha sonado no se toca) */
   coloca(b) {
-    if (!b.set || !this.on) return; const pos = [], o = b.set.marcas.map(m => m.k); for (const q of b.songs) if (!q.voz && !o.includes(q.key)) o.push(q.key); P.order.forEach((i, p) => { if (p > P.pos && o.includes(P.queue[i].key)) pos.push(p); });
-    const is = pos.map(p => P.order[p]).sort((x, y) => o.indexOf(P.queue[x].key) - o.indexOf(P.queue[y].key)); pos.forEach((p, i) => { P.order[p] = is[i]; }); renderQueue(); warmNext();
+    if (!b.set || !this.on) return; const del = new Map([...b.songs, ...(b.reserva || [])].filter(q => !q.voz).map(q => [q.key, q])), o = b.set.marcas.map(m => m.k), ya = new Set(P.order.slice(0, P.pos + 1).map(i => P.queue[i].key)), j = o.indexOf(P.cur?.key);
+    let p = P.order.findIndex((i, k) => k > P.pos && del.has(P.queue[i].key)); if (p < 0) { if (j < 0) return; p = P.pos + 1; } const quedan = o.filter((k, n) => n > j && !ya.has(k)); if (!quedan.length) return;
+    P.order = P.order.filter((i, k) => k <= P.pos || !del.has(P.queue[i].key));
+    P.order.splice(p, 0, ...quedan.map((k, n) => { const q = del.get(k); q.ini = !n && j < 0 && !P.order.slice(0, P.pos + 1).some(i => P.queue[i].bl === q.bl); this.usadas.add(this.k(q)); let i = P.queue.findIndex(x => x.key === k); if (i < 0) i = P.queue.push(q) - 1; return i; }));
+    renderQueue(); warmNext();
   },
   /** Otro rollo: directo al bloque siguiente */
   async cambia() {
@@ -59,7 +61,7 @@ const DJ = {
     const ideas = this.ideas();
     modal(`<h3>¿Qué te pongo?</h3><form id="djF" class="linea" style="margin:0"><input class="f" id="djT" placeholder="Algo tranquilo para el bus" maxlength="120" autocomplete="off" enterkeyhint="go"><button class="ib env" aria-label="Pedir" disabled>${ic('enviar')}</button></form><div class="ideas">${ideas.map(i => `<button data-idea="${esc(i)}">${esc(i)}</button>`).join('')}</div><button class="aj ${surco.ls.get('djvoz', true) ? 'on' : ''}" id="djV" role="switch" aria-checked="${surco.ls.get('djvoz', true)}"><span class="txt"><b>El DJ habla entre canciones</b>${this.voz === 'lista' ? '' : `<small>${this.voz === 'bajando' ? 'El servidor se está bajando la voz' : 'De momento, por escrito'}</small>`}</span><i class="llave"></i></button>${surco.sabe('djmezcla') ? `<button class="aj ${surco.ls.get('djmezcla', true) ? 'on' : ''}" id="djM" role="switch" aria-checked="${surco.ls.get('djmezcla', true)}"><span class="txt"><b>Mezclar las canciones</b><small>Enlaza una con otra al mismo ritmo. Sin esto suenan enteras</small></span><i class="llave"></i></button>` : ''}`, m => {
       const va = async t => { t = t.trim(); if (!t) return; closeModal(); if (!this.on) return this.empieza(t); toast('Voy a ello…'); const s = this.sesion, b = await this.pedido(t); if (s !== this.sesion || !this.on) return; if (!b) return toast('De eso no encuentro nada. Pídemelo de otra manera');
-        let voz = null; if (this.mezcla && b.songs.length > 4) b.songs.splice(4); const lista = this.encarga(b, null); if (this.conVoz) { try { voz = await this.clip(b.texto, 9000); } catch {} } else if (this.mezcla) await Promise.race([lista, sleep(5000)]); if (s !== this.sesion || !this.on) return; if (voz) b.songs.unshift(voz); else b.songs[0].dice = b.texto; delete b.songs[voz ? 1 : 0].dj; b.songs.forEach((q, i) => { q.ini = !i; }); P.order = P.order.slice(0, P.pos + 1); this.mete(b); P.dir = 1; P.pos++; load(true); renderQueue(); };
+        let voz = null; const lista = this.encarga(b, null); if (this.conVoz) { try { voz = await this.clip(b.texto, 9000); } catch {} } else if (this.mezcla) await Promise.race([lista, sleep(5000)]); if (s !== this.sesion || !this.on) return; if (voz) b.songs.unshift(voz); else b.songs[0].dice = b.texto; delete b.songs[voz ? 1 : 0].dj; b.songs.forEach((q, i) => { q.ini = !i; }); P.order = P.order.slice(0, P.pos + 1); this.mete(b); P.dir = 1; P.pos++; load(true); renderQueue(); };
       $('#djT').oninput = () => { $('#djF .env').disabled = !$('#djT').value.trim(); }; $('#djF').onsubmit = e => { e.preventDefault(); $('#djT').blur(); va($('#djT').value); }; $$('[data-idea]', m).forEach(b => b.onclick = () => va(b.dataset.idea));
       if ($('#djM')) el('djM', () => { const v = !surco.ls.get('djmezcla', true); surco.ls.set('djmezcla', v); $('#djM').classList.toggle('on', v); $('#djM').setAttribute('aria-checked', v); toque(); if (this.on) toast('Desde la próxima tanda'); });
       el('djV', () => { const v = !surco.ls.get('djvoz', true); surco.ls.set('djvoz', v); $('#djV').classList.toggle('on', v); toque(); if (v && this.voz === 'falta') this.ofreceVoz(); });
@@ -109,6 +111,8 @@ const DJ = {
   },
 
   // ============================================================ los bloques
+  /** Cuántas se buscan para cada bloque: si el servidor sabe elegir las que casan, el doble de las que van a sonar */
+  get N() { return this.mezcla && surco.sabe('djelige') ? 10 : 5; },
   k: s => norm(Lyrics.cleanArtist(s.artist)) + '|' + norm(Lyrics.cleanTitle(s.song)),
   /** Cómo se dice una canción en voz alta: sin invitados, remasterizaciones ni corchetes */
   di: s => (partes(s).t.replace(/\s*[([][^)\]]*[)\]]\s*$/g, '').trim() || s.song),
@@ -122,36 +126,36 @@ const DJ = {
     return null;
   },
   arma(tipo, { l, titulo, ctx = {} }, texto) {
-    const id = this.n0 = ++this.n; this.tipos.push(tipo); for (const s of l) this.usadas.add(this.k(s)); surco.ls.set('djusadas', [...this.usadas].slice(-120));
-    const songs = l.map((s, i) => { const it = s.id && BY.has(s.id) ? s : mia(s); return { ...(it ? qFromItem(it) : qFromSong(s)), key: 'dj' + id + '.' + i + (it ? it.id : ''), bl: id, ini: i === 0 }; }), p = l[0];
-    const t = texto || this.frase(tipo, { ...ctx, c: this.di(p), a: Lyrics.cleanArtist(p.artist) || p.artist, n: p.id ? plays(p) : 0 }); songs[0].dj = t; this.bloques.set(id, { titulo, tipo }); return { id, songs, texto: t, titulo, tipo };
+    const id = this.n0 = ++this.n; this.tipos.push(tipo); for (const s of l.slice(0, 5)) this.usadas.add(this.k(s)); surco.ls.set('djusadas', [...this.usadas].slice(-120));
+    const todas = l.map((s, i) => { const it = s.id && BY.has(s.id) ? s : mia(s); return { ...(it ? qFromItem(it) : qFromSong(s)), key: 'dj' + id + '.' + i + (it ? it.id : ''), bl: id, ini: i === 0 }; }), p = l[0];
+    const t = texto || this.frase(tipo, { ...ctx, c: this.di(p), a: Lyrics.cleanArtist(p.artist) || p.artist, n: p.id ? plays(p) : 0 }); const songs = todas.slice(0, 5); songs[0].dj = t; this.bloques.set(id, { titulo, tipo }); return { id, songs, reserva: todas.slice(5), texto: t, titulo, tipo };
   },
   FUENTES: {
-    ahora() { const h = Date.now(), pun = i => plays(i) * Math.pow(0.5, (h - ultima(i)) / (21 * DIA)) * (0.75 + Math.random() * 0.5); return { l: this.elige(orden(LIB.items.filter(i => plays(i) > 1 && h - ultima(i) < 60 * DIA), pun), 5, 2), titulo: 'Lo que no paras de poner' }; },
-    favoritas() { const f = itemsOf(listOf('Favoritas')?.ids || []); return f.length < 8 ? null : { l: this.elige(barajar(f, Math.random), 5), titulo: 'De tus favoritas' }; },
-    hora() { const h = new Date().getHours(), H = surco.historial().t, v = i => { const a = H[i.id]; return a ? a[4][(h + 23) % 24] + 2 * a[4][h] + a[4][(h + 1) % 24] : 0; }; const l = orden(LIB.items.filter(i => v(i) > 1), i => v(i) * (0.7 + Math.random() * 0.6)); return l.length < 6 ? null : { l: this.elige(l, 5), titulo: h < 6 ? 'De madrugada' : h < 13 ? 'De buena mañana' : h < 20 ? 'Para la tarde' : 'Para la noche' }; },
-    olvidadas() { const h = Date.now(), v = LIB.items.filter(i => plays(i) && ultima(i)), v30 = v.filter(i => h - ultima(i) > 30 * DIA), l = v30.length > 7 ? barajar(orden(v30, plays).slice(0, 40), Math.random) : barajar(orden(v, i => -ultima(i)).slice(0, 20), Math.random), e = this.elige(l, 5); return { l: e, titulo: 'Rescatadas del cajón', ctx: { cuando: e[0] ? cuandoFue(ultima(e[0])) : '' } }; },
+    ahora() { const h = Date.now(), pun = i => plays(i) * Math.pow(0.5, (h - ultima(i)) / (21 * DIA)) * (0.75 + Math.random() * 0.5); return { l: this.elige(orden(LIB.items.filter(i => plays(i) > 1 && h - ultima(i) < 60 * DIA), pun), this.N, 2), titulo: 'Lo que no paras de poner' }; },
+    favoritas() { const f = itemsOf(listOf('Favoritas')?.ids || []); return f.length < 8 ? null : { l: this.elige(barajar(f, Math.random), this.N), titulo: 'De tus favoritas' }; },
+    hora() { const h = new Date().getHours(), H = surco.historial().t, v = i => { const a = H[i.id]; return a ? a[4][(h + 23) % 24] + 2 * a[4][h] + a[4][(h + 1) % 24] : 0; }; const l = orden(LIB.items.filter(i => v(i) > 1), i => v(i) * (0.7 + Math.random() * 0.6)); return l.length < 6 ? null : { l: this.elige(l, this.N), titulo: h < 6 ? 'De madrugada' : h < 13 ? 'De buena mañana' : h < 20 ? 'Para la tarde' : 'Para la noche' }; },
+    olvidadas() { const h = Date.now(), v = LIB.items.filter(i => plays(i) && ultima(i)), v30 = v.filter(i => h - ultima(i) > 30 * DIA), l = v30.length > 7 ? barajar(orden(v30, plays).slice(0, 40), Math.random) : barajar(orden(v, i => -ultima(i)).slice(0, 20), Math.random), e = this.elige(l, this.N); return { l: e, titulo: 'Rescatadas del cajón', ctx: { cuando: e[0] ? cuandoFue(ultima(e[0])) : '' } }; },
     async artista() {
       const a = barajar(artistas().filter(x => x.p > 2 && x.its.length > 2 && !surco.ls.get('djart', []).includes(x.k)).slice(0, 10), Math.random)[0]; if (!a) return null; surco.ls.set('djart', [...surco.ls.get('djart', []), a.k].slice(-6));
-      const suyas = orden(a.its, i => plays(i) * (0.6 + Math.random())), l = this.elige(suyas, 3, 9), id = await Similar.artistId(a.n, ''), d = id && await dz(`artist/${id}`), mas = id ? this.elige(((await dz(`artist/${id}/top?limit=30`))?.data || []).slice(6).map(dzSong).filter(s => !mia(s)), 2, 9) : []; return { l: [...l, ...mas], titulo: 'Un rato con ' + a.n, ctx: { total: a.p, fans: d?.nb_fan || 0, discos: d?.nb_album || 0, mias: a.its.length } };
+      const suyas = orden(a.its, i => plays(i) * (0.6 + Math.random())), l = this.elige(suyas, this.N > 5 ? 6 : 3, 9), id = await Similar.artistId(a.n, ''), d = id && await dz(`artist/${id}`), mas = id ? this.elige(((await dz(`artist/${id}/top?limit=30`))?.data || []).slice(6).map(dzSong).filter(s => !mia(s)), this.N > 5 ? 5 : 2, 9) : []; return { l: [...l.slice(0, 3), ...mas.slice(0, 2), ...l.slice(3), ...mas.slice(2)], titulo: 'Un rato con ' + a.n, ctx: { total: a.p, fans: d?.nb_fan || 0, discos: d?.nb_album || 0, mias: a.its.length } };
     },
-    lista() { const ls = LIB.lists.filter(l => !l.album && l.ids.length > 7 && l.name !== 'Favoritas'), l = barajar(orden(ls, cEscuchas).slice(0, 12), Math.random)[0]; return l ? { l: this.elige(barajar(itemsOf(l.ids), Math.random), 5), titulo: 'De tu lista ' + l.name, ctx: { lista: l.name } } : null; },
-    viernes() { const g = novOrden(); return g?.s.length ? { l: this.elige(g.s, 4), titulo: 'Recién salidas' } : null; },
+    lista() { const ls = LIB.lists.filter(l => !l.album && l.ids.length > 7 && l.name !== 'Favoritas'), l = barajar(orden(ls, cEscuchas).slice(0, 12), Math.random)[0]; return l ? { l: this.elige(barajar(itemsOf(l.ids), Math.random), this.N), titulo: 'De tu lista ' + l.name, ctx: { lista: l.name } } : null; },
+    viernes() { const g = novOrden(); return g?.s.length ? { l: this.elige(g.s, this.N - 1), titulo: 'Recién salidas' } : null; },
     async descubre() {
       const g = surco.ls.get('descubre', null)?.items || []; if (!g.length) return null; const x = barajar(g, Math.random), por = x[0].because, l = [];
-      for (const r of [...x.filter(i => i.because === por), ...x.filter(i => i.because !== por)].slice(0, 7)) { if (l.length >= 4) break; const t = ((await dz(`artist/${r.id}/top?limit=5`))?.data || []).map(dzSong).filter(s => !mia(s) && this.libre(s)); if (t[0]) l.push(t[Math.floor(Math.random() * Math.min(2, t.length))]); }
+      for (const r of [...x.filter(i => i.because === por), ...x.filter(i => i.because !== por)].slice(0, this.N + 1)) { if (l.length >= this.N - 1) break; const t = ((await dz(`artist/${r.id}/top?limit=5`))?.data || []).map(dzSong).filter(s => !mia(s) && this.libre(s)); if (t[0]) l.push(t[Math.floor(Math.random() * Math.min(2, t.length))]); }
       return { l, titulo: 'Para que descubras', ctx: { por } };
     },
-    async parecidas() { const it = barajar(orden(LIB.items.filter(plays), plays).slice(0, 25), Math.random)[0]; if (!it) return null; const r = await Similar.radio(await Similar.artistId(it.artist, it.song), 40); return { l: [it, ...this.elige(r.filter(s => norm(s.song) !== norm(it.song)), 4)], titulo: 'En la onda de ' + (Lyrics.cleanArtist(it.artist) || it.artist) }; },
-    amigos() { const a = barajar(Soc.amigos.filter(x => (x.ult || []).length > 2), Math.random)[0]; return a ? { l: this.elige(a.ult, 4), titulo: 'Lo que escucha ' + a.nombre, ctx: { amigo: a.nombre } } : null; },
-    cualquiera() { const l = this.elige(barajar(LIB.items, Math.random), 5); if (l.length) return { l, titulo: 'Un poco de todo' }; this.usadas.clear(); return { l: this.elige(barajar(LIB.items, Math.random), 5), titulo: 'Un poco de todo' }; },
+    async parecidas() { const it = barajar(orden(LIB.items.filter(plays), plays).slice(0, 25), Math.random)[0]; if (!it) return null; const r = await Similar.radio(await Similar.artistId(it.artist, it.song), 40); return { l: [it, ...this.elige(r.filter(s => norm(s.song) !== norm(it.song)), this.N - 1)], titulo: 'En la onda de ' + (Lyrics.cleanArtist(it.artist) || it.artist) }; },
+    amigos() { const a = barajar(Soc.amigos.filter(x => (x.ult || []).length > 2), Math.random)[0]; return a ? { l: this.elige(a.ult, this.N - 1), titulo: 'Lo que escucha ' + a.nombre, ctx: { amigo: a.nombre } } : null; },
+    cualquiera() { const l = this.elige(barajar(LIB.items, Math.random), this.N); if (l.length) return { l, titulo: 'Un poco de todo' }; this.usadas.clear(); return { l: this.elige(barajar(LIB.items, Math.random), this.N), titulo: 'Un poco de todo' }; },
   },
 
   // ============================================================ entender lo que le pides
   async pedido(t) {
     const n = ' ' + norm(t) + ' ', dice = (tipo, r, x) => r && r.l.length ? this.arma(tipo, r, x) : null, uno = a => a[Math.floor(Math.random() * a.length)], abre = uno(['Marchando', 'Venga', 'Hecho', 'Vale']), con = l => `Empiezo con «${this.di(l[0])}», de «${Lyrics.cleanArtist(l[0].artist) || l[0].artist}».`;
-    const am = Soc.amigos.find(a => n.includes(' ' + norm(a.nombre) + ' ') && a.ult?.length); if (am) return dice('amigos', { l: this.elige(am.ult, 6), titulo: 'Lo que escucha ' + am.nombre }, `${abre}, a ver qué anda poniendo ${am.nombre}.`);
-    const li = LIB.lists.filter(l => norm(l.name).length > 2 && n.includes(' ' + norm(l.name) + ' ') && l.ids.length > 2).sort((a, b) => b.name.length - a.name.length)[0]; if (li) return dice('lista', { l: this.elige(barajar(itemsOf(li.ids), Math.random), 6, 2), titulo: 'De tu lista ' + li.name }, `${abre}, tiro de «${li.name}» y te la mezclo.`);
+    const am = Soc.amigos.find(a => n.includes(' ' + norm(a.nombre) + ' ') && a.ult?.length); if (am) return dice('amigos', { l: this.elige(am.ult, this.N + 1), titulo: 'Lo que escucha ' + am.nombre }, `${abre}, a ver qué anda poniendo ${am.nombre}.`);
+    const li = LIB.lists.filter(l => norm(l.name).length > 2 && n.includes(' ' + norm(l.name) + ' ') && l.ids.length > 2).sort((a, b) => b.name.length - a.name.length)[0]; if (li) return dice('lista', { l: this.elige(barajar(itemsOf(li.ids), Math.random), this.N + 1, 2), titulo: 'De tu lista ' + li.name }, `${abre}, tiro de «${li.name}» y te la mezclo.`);
     if (/ (sorprende|sorprendeme|descubr\w*|no conozc\w*|cosas nuevas|algo nuevo) /.test(n)) return dice('descubre', await this.FUENTES.descubre.call(this) || await this.FUENTES.parecidas.call(this), 'Me gusta la actitud. Van unas que no has oído nunca, y si alguna te entra, guárdatela.');
     if (/ (novedad\w*|recien|estren\w*|viernes) /.test(n)) return dice('viernes', this.FUENTES.viernes.call(this), `${abre}, lo último que han sacado los tuyos.`);
     if (/ (olvid\w*|hace tiempo|hace mucho|rescat\w*|ya no pongo|no pongo|de antes que) /.test(n)) return dice('olvidadas', this.FUENTES.olvidadas.call(this), `${abre}. He bajado al trastero y he encontrado estas.`);
@@ -162,8 +166,8 @@ const DJ = {
     if (!art && !G && !M && !dec) { const lim = n.replace(/ (pon|ponme|ponnos|quiero|quiere|dame|algo|mas|musica|canciones|temas|temazos|de|del|la|el|los|las|un|una|unas|unos|poco|rato|como|parecido|parecida|a|al|para|por|favor|en|plan|tipo|estilo|escuchar|oir|me|apetece|venga|y|con) (?=\S)/g, ' ').replace(/ (pon|ponme|quiero|dame|algo|mas|musica|canciones|de|del|la|el|como|a|para) (?=\S)/g, ' ').trim(); if (lim.length > 2) { const a = await artistaDz(lim); if (a && (norm(a.name) === norm(lim) || Lyrics.same(a.name, lim)) && a.nb_fan > 200) art = { n: a.name, id: a.id }; } }
     if (art?.id) {
       const top = ((await dz(`artist/${art.id}/top?limit=40`))?.data || []).map(dzSong);
-      if (como_) { const r = this.elige((await Similar.radio(art.id, 50)).filter(s => norm(s.artist) !== norm(art.n)), 6); return dice('parecidas', { l: r, titulo: 'En la onda de ' + art.n }, `${abre}, gente que suena parecido a «${art.n}». ${con(r)}`); }
-      const l = this.elige([...barajar(mio ? mio.its : [], Math.random).slice(0, 3), ...barajar(top.slice(0, 12), Math.random)], 6, 9); return dice('artista', { l, titulo: 'Un rato con ' + art.n }, l.length ? `${abre}, un rato con «${art.n}». Empiezo con «${this.di(l[0])}».` : '');
+      if (como_) { const r = this.elige((await Similar.radio(art.id, 50)).filter(s => norm(s.artist) !== norm(art.n)), this.N + 1); return dice('parecidas', { l: r, titulo: 'En la onda de ' + art.n }, `${abre}, gente que suena parecido a «${art.n}». ${con(r)}`); }
+      const l = this.elige([...barajar(mio ? mio.its : [], Math.random).slice(0, 3), ...barajar(top.slice(0, 12), Math.random)], this.N + 1, 9); return dice('artista', { l, titulo: 'Un rato con ' + art.n }, l.length ? `${abre}, un rato con «${art.n}». Empiezo con «${this.di(l[0])}».` : '');
     }
     // género, ánimo, época: de las listas públicas de Deezer, con preferencia por los artistas que ya escuchas
     // cada lista suelta es del gusto de quien la hizo; las canciones que se repiten en varias son las que de verdad pegan
@@ -171,7 +175,7 @@ const DJ = {
     let ps = await busca_(q); if (ps.length < 3 && G) ps = [...ps, ...await busca_(G[1])]; if (ps.length < 3 && M) ps = [...ps, ...await busca_(M[1])]; if (!ps.length) return null;
     const m = new Map(), mis = new Set(artistas().map(a => a.k)), rs = await Promise.all(ps.slice(0, 9).map(p => dz(`playlist/${p.id}/tracks?limit=100`)));
     for (const r of rs) for (const k of new Set((r?.data || []).map(x => this.k(dzSong(x))))) { const x = r.data.find(y => this.k(dzSong(y)) === k), e = m.get(k) || { s: dzSong(x), n: 0, r: x.rank || 0 }; e.n++; m.set(k, e); }
-    const l = this.elige(orden([...m.values()], e => e.n + (mis.has(norm(Lyrics.cleanArtist(e.s.artist))) ? 0.8 : 0) + e.r / 1.6e6 + Math.random() * 0.7).map(e => e.s), 6); if (l.length < 3) return null;
+    const l = this.elige(orden([...m.values()], e => e.n + (mis.has(norm(Lyrics.cleanArtist(e.s.artist))) ? 0.8 : 0) + e.r / 1.6e6 + Math.random() * 0.7).map(e => e.s), this.N + 1); if (l.length < 3) return null;
     const que = [G?.[2], M?.[2]].filter(Boolean).join(' ') || (dec ? 'algo de esa época' : 'algo así'); return dice('pedido', { l, titulo: t.charAt(0).toUpperCase() + t.slice(1) }, `${abre}, ${que}. ${con(l)}`);
   },
 

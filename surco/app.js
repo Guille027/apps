@@ -268,9 +268,9 @@ async function load(autoplay) {
 }
 /** Una canción que va dentro de una mezcla del DJ: si ya suena esa mezcla se salta dentro de ella; si no, se pone */
 function ponTramo(q, { set, i }, autoplay) {
-  const m = set.marcas[i], ya = P.tramo && P.tramo.set === set && P.tramo.suena === audio.src; P.puesta = q.key; P.modo = 'Mezcla';
-  if (ya) { P.tramo.i = i; audio.currentTime = m.limpio; if (autoplay) audio.play().catch(() => {}); }
-  else { setPlayIcon('loading'); vigila(q.key); abreTramo(q, set, i, i ? m.limpio : 0, autoplay); }
+  const m = set.marcas[i], ya = P.tramo && P.tramo.set === set && P.tramo.suena === audio.src, sigue = i && P.dir === 1 && P.puesta === set.marcas[i - 1].k, en = sigue ? m.salto ?? m.limpio : i ? m.limpio : 0; P.puesta = q.key; P.modo = 'Mezcla';   // al pasar a mano se va a la transición, no se la salta
+  if (ya) { const t = audio.currentTime; P.tramo.i = i; if (!sigue || t < en || t > m.t) audio.currentTime = sigue && t > m.t ? m.limpio : en; if (autoplay) audio.play().catch(() => {}); }
+  else { setPlayIcon('loading'); vigila(q.key); abreTramo(q, set, i, en, autoplay); }
   updateNow(); DJ.sigue(); warmNext();
 }
 function abreTramo(q, set, i, en, suena, url) {

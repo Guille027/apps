@@ -11,11 +11,12 @@ async function puerta(aviso) {
     $('#gCam').textContent = nueva ? 'Ya tengo cuenta' : 'Tengo una invitación'; $('#gPas').autocomplete = nueva ? 'new-password' : 'current-password';
   };
   pinta(); $('#gateErr').textContent = aviso || '';
-  const estado = () => { const s = surco.srv(); $('#gEst').textContent = s.base ? '' : s.hay ? 'No se puede conectar con el servidor' : 'El servidor todavía no está en marcha. De momento puedes usarla con tus archivos.'; };
+  // sin servidor no se puede entrar: entonces lo primero es usarla con lo que tengas
+  const estado = () => { const s = surco.srv(), no = !s.hay && !nueva; g.classList.toggle('sinS', no); $('#gSolo').className = no ? 'bt pri ancho' : 'lnk'; $('#gSolo').textContent = no ? 'Usar con mi música' : 'Usar sin cuenta'; $('#gEst').textContent = s.base || no ? '' : 'Ahora mismo no hay conexión con el servidor. Puedes probar otra vez en un rato.'; }; estado();
   surco.conecta().then(estado);
   await new Promise(fin => {
     const sale = () => { g.classList.add('hidden'); fin(); };
-    $('#gCam').onclick = () => { nueva = !nueva; pinta(); };
+    $('#gCam').onclick = () => { nueva = !nueva; pinta(); estado(); };
     $('#gSolo').onclick = () => { surco.setSolo(true); sale(); };
     $('#gForm').onsubmit = async e => {
       e.preventDefault(); const b = $('#gateGo'); if (b.disabled) return; b.disabled = true; $('#gateErr').textContent = '';
@@ -31,7 +32,7 @@ async function puerta(aviso) {
 }
 
 /** El dibujo de la entrada: medio disco enorme con la aguja puesta */
-const gateArte = `<svg viewBox="0 0 390 300" preserveAspectRatio="xMidYMax slice"><rect width="390" height="300" fill="#E9512E"/><circle cx="150" cy="320" r="262" fill="#141110"/><g fill="none" stroke="#2e2927" stroke-width="2"><circle cx="150" cy="320" r="248"/><circle cx="150" cy="320" r="234"/><circle cx="150" cy="320" r="220"/><circle cx="150" cy="320" r="206"/><circle cx="150" cy="320" r="192"/><circle cx="150" cy="320" r="178"/><circle cx="150" cy="320" r="164"/><circle cx="150" cy="320" r="150"/><circle cx="150" cy="320" r="136"/></g><circle cx="150" cy="320" r="112" fill="#F6E7CE"/><circle cx="150" cy="320" r="72" fill="#F3B23C"/><circle cx="150" cy="320" r="9" fill="#141110"/><path d="M330 40v104c0 26-8 40-24 58l-38 42" fill="none" stroke="#F6E7CE" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M276 222l22 20-34 38-24-22z" fill="#1F2A44"/><circle cx="330" cy="48" r="34" fill="#1F2A44"/><circle cx="330" cy="48" r="14" fill="#F6E7CE"/></svg>`;
+const gateArte = `<svg viewBox="0 0 390 300" preserveAspectRatio="xMidYMax slice"><rect width="390" height="300" fill="#E9512E"/><circle cx="150" cy="320" r="262" fill="#141110"/><g fill="none" stroke="#2e2927" stroke-width="2"><circle cx="150" cy="320" r="248"/><circle cx="150" cy="320" r="234"/><circle cx="150" cy="320" r="220"/><circle cx="150" cy="320" r="206"/><circle cx="150" cy="320" r="192"/><circle cx="150" cy="320" r="178"/><circle cx="150" cy="320" r="164"/><circle cx="150" cy="320" r="150"/><circle cx="150" cy="320" r="136"/></g><circle cx="150" cy="320" r="112" fill="#F6E7CE"/><circle cx="150" cy="320" r="72" fill="#F3B23C"/><circle cx="150" cy="320" r="9" fill="#141110"/><path d="M330 92v62c0 26-8 40-24 58l-32 34" fill="none" stroke="#F6E7CE" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M282 224l22 20-34 38-24-22z" fill="#1F2A44"/><circle cx="330" cy="96" r="31" fill="#1F2A44"/><circle cx="330" cy="96" r="12" fill="#F6E7CE"/></svg>`;
 
 /** Instalada en el iPhone: iOS a veces da una altura sin contar la barra de estado, y todo queda subido.
  *  Se coge la mayor altura fiable: la de la ventana, la de 100vh o la de la pantalla entera. */
@@ -68,7 +69,7 @@ document.addEventListener('dblclick', e => e.preventDefault());
   if (!instalada && /iPhone|iPad/.test(navigator.userAgent)) $('#gIns').classList.remove('hidden');
   if (!surco.yo() && !surco.solo()) await puerta();
   else surco.conecta();
-  CFG = surco.cfgGet(); pintaTinte();
+  CFG = surco.cfgGet(); pintaTinte(); Disco.imagen();
   paintModes();
   await reload();
   router.go('home');

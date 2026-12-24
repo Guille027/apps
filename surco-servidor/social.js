@@ -109,4 +109,5 @@ async function rutas(p, post, q, yo, cuerpo, frena) {
   if (p === '/api/mensajes') { frena('me:' + yo, 60, 60000); const b = await cuerpo(500000); return manda(yo, String(b.con || ''), b); }
   return null;
 }
-module.exports = { rutas, une, borrar, copia, restaurar };
+const foto = u => (S.perfil[u] || {}).foto || null;
+module.exports = { rutas, une, borrar, copia, restaurar, cancion, txt, amigos, foto };

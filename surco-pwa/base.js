@@ -9,7 +9,9 @@ const norm = Lyrics.norm;
 const fmt = s => { if (!isFinite(s) || s <= 0) return '0:00'; s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const larga = s => { s = Math.round(s / 60); return s < 60 ? s + ' min' : Math.floor(s / 60) + ' h' + (s % 60 ? ' ' + (s % 60) + ' min' : ''); };
 const mil = n => Number(n).toLocaleString('es-ES', { useGrouping: 'always' });
-const nc = n => mil(n) + (n === 1 ? ' canción' : ' canciones');
+const nc = n => mil(n) + (n === 1 ? '\u00a0canción' : '\u00a0canciones');
+/** Un nombre que no se parte entre dos líneas */
+const nb = s => String(s).length < 22 ? String(s).replace(/ /g, '\u00a0') : String(s);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const el = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; };
 const quieto = matchMedia('(prefers-reduced-motion: reduce)');
@@ -46,9 +48,10 @@ function lcv(l, cls = '') {
   if (l.name === 'Favoritas') return `<span class="cv fav ${cls}">${ic('heart', true)}</span>`;
   return mosaic(l.ids.slice(0, 40).map(i => BY.get(i)?.cover), l.name, cls);
 }
-const discoSvg = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="49.500" fill="#0d0c0c"/><g fill="none" stroke="#2b2929" stroke-width=".7"><circle cx="50" cy="50" r="46"/><circle cx="50" cy="50" r="42.500"/><circle cx="50" cy="50" r="39"/><circle cx="50" cy="50" r="35.500"/><circle cx="50" cy="50" r="32"/><circle cx="50" cy="50" r="28.500"/><circle cx="50" cy="50" r="25"/></g><circle cx="50" cy="50" r="18" fill="var(--p)"/><circle cx="50" cy="50" r="2" fill="#0d0c0c"/><path d="M50 4a46 46 0 0 1 32.500 13.500L64 36a20 20 0 0 0-14-6z" fill="#fff" fill-opacity=".1"/></svg>`;
 /** La funda con el disco asomando */
-const conDisco = cv => `<span class="conDisco"><span class="vin">${discoSvg}</span>${cv}</span>`;
+const conDisco = cv => `<span class="conDisco"><span class="vin"><i></i></span>${cv}</span>`;
+/** Funda dibujada con el título escrito encima */
+const cartel = (t, i) => { const p = Arte.PAL[i % 12]; return `<span class="cv cartel" style="background:${p[0]};color:${p[1]}">${Arte.cartel(i)}<b>${esc(t)}</b></span>`; };
 const disquito = (url, nombre, gira) => `<span class="disquito ${gira ? 'gira' : ''}">${cover(url, nombre)}</span>`;
 
 /** De un dibujo, el primero de sus colores que no sea crema */
@@ -66,7 +69,9 @@ const tinteDe = (url, nombre) => url ? Tinte.deUrl(url) : Promise.resolve(tinteP
 // ============================================================ hojas: suben desde abajo y se quitan tirando de ellas
 let hojaOn = null;
 /** El color de lo que hay detrás: el disco si estás en el reproductor, o el de la página */
-const tinteAqui = () => (!$('#now').classList.contains('off') && P.tinte) || router.tinte || P.tinte || Tinte.BASE;
+const tinteAqui = () => (!$('#now').classList.contains('off') && P.tinte) || router.tinte || null;
+/** Tiñe un elemento con el color de un disco o, si no hay ninguno, con el de la casa. En Ajustes se puede dejar uno fijo */
+function tine(e, t) { t = CFG.tinte || t; Tinte.pon(e, t || Tinte.BASE); e.classList.toggle('casa', !t); }
 function abreHoja(h) { tine(h, tinteAqui()); if (hojaOn && hojaOn !== h) hojaOn.classList.remove('on'); hojaOn = h; h.style.transform = ''; void h.offsetHeight; h.classList.add('on'); $('#velo').classList.add('on'); }
 function cierraHoja() { if (!hojaOn) return; hojaOn.style.transform = ''; hojaOn.classList.remove('on'); hojaOn = null; $('#velo').classList.remove('on'); }
 /** Tirar hacia abajo para cerrar. «puede» dice si en ese punto se puede tirar */

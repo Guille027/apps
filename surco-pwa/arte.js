@@ -30,7 +30,18 @@ const Arte = (() => {
     const h = num(semilla), p = pal(semilla, o);
     return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${FIG[(o.fig ?? (h >>> 8)) % FIG.length](p, h)}</svg>`;
   }
-  return { svg, PAL, FIG, num, pal };
+  /** Losas de los géneros y carteles: el dibujo entra por arriba a la derecha y se sale por el borde; abajo a la izquierda queda sitio para el nombre */
+  const ESQ = [
+    ([a, b, c]) => C(140, 40, 56, c) + aros(140, 40, [50, 44, 38, 32], a, 1.6) + C(140, 40, 23, b) + C(140, 40, 4, a),
+    ([a, b, c]) => aros(170, 0, [22, 37, 52, 67, 82], b, 7.500) + C(170, 0, 14, c),
+    ([a, b, c, d]) => C(120, 32, 31, b) + C(153, 32, 31, c) + `<path d="M136.500 5.750a31 31 0 0 1 0 52.500a31 31 0 0 1 0-52.500z" fill="${d}"/>`,
+    ([a, b, c]) => [26, 54, 72, 40, 60, 22].map((h, i) => `<rect x="${90 + i * 14}" y="${42 - h / 2}" width="9" height="${h}" rx="4.500" fill="${i === 2 ? c : b}"/>`).join(''),
+    ([a, b, c, d]) => `<path d="M86 0a42 42 0 0 0 84 0z" fill="${b}"/><path d="M107 0a21 21 0 0 0 42 0z" fill="${d}"/><path d="M170 46v58h-29a29 29 0 0 1 29-58z" fill="${c}"/>`,
+    ([a, b, c]) => { let s = ''; for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) { const q = Math.hypot(i - 4.4, j - 0.8); s += C(90 + i * 16, 9 + j * 16, Math.max(1.3, 7.4 - q * 1.65).toFixed(1), q < 1.3 ? c : b); } return s; },
+  ];
+  const esquina = (i, vb) => `<svg viewBox="${vb}" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">${ESQ[(i + Math.floor(i / 6)) % ESQ.length](PAL[i % 12])}</svg>`;
+  const losa = i => esquina(i, '0 0 170 104'), cartel = i => esquina(i, '62 0 108 108');
+  return { svg, losa, cartel, PAL, FIG, num, pal };
 })();
 
 /** Color de una portada: tono (h) y viveza (k, de 0 a 1). Con eso salen todos los colores de la página (style.css). */
@@ -59,7 +70,7 @@ const Tinte = (() => {
     const g = [mejor, (mejor + 1) % H, (mejor + H - 1) % H], suma = a => g.reduce((s, b) => s + a[b], 0), N = suma(cuantos);
     if (!N) return { h: BASE.h, k: 0 };
     const h = arregla((Math.atan2(suma(vy), suma(vx)) * 180 / Math.PI + 360) % 360), C = suma(cro) / N, parte = N / (n * n);
-    let k = Math.min(1, C / 0.1) * Math.min(1, Math.max(0.12, parte / 0.14)); if (h > 46 && h < 100 && k > 0.3) k = Math.max(k, 0.92);   // un marrón apagado se lleva a ocre
+    let k = Math.min(1, C / 0.085) * Math.min(1, Math.max(0.12, parte / 0.11)); if (h > 46 && h < 100 && k > 0.3) k = Math.max(k, 0.92);   // un marrón apagado se lleva a ocre
     return { h: Math.round(h), k: +k.toFixed(2) };
   }
   function deUrl(url) {

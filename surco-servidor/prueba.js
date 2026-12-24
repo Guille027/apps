@@ -51,6 +51,42 @@ const pide = async (r, o = {}) => { const x = await fetch(B + r, { method: o.b ?
   await S(e.token, '/api/amigos/ajustes', { comparte: false }); assert.equal((await S(a.token, '/api/amigos')).j.amigos.find(x => x.id === id).ult, undefined);
   await S(o3.token, '/api/amigos/quitar', { id: 'gille' }); assert.equal((await S(a.token, '/api/amigos')).j.amigos.length, 1);
   assert.equal(D.copia().social.S.am.gille[id] > 0, true); assert.equal(Object.keys(D.copia().social.mensajes).length, 1);
+  // ---------- listas entre varios
+  const J = (t, x) => S(t, '/api/juntos', { tengo: x || {} }).then(r => r.j);
+  let l = (await S(a.token, '/api/juntos/lista', { nombre: 'Viaje', con: [id, 'leo', '__proto__'], canciones: [{ song: 'Uno', artist: 'A' }, { song: 'uno', artist: 'a' }, { song: 'Dos', artist: 'B' }] })).j;
+  assert.equal(l.canciones.length, 2, 'sin repetidas'); assert.deepEqual(l.esperan.map(x => x.id), [id], 'solo se invita a amigos');
+  assert.equal((await S(e.token, '/api/juntos/cambia', { id: l.id, mas: [{ song: 'X' }] })).c, 404, 'sin aceptar no se toca');
+  let t = await J(e.token); assert.equal(t.listas.length, 0); assert.equal(t.invitan[0].nombre, 'Viaje');
+  await S(e.token, '/api/juntos/responde', { id: l.id, si: true }); t = await J(e.token); assert.equal(t.listas[0].canciones.length, 2);
+  const [k1, k2] = t.listas[0].canciones.map(x => x.k);
+  l = (await S(e.token, '/api/juntos/cambia', { id: l.id, mas: [{ song: 'Tres', artist: 'C', cover: 'javascript:1' }], quita: [k1], orden: ['c|tres', k2] })).j;
+  assert.deepEqual(l.canciones.map(x => x.k), ['c|tres', k2]); assert.equal(l.canciones[0].de, id); assert(!l.canciones[0].cover);
+  t = await J(a.token, { [l.id]: l.v }); assert.deepEqual(t.listas[0], { id: l.id, v: l.v }, 'si no ha cambiado, no se manda entera');
+  assert.equal((await S(o3.token, '/api/juntos/cambia', { id: l.id, nombre: 'Mía' })).c, 404);
+  await S(e.token, '/api/juntos/sal', { id: l.id }); assert.equal((await J(e.token)).listas.length, 0); assert.equal((await J(a.token)).listas[0].miembros.length, 1);
+  // ---------- fusión
+  const bib = (n, d) => ({ cambios: { songs: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [n + i, { song: i < 10 ? 'Común ' + i : `${n} ${i}`, artist: i < 20 ? 'Los Dos ' + (i % 5) : `${n} grupo ${i % 9}`, u: 9 }])), plays: { [d]: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [n + i, 50 - i])) } } });
+  await S(a.token, '/api/sinc', bib('ga', 'd1')); await S(e.token, '/api/sinc', bib('ev', 'd2'));
+  assert.equal((await S(a.token, '/api/juntos/fusion', { con: ['leo'] })).c, 400);
+  let f = (await S(a.token, '/api/juntos/fusion', { con: [id] })).j; assert.equal(f.canciones.length, 0, 'hasta que no acepta, no se mezcla nada');
+  assert.equal((await S(a.token, '/api/juntos/fusion', { con: [id] })).j.id, f.id, 'con la misma gente, la misma fusión');
+  t = await J(e.token); assert.equal(t.invitan[0].t, 'fusion'); await S(e.token, '/api/juntos/responde', { id: f.id, si: true });
+  f = (await J(a.token)).fusiones[0]; assert(f.canciones.length > 30); assert(f.n > 20 && f.n <= 100, 'parecido ' + f.n); assert(f.canciones.filter(c => c.de.length === 2).length >= 8); assert(['gille', id].every(u => f.canciones.some(c => c.de.length === 1 && c.de[0] === u))); assert(f.parejas[0].comun[0].startsWith('Los Dos'));
+  // ---------- jam
+  require('./yt').find = async (x) => x === 'Mala' ? null : V;
+  const jm = (tk, b) => S(tk, '/api/jam/orden', b).then(r => ({ ...r.j, c: r.c })), mira = (tk, i, v) => S(tk, `/api/jam?id=${i}&v=${v}`).then(r => r.j);
+  let j = (await S(a.token, '/api/jam/nueva', { con: [id], canciones: [{ song: 'Mala' }, { song: 'S1', secs: 200 }, { song: 'S2' }] })).j; assert.equal(j.cola.length, 3);
+  assert.equal((await S(o3.token, '/api/jam/entra', { id: j.id })).c, 403, 'sin ser amigo hace falta el código');
+  assert.equal((await S(o3.token, '/api/jam/entra', { codigo: j.codigo.toLowerCase() })).j.gente.length, 2);
+  assert.equal((await J(e.token)).invitan.find(x => x.t === 'jam').de.id, 'gille'); await S(e.token, '/api/jam/entra', { id: j.id });
+  await new Promise(r => setTimeout(r, 150)); j = await mira(e.token, j.id, 0); assert.equal(j.cola[j.pos].song, 'S1', 'la que no se encuentra se salta'); assert(j.suena && !j.prepara && j.cola[1].video === V);
+  const esp = mira(o3.token, j.id, j.v), t0 = Date.now(); await new Promise(r => setTimeout(r, 120)); await jm(e.token, { id: j.id, a: 'pausa' }); const vio = await esp; assert(!vio.suena && Date.now() - t0 < 2000, 'los demás se enteran al momento');
+  await jm(a.token, { id: j.id, a: 'solo', solo: true }); assert.equal((await jm(e.token, { id: j.id, a: 'sigue' })).c, 403); j = await jm(e.token, { id: j.id, a: 'mete', canciones: [{ song: 'De Eva' }], ya: true }); assert.equal(j.cola[2].song, 'De Eva');
+  await jm(a.token, { id: j.id, a: 'pasa', n: 1 }); await new Promise(r => setTimeout(r, 60)); j = await mira(a.token, j.id, 0); assert.equal(j.cola[j.pos].song, 'De Eva');
+  await Promise.all([1, 2].map(() => jm(o3.token, { id: j.id, a: 'acaba', i: j.cola[j.pos].i }))); await new Promise(r => setTimeout(r, 60)); j = await mira(a.token, j.id, 0); assert.equal(j.cola[j.pos].song, 'S2', 'aunque avisen dos a la vez, solo pasa una');
+  await jm(a.token, { id: j.id, a: 'acaba', i: j.cola[j.pos].i }); j = await mira(a.token, j.id, 0); assert(!j.suena); await jm(e.token, { id: j.id, a: 'mete', canciones: [{ song: 'Otra' }] }); await new Promise(r => setTimeout(r, 60)); j = await mira(a.token, j.id, 0); assert(j.suena && j.cola[j.pos].song === 'Otra', 'al añadir tras acabarse, sigue');
+  await jm(a.token, { id: j.id, a: 'echa', u: 'leo' }); assert((await mira(o3.token, j.id, 0)).fuera); const ult = mira(e.token, j.id, (await mira(e.token, j.id, 0)).v); await jm(a.token, { id: j.id, a: 'sal' }); assert((await ult).fuera, 'si se va quien la empezó, se acaba');
+  assert.equal(Object.keys(D.copia().juntos.fusiones).length, 1);
   // freno de contraseñas
   let c; for (let i = 0; i < 14; i++) c = (await pide('/api/entrar', { b: { nombre: 'gille', pass: 'mal' } })).c; assert.equal(c, 429);
   const copia = JSON.parse(JSON.stringify(D.copia())); assert(copia.bibliotecas.gille.st.songs.x); D.restaurar(copia);

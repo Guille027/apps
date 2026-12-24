@@ -1,6 +1,6 @@
 // Servidor de Surco: cuentas, listas sincronizadas y audio para la app web.
 const http = require('http'), https = require('https'), fs = require('fs'), path = require('path');
-const D = require('./datos'), social = require('./social'), audio = require('./audio'), yt = require('./yt');
+const D = require('./datos'), social = require('./social'), audio = require('./audio'), yt = require('./yt'), juntos = require('./juntos');
 const VERSION = require('./package.json').version;
 
 const ORIGENES = (process.env.SURCO_ORIGENES || 'https://guille027.github.io').split(',').map(s => s.trim());
@@ -75,7 +75,7 @@ async function rutas(req, res) {
     res.setHeader('Access-Control-Max-Age', '86400');
   }
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION });
+  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam'], t: Date.now() });
 
   const ip = ipDe(req);
   if (p.startsWith('/api/audio/') && ['GET', 'HEAD'].includes(req.method)) {
@@ -140,6 +140,8 @@ async function rutas(req, res) {
   if (p === '/api/yt/preparar') { const v = q.get('v'); if (!VIDEO.test(v || '')) throw D.error(400, 'Vídeo incorrecto'); await audio.archivo(v); return json(res, { ok: true }); }
 
   if (yo.id && /^\/api\/(amigos|mensajes)/.test(p)) { const r = await social.rutas(p, post, q, yo.id, max => cuerpo(req, max), frena); if (r) return json(res, r); }
+
+  if (yo.id && /^\/api\/(juntos|jam)/.test(p)) { const r = await juntos.rutas(p, post, q, yo.id, max => cuerpo(req, max), frena); if (r) return json(res, r); }
 
   if (p.startsWith('/api/admin/')) {
     if (!yo.admin) throw D.error(403, 'Solo para el administrador');

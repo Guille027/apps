@@ -9,22 +9,24 @@ const hechos = new Map(), VIDEO = /^[\w-]{11}$/;
 const PAUSA = 0.9;   // lo que suena la canción sola antes de que entre la voz
 /** El volumen de la canción: baja en medio segundo, se queda abajo mientras habla y vuelve poco a poco */
 const curva = (a, b) => `volume='if(lt(t,${a}),1-0.8*max(0,(t-${(a - 0.5).toFixed(2)})/0.5),if(lt(t,${b}),0.2,min(1,0.2+0.8*(t-${b})/1.4)))':eval=frame`;
-const LIMPIA = 'aresample=44100,highpass=f=85,equalizer=f=220:t=q:w=1:g=2.5,equalizer=f=3400:t=q:w=1.2:g=2,acompressor=threshold=-20dB:ratio=3:attack=6:release=120:makeup=2';
+// quien ya tenía la voz de antes pasa a la buena sola, en cuanto se enciende el servidor (avisa en la ventana)
+if (V.puede && V.hay() && !V.buena()) setTimeout(() => V.instala(), 15000).unref();
+const LIMPIA_ = 'aresample=44100,highpass=f=85,equalizer=f=220:t=q:w=1:g=2.5,equalizer=f=3400:t=q:w=1.2:g=2,acompressor=threshold=-20dB:ratio=3:attack=6:release=120:makeup=2', BUENA = 'aresample=44100,highpass=f=70,equalizer=f=180:t=q:w=1:g=1.5,equalizer=f=5200:t=q:w=1.2:g=1.5,acompressor=threshold=-18dB:ratio=2.2:attack=8:release=140:makeup=1.6', limpia = () => V.buena() ? BUENA : LIMPIA_;
 
 async function hacer({ texto, video, quien }, id) {
   const wav = path.join(CAJA, id + '.wav'), tmp = path.join(CAJA, id + '.tmp'), out = path.join(CAJA, id + '.m4a');
   const [v, cancion] = await Promise.all([V.habla(texto, quien), video ? audio.archivo(video, true) : null]);
   fs.writeFileSync(wav, v.wav);
   try {
-    if (cancion) await ffmpeg(['-i', cancion, '-i', wav, '-filter_complex', `[1:a]${LIMPIA},adelay=${PAUSA * 1000}:all=1,pan=stereo|c0=c0|c1=c0[v];[0:a]aresample=44100,aformat=channel_layouts=stereo,${curva(PAUSA, PAUSA + v.secs)}[m];[m][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:level=0[o]`, '-map', '[o]', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-f', 'mp4', tmp]);
+    if (cancion) await ffmpeg(['-i', cancion, '-i', wav, '-filter_complex', `[1:a]${limpia()},adelay=${PAUSA * 1000}:all=1,pan=stereo|c0=c0|c1=c0[v];[0:a]aresample=44100,aformat=channel_layouts=stereo,${curva(PAUSA, PAUSA + v.secs)}[m];[m][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:level=0[o]`, '-map', '[o]', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-f', 'mp4', tmp]);
     // sin canción debajo: un poco de aguja sobre el vinilo, para que no suene a contestador
-    else await ffmpeg(['-i', wav, '-f', 'lavfi', '-t', String(v.secs + 1.2), '-i', 'anoisesrc=c=brown:a=0.02:r=44100', '-filter_complex', `[0:a]${LIMPIA},adelay=350:all=1,apad=pad_dur=0.8[v];[1:a]highpass=f=300,lowpass=f=6000,afade=t=in:d=0.3,afade=t=out:st=${(v.secs + 0.5).toFixed(2)}:d=0.7[r];[v][r]amix=inputs=2:duration=longest:normalize=0,pan=stereo|c0=c0|c1=c0[o]`, '-map', '[o]', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', '-f', 'mp4', tmp]);
+    else await ffmpeg(['-i', wav, '-f', 'lavfi', '-t', String(v.secs + 1.2), '-i', 'anoisesrc=c=brown:a=0.02:r=44100', '-filter_complex', `[0:a]${limpia()},adelay=350:all=1,apad=pad_dur=0.8[v];[1:a]highpass=f=300,lowpass=f=6000,afade=t=in:d=0.3,afade=t=out:st=${(v.secs + 0.5).toFixed(2)}:d=0.7[r];[v][r]amix=inputs=2:duration=longest:normalize=0,pan=stereo|c0=c0|c1=c0[o]`, '-map', '[o]', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', '-f', 'mp4', tmp]);
     fs.renameSync(tmp, out);
   } finally { fs.rmSync(wav, { force: true }); fs.rmSync(tmp, { force: true }); }
   return { id, habla: +(v.secs + (cancion ? PAUSA : 0.35)).toFixed(2), desde: cancion ? PAUSA : 0.35 };
 }
 function prepara(b) {
-  const texto = String(b.texto || '').replace(/[\u0000-\u001f<>{}\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 420), video = VIDEO.test(b.video || '') ? b.video : null, quien = +b.quien === 0 ? 0 : 1;
+  const texto = String(b.texto || '').replace(/[\u0000-\u001f<>{}\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 420), video = VIDEO.test(b.video || '') ? b.video : null, quien = Math.max(0, Math.min(9, Math.round(+b.quien || 0)));
   if (texto.length < 2) throw D.error(400, 'No hay nada que decir'); if (!V.hay()) throw D.error(409, 'El servidor aún no tiene la voz del DJ');
   const id = crypto.createHash('sha256').update(quien + '|' + video + '|' + texto).digest('hex').slice(0, 24); let h = hechos.get(id);
   if (!h) { h = { t: Date.now(), p: hacer({ texto, video, quien }, id) }; hechos.set(id, h); h.p.catch(e => { console.error('DJ: ' + e.message); hechos.delete(id); }); }
@@ -33,13 +35,13 @@ function prepara(b) {
 // ---------- una tanda entera ya mezclada: se encarga, se pregunta de vez en cuando y, cuando está, es un audio más
 function tanda(b) {
   const cs = (Array.isArray(b.canciones) ? b.canciones : []).slice(0, 12).map(c => ({ k: String(c.k || '').slice(0, 80), video: VIDEO.test(c.video || '') ? c.video : null, song: String(c.song || '').slice(0, 200), artist: String(c.artist || '').slice(0, 200) })).filter(c => c.k); if (cs.length < 2) throw D.error(400, 'Hacen falta al menos dos canciones');
-  const texto = String(b.texto || '').replace(/[\u0000-\u001f<>{}\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 420), quien = +b.quien === 0 ? 0 : 1, cuantas = Math.max(2, Math.min(7, +b.cuantas || cs.length)), fija = +b.fija === 2 ? 2 : 1, puente = b.puente && +b.puente.en >= 0 ? { en: Math.round(+b.puente.en * 1000) / 1000 } : null, id = crypto.createHash('sha256').update(JSON.stringify([3, puente, fija, cs.map(c => c.video || c.artist + '|' + c.song), texto, quien, cuantas])).digest('hex').slice(0, 24); let h = hechos.get(id);
+  const texto = String(b.texto || '').replace(/[\u0000-\u001f<>{}\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 420), quien = Math.max(0, Math.min(9, Math.round(+b.quien || 0))), cuantas = Math.max(2, Math.min(7, +b.cuantas || cs.length)), fija = +b.fija === 2 ? 2 : 1, puente = b.puente && +b.puente.en >= 0 ? { en: Math.round(+b.puente.en * 1000) / 1000 } : null, id = crypto.createHash('sha256').update(JSON.stringify([3, puente, fija, cs.map(c => c.video || c.artist + '|' + c.song), texto, quien, cuantas])).digest('hex').slice(0, 24); let h = hechos.get(id);
   if (!h) {
     h = { t: Date.now(), set: true, k: cs.map(c => c.k) }; hechos.set(id, h); const wav = path.join(CAJA, id + '.wav'), tmp = path.join(CAJA, id + '.tmp');
     h.p = (async () => {
       // se piden más de las que hacen falta para poder elegir las que casan; por las que tarden no se espera
       let listas = 0; const basta = cs.length > cuantas ? cuantas + 3 : 99, todas = cs.map(async c => { try { c.video = c.video || await yt.find(c.song, c.artist); const f = await Promise.race([audio.archivo(c.video, true), new Promise((_, x) => setTimeout(() => x(new Error('tarda')), 40000).unref())]); if (fs.statSync(f).size <= 16e6) { c.file = f; listas++; } } catch {} });
-      const [voz] = await Promise.all([texto && V.hay() ? V.habla(texto, quien).then(v => { fs.writeFileSync(wav, v.wav); return { file: wav, filtro: LIMPIA }; }).catch(() => null) : null,
+      const [voz] = await Promise.all([texto && V.hay() ? V.habla(texto, quien).then(v => { fs.writeFileSync(wav, v.wav); return { file: wav, filtro: limpia() }; }).catch(() => null) : null,
         Promise.race([Promise.all(todas), (async () => { await Promise.all(todas.slice(0, fija)); const t = Date.now(); while (listas < basta && (listas < cuantas || Date.now() - t < 12000)) await new Promise(r => setTimeout(r, 300)); })()])]);
       const r = await X.mezcla({ canciones: cs.filter(c => c.file).map(c => ({ k: c.k, file: c.file })), voz: cs[0].file ? voz : null, cuantas, puente, fija, sale: tmp }); fs.renameSync(tmp, path.join(CAJA, id + '.m4a')); h.r = { id, secs: r.secs, marcas: r.marcas, habla: r.habla, desde: r.desde, videos: Object.fromEntries(cs.filter(c => c.video).map(c => [c.k, c.video])) };
     })().catch(e => { console.error('DJ, tanda: ' + e.message); h.mal = true; setTimeout(() => { if (hechos.get(id) === h) hechos.delete(id); }, 60000).unref(); }).finally(() => { fs.rmSync(wav, { force: true }); fs.rmSync(tmp, { force: true }); });

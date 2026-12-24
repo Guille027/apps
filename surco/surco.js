@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '1.4.0';
+  const VERSION = '1.4.1';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -377,14 +377,15 @@ const surco = (() => {
       placed += ids.size - antes; toca('lists', x.id, { ids: [...ids] });
     }
     // lo de Spotify lleva su propia clave y se sustituye entero: repetir la importación no suma dos veces
-    const m = clave ? (o.history && Object.keys(o.history.t || {}).length ? S.st.plays[clave] = {} : {}) : S.st.plays[dev] = S.st.plays[dev] || {};
+    const m = clave ? {} : S.st.plays[dev] = S.st.plays[dev] || {};
     for (const [sk, a] of Object.entries((o.history && o.history.t) || {})) { const id = pon(sk, true); if (!id || !Array.isArray(a)) continue; if (a[0] > 0) m[id] = (m[id] || 0) + a[0]; if (a[1] > 0) S.st.recent[id] = Math.max(S.st.recent[id] || 0, a[1] < 1e11 ? a[1] * 1000 : a[1]); }
     // horas, días y combinaciones del historial importado
     const H = o.history || {}, h = clave ? { v: (S.st.hist[clave] || {}).v || 0, t: {}, d: {}, x: {} } : hist(), num = v => (+v > 0 ? +v : 0);
     for (const [sk, a] of Object.entries(H.t || {})) { const id = map[sk]; if (!id || !Array.isArray(a)) continue; const e = h.t[id] = h.t[id] || [0, 0, 0, 0, Array(24).fill(0), 0]; e[0] += num(a[0]); e[1] = Math.max(e[1], num(a[1])); e[2] += num(a[2]); e[3] = e[3] && num(a[3]) ? Math.min(e[3], num(a[3])) : e[3] || num(a[3]); (Array.isArray(a[4]) ? a[4] : []).slice(0, 24).forEach((n, i) => { e[4][i] += num(n); }); e[5] += num(a[5]); }
     for (const [k, a] of Object.entries(H.d || {})) if (/^\d{8}$/.test(k) && Array.isArray(a)) { const e = h.d[k] = h.d[k] || [0, 0]; e[0] += num(a[0]); e[1] += num(a[1]); }
     for (const [p, n] of Object.entries(H.x || {}).sort((a, b) => b[1] - a[1]).slice(0, 3000)) { const [a, b] = p.split('>').map(x => map[x]); if (a && b) h.x[a + '>' + b] = (h.x[a + '>' + b] || 0) + num(n); }
-    if (clave && Object.keys(h.t).length) { S.st.hist[clave] = h; S.otroHist = clave; }
+    const suma = x => Object.values(x || {}).reduce((a, b) => a + b, 0);
+    if (clave && suma(m) >= Math.max(1, suma(S.st.plays[clave]))) { S.st.plays[clave] = m; S.st.hist[clave] = h; S.otroHist = clave; }   // nunca se cambia un historial largo por uno más corto
     h.v = Math.max(Date.now(), h.v + 1); if (!clave) S.histNuevo = 1;
     guarda(); sincLuego(500); cambia();
     return { lists: nl, placed, added };

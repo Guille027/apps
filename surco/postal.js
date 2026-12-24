@@ -37,8 +37,8 @@ const Postal = (() => {
     async verso(i) {
       const q = P.cur, ls = Now.doc?.lines; if (!q || !ls?.[i]) return; let t = frase(ls[i]); if (t.length < 26 && ls[i + 1] && ls[i + 1].start - ls[i].end < 6) t += '\n' + frase(ls[i + 1]);
       const n = $('#now'), [c, x] = await lienzo(color(n, '--campo')), im = await trae(hd(q.cover)), { t: ti, a } = partes(q);
-      vinilo(x, W - 150, H - 330, 430, im || await dibujo(Arte.svg(q.song)), '#ee5530'); x.fillStyle = '#fff4e6'; const [s, r] = encaja(x, t, W - M * 2, 900, 176); r.forEach((l, k) => x.fillText(l, M, M + 60 + s * 0.8 + k * s * 0.98));
-      const y = M + 60 + r.length * s * 0.98 + 60; x.font = letra(46, 640, 'normal'); x.fillText(una(x, ti, W - M * 2), M, y + 40); x.font = letra(40, 480, 'normal'); x.globalAlpha = 0.82; x.fillText(una(x, a, W - M * 2), M, y + 94); x.globalAlpha = 1; firma(x, '#fff4e6'); ensena(c, 'verso', 'Compartir este verso');
+      vinilo(x, W - 130, H - 290, 420, im || await dibujo(Arte.svg(q.song)), '#ee5530'); x.fillStyle = '#fff4e6'; const [s, r] = encaja(x, t, W - M * 2, 900, 176); const n1 = renglones(x, t.split('\n')[0], W - M * 2).length, sep = t.includes('\n') ? s * 0.36 : 0; r.forEach((l, k) => x.fillText(l, M, M + 60 + s * 0.8 + k * s * 0.98 + (k >= n1 ? sep : 0)));
+      const y = M + 60 + r.length * s * 0.98 + sep + 60; x.font = letra(46, 640, 'normal'); const cr = renglones(x, ti, y > H - 900 ? W * 0.42 : W - M * 2).slice(0, 2); cr.forEach((l, k) => x.fillText(l, M, y + 40 + k * 54)); const ya = y + 40 + (cr.length - 1) * 54 + 54; x.font = letra(40, 480, 'normal'); x.globalAlpha = 0.82; x.fillText(una(x, a, y > H - 900 ? W * 0.42 : W - M * 2), M, ya); x.globalAlpha = 1; firma(x, '#fff4e6'); ensena(c, 'verso', 'Compartir la letra');
     },
     /** Tu semana: las horas, lo que más y con quién */
     async semana({ num, uni, d, top, ar }) {

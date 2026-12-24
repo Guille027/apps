@@ -42,7 +42,7 @@ document.addEventListener('load', e => { const i = e.target; if (i.tagName === '
 document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.nom) setTimeout(() => i.isConnected && cambiaFoto(i)); }, true);
 
 /** Funda cuadrada: la foto y, si no hay, un dibujo que sale del nombre */
-const fundaDJ = `<svg viewBox="12 4 120 120"><rect x="12" y="4" width="120" height="120" fill="#EE5530"/>${Arte.gato}</svg>`, fundaDJ0 = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#EE5530"/><circle cx="50" cy="50" r="44" fill="none" stroke="#1A0F0D" stroke-width="1.500"/><path d="M50 22v20M50 58v20" stroke="#1A0F0D" stroke-width="0"/><text x="50" y="39" text-anchor="middle" font-size="25" fill="#1A0F0D" style="font-weight:880;font-stretch:75%">MODO</text><text x="50" y="82" text-anchor="middle" font-size="31" fill="#F7E7CE" style="font-weight:880;font-stretch:75%">DJ</text></svg>`;
+const fundaDJ = `<svg viewBox="12 4 120 120"><rect x="-20" y="-30" width="200" height="200" fill="#EE5530"/>${Arte.gato}</svg>`, fundaDJ0 = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#EE5530"/><circle cx="50" cy="50" r="44" fill="none" stroke="#1A0F0D" stroke-width="1.500"/><path d="M50 22v20M50 58v20" stroke="#1A0F0D" stroke-width="0"/><text x="50" y="39" text-anchor="middle" font-size="25" fill="#1A0F0D" style="font-weight:880;font-stretch:75%">MODO</text><text x="50" y="82" text-anchor="middle" font-size="31" fill="#F7E7CE" style="font-weight:880;font-stretch:75%">DJ</text></svg>`;
 const cover = (url, nombre, cls = '', dentro = '') => `<span class="cv ${cls}">${url ? foto(url, nombre || '?') : nombre === 'Modo DJ' ? fundaDJ : Arte.svg(nombre || '?')}${dentro}</span>`;
 const cuadro = (ico, cls = '') => `<span class="cv icono ${cls}">${ic(ico)}</span>`;
 function mosaic(urls, nombre, cls = '') {
@@ -82,7 +82,7 @@ const cuerpo = (...a) => reparte(...a).s;
 /** Cabecera de listas, mixes y fusiones: a un lado el título y lo que se hace con ella; al otro, el dibujo hasta el borde */
 function partida({ t, art, datos = '', antes = '', debajo = '', acc = '', id, max = 44, pal }) {
   const an = Math.min(innerWidth, 560), ar = Math.min(an * 0.47, 220), s = cuerpo(t, an - 20 - ar - 16, max); art = art.replace(/<svg(?![^>]*preserveAspectRatio)(?![^>]*class="i)/g, '<svg preserveAspectRatio="xMidYMid slice"');
-  if (pal) { const c = Tinte.pareja(pal); art = art.replace(new RegExp(c.osc, 'gi'), c.campo); }   // el mismo color a los dos lados de la junta
+  if (pal) { const c = Tinte.pareja(pal); art = art.replace(new RegExp(c.osc, 'gi'), Tinte.sube(c.campo)); }   // un punto más claro que la cabecera: el dibujo se ve entero
   return `<div class="campo partida" style="--ar:${Math.round(ar)}px"><div class="izq">${antes}<h1 style="font-size:${s}px">${esc(t)}</h1><p class="datos">${datos}</p>${debajo}${acc}</div>${id ? `<button class="art" id="${id}" aria-label="Cambiar el nombre o la portada">${art}</button>` : `<div class="art">${art}</div>`}</div>`;
 }
 /** Funda dibujada con el título escrito encima */
@@ -108,7 +108,7 @@ let hojaOn = null;
 /** El color de lo que hay detrás: el disco si estás en el reproductor, o el de la página */
 const tinteAqui = () => (!$('#now').classList.contains('off') && P.tinte) || router.tinte || null;
 /** Tiñe un elemento con el color de un disco o, si no hay ninguno, con el de la casa. En Ajustes se puede dejar uno fijo */
-function tine(e, t) { t = CFG.tinte || t; Tinte.pon(e, t || Tinte.BASE); e.classList.toggle('casa', !t); }
+function tine(e, t) { t = CFG.tinte || t; Tinte.pon(e, t || Tinte.BASE); e.classList.toggle('casa', !t); if (e === document.body) { const m = $('#mini'); if (m) for (const x of ['h', 'k']) m.style.setProperty(`--${x}p`, e.style.getPropertyValue('--' + x)); } }
 function abreHoja(h) { tine(h, tinteAqui()); if (hojaOn && hojaOn !== h) hojaOn.classList.remove('on'); hojaOn = h; const enc = hayModal(); h.classList.toggle('encima', enc); $('#velo').classList.toggle('encima', enc); h.style.transform = ''; void h.offsetHeight; h.classList.add('on'); $('#velo').classList.add('on'); }
 function cierraHoja() { if (!hojaOn) return; hojaOn.style.transform = ''; hojaOn.classList.remove('on'); hojaOn = null; $('#velo').classList.remove('on'); }
 /** Tirar hacia abajo para cerrar. «puede» dice si en ese punto se puede tirar */

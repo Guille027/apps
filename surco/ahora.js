@@ -1,5 +1,9 @@
 // Surco web — la pantalla del tocadiscos: gestos, cola, letra y acordes.
 'use strict';
+/** Hay letras que traen «aquí (¡» como una sola palabra: se parte por el paréntesis */
+const sueltaCoro = l => l.words.some(w => /\S\s+\(/.test(w.text)) ? { ...l, words: l.words.flatMap(w => { const m = /^(.*\S)\s+(\(.*)$/.exec(w.text); return m ? [{ ...w, text: m[1] }, { ...w, text: m[2] }] : [w]; }) } : l;
+/** Los coros entre paréntesis van en su propia línea y más pequeños */
+const coro = (ws, i, cierra) => { const a = ws.findIndex(w => w.text.startsWith('(')), b = ws.findIndex((w, k) => k >= a && /\)\W*$/.test(w.text)); return a < 1 || b < 0 || b - a < 1 ? '' : !cierra && i === a ? '<span class="coro">' : cierra && i === b ? '</span>' : ''; };
 /** La misma portada, más grande */
 const hd = u => u ? u.replace(/\/(?:250x250|56x56)-/, '/500x500-').replace(/\/300x300bb/, '/600x600bb') : u;
 Disco.monta($('#giradiscos'));
@@ -20,9 +24,10 @@ addEventListener('resize', horizonte); setTimeout(horizonte, 400);
 function openNow(on) {
   const n = $('#now'); n.style.transform = ''; if (on && !P.cur) return;
   n.classList.toggle('off', !on); raiz.classList.toggle('conNow', on);
-  if (on) { horizonte(); updateTime(); Now.songChanged(true); }
+  if (on) { horizonte(); updateTime(); Now.songChanged(true); n.classList.toggle('pista1', !surco.ls.get('sabefunda', false)); }
 }
 $('#np').onclick = () => openNow(true); $('#nowClose').onclick = () => openNow(false);
+$('#npPrev').onclick = () => $('#bPrev').click(); $('#npNext').onclick = () => $('#bNext').click();
 $('#mPlay').onclick = $('#npPlay').onclick = $('#bPlay').onclick = () => { toque(); toggle(); };
 $('#mNext').onclick = $('#bNext').onclick = () => { toque(); next(false); };
 $('#bPrev').onclick = () => { toque(); prev(); };
@@ -31,7 +36,7 @@ $('#npVer').onclick = () => { if (!Now.doc?.lines?.length) return toast('Esta ca
 $('#npAdd').onclick = () => { const q = P.cur; if (!q || q.voz) return; toque(); const it = q.id ? BY.get(q.id) : mia(q); it ? enListas(it) : saveSong(q); };
 $('#nowFrom').onclick = () => { if (P.ir) { openNow(false); router.go(P.ir.page, P.ir.arg); } };
 $('#nowArtist').onclick = e => { const l = P.cur && !P.cur.voz ? artistas1(partes(P.cur).a) : [], va = n => { openNow(false); router.go('artistName', n); }; if (l.length > 1) menu(e, l.map(n => ({ label: n, icon: 'persona', run: () => va(n) })), 'Ver el artista'); else if (l[0]) va(l[0]); };
-$('#bMore').onclick = e => { const q = P.cur; if (!q || q.voz) return; const it = q.id && BY.get(q.id); songMenu(e, it ? { it } : { s: q }, { sinCola: true }); };
+$('#bMore').onclick = e => { const q = P.cur; if (!q || q.voz) return; const it = q.id && BY.get(q.id); songMenu(e, it ? { it } : { s: q }, { sinCola: true, extra: q.voz ? null : { label: $('#now').classList.contains('conFunda') ? 'Ver el tocadiscos' : 'Ver la portada', icon: $('#now').classList.contains('conFunda') ? 'disco' : 'portada', run: () => verFunda() } }); };
 $('#bShuffle').onclick = () => {
   toque(); if (P.jam && P.jam.modo('shuffle')) return; if (P.source === 'dj') return toast('Con el DJ el orden lo pone él');
   P.shuffle = !P.shuffle; if (!P.queue.length) return paintModes();
@@ -76,8 +81,7 @@ function paintModes() {
 })();
 
 /** Tocar el disco enseña la portada, y tocar la portada vuelve al disco */
-function verFunda(on = !$('#now').classList.contains('conFunda')) { $('#now').classList.toggle('conFunda', on); $('#npCara').innerHTML = ic(on ? 'disco' : 'portada'); $('#npCara').setAttribute('aria-label', on ? 'Ver el tocadiscos' : 'Ver la portada'); }
-$('#npCara').onclick = () => { toque(); verFunda(); };
+function verFunda(on = !$('#now').classList.contains('conFunda')) { $('#now').classList.toggle('conFunda', on); surco.ls.set('sabefunda', true); $('#now').classList.remove('pista1'); }
 // altavoces y auriculares: en iPhone sale el selector de siempre (AirPlay); en Android, el de Chromecast si hay alguno
 if (audio.webkitShowPlaybackTargetPicker) { $('#bAlt').classList.remove('hidden'); $('#bAlt').onclick = () => { toque(); audio.webkitShowPlaybackTargetPicker(); }; }
 else if (audio.remote && audio.remote.watchAvailability) { audio.remote.watchAvailability(si => $('#bAlt').classList.toggle('hidden', !si)).catch(() => {}); $('#bAlt').onclick = () => { toque(); audio.remote.prompt().catch(() => {}); }; }
@@ -102,7 +106,7 @@ function renderQueue() {
   const cur = P.cur, up = P.order.slice(P.pos + 1).map(i => P.queue[i]);
   const qi = (q, s, p) => `<div class="qi ${s ? 'cur playing' : ''}" data-p="${p}">${cover(q.cover, q.song, '', s ? '<span class="ondas"><i></i><i></i><i></i></span>' : '')}<span class="txt"><b>${esc(partes(q).t)}</b><small>${esc(partes(q).a)}</small></span>${s ? '' : `<span class="asa">${ic('asa')}</span>`}</div>`;
   if (!cur) { c.innerHTML = vacio('cola', 'No hay nada sonando', 'Pon una canción y aquí verás lo que viene después.'); return; }
-  c.innerHTML = `<div class="rotulito"><span>Sonando</span></div>${qi(cur, true, P.pos)}${up.length ? `<div class="rotulito"><span class="una">${P.label ? 'Siguiente en ' + esc(P.label) : 'Siguiente'}</span><button id="qVacia">Vaciar</button></div><div id="qUp">${up.slice(0, 200).map((q, k) => qi(q, false, P.pos + 1 + k)).join('')}</div>` : ''}${P.radio ? `<p class="nota" style="padding:14px 0">Al terminar seguirán sonando canciones parecidas.</p>` : ''}`;
+  c.innerHTML = `<div class="rotulito"><span>Sonando</span></div>${qi(cur, true, P.pos)}${up.length ? `<div class="rotulito"><span class="una">${P.label ? 'Siguiente en ' + esc(P.label) : 'Siguiente'}</span><button id="qVacia">Vaciar cola</button></div><div id="qUp">${up.slice(0, 200).map((q, k) => qi(q, false, P.pos + 1 + k)).join('')}</div>` : ''}${P.radio ? `<p class="nota" style="padding:14px 0">Al terminar seguirán sonando canciones parecidas.</p>` : ''}`;
   if ($('#qUp')) ordenable($('#qUp'), (a, b) => { const [x] = P.order.splice(P.pos + 1 + a, 1); P.order.splice(P.pos + 1 + b, 0, x); renderQueue(); warmNext(); });
 }
 $('#qList').addEventListener('click', e => {
@@ -164,7 +168,7 @@ const Now = {
     // con la duración se acierta con la versión, pero no se espera mucho por ella
     for (let i = 0; i < 12 && !(duracion() > 0); i++) await sleep(100);
     let d; try { d = await Lyrics.fetch(q.artist, q.song, duracion()); } catch { d = 'fallo'; }
-    if (gen !== this.gen) return; this.doc = d; this.render();
+    if (gen !== this.gen) return; this.doc = d && d.synced ? { ...d, lines: d.lines.map(sueltaCoro) } : d; this.render();
   },
   async loadChords() {
     const q = P.cur; if (!q) return;
@@ -203,7 +207,7 @@ const Now = {
       if (on && this.chords) this.place();
       const intro = on && this.chords ? this.chords.filter(c => c.start + .05 < d.lines[0].start).slice(-8) : [];
       box.innerHTML = (intro.length ? `<div class="intro">Intro: ${intro.map(c => this.name(c)).join('&ensp;')}</div>` : '')
-        + d.lines.map(l => `<div class="ly" data-l="${l.id}">${l.words.map((w, i) => { const cs = on && this.placed[l.id] && this.placed[l.id][i], j = pega(w.text, l.words[i + 1]?.text), v = i && pega(l.words[i - 1].text, w.text); return `${j && !v ? '<span class="nb">' : ''}<span class="w ${j ? 'p' : ''}">${cs ? `<i class="ch" data-c="${cs.map(c => c.start).join(',')}">${cs.map(c => this.name(c)).join(' ')}</i>` : ''}${esc(w.text)}</span>${v && !j ? '</span>' : ''}`; }).join('')}</div>`).join('')
+        + d.lines.map(l => `<div class="ly" data-l="${l.id}">${l.words.map((w, i) => { const cs = on && this.placed[l.id] && this.placed[l.id][i], j = pega(w.text, l.words[i + 1]?.text), v = i && pega(l.words[i - 1].text, w.text); return `${coro(l.words, i)}${j && !v ? '<span class="nb">' : ''}<span class="w ${j ? 'p' : ''}">${cs ? `<i class="ch" data-c="${cs.map(c => c.start).join(',')}">${cs.map(c => this.name(c)).join(' ')}</i>` : ''}${esc(w.text)}</span>${v && !j ? '</span>' : ''}${coro(l.words, i, true)}`; }).join('')}</div>`).join('')
         + `<div class="ajuste"><span>¿Va descompasada?</span><button data-aj="-0.5">Antes</button><button data-aj="0.5">Después</button></div>`;
       this.lin = $$('.ly', box).map(e => ({ e, w: $$('.w', e) }));
       this.tick(true);

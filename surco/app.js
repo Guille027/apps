@@ -399,7 +399,7 @@ function pintaFav() {
 const esLaQueSuena = r => { const q = P.cur; if (!q) return false; return r.it ? q.id === r.it.id : q.song === r.s.song && q.artist === r.s.artist; };
 function marcaSuena() {
   $$('.tr[data-i]').forEach(f => { const t = filaDe(f); if (t) f.classList.toggle('playing', esLaQueSuena(t.r)); });
-  for (const b of $$('[data-suena], [data-ponal]')) { const si = !!P.cur && raiz.classList.contains('suena') && P.source === (b.dataset.suena != null ? 'list:' + b.dataset.suena : 'album:' + b.dataset.ponal); if (b.classList.contains('sono') !== si) { b.classList.toggle('sono', si); b.innerHTML = ic(si ? 'pause' : 'play'); } }
+  for (const b of $$('[data-suena], [data-ponal]')) { const si = !!P.cur && raiz.classList.contains('suena') && P.source === (b.dataset.suena != null ? 'list:' + b.dataset.suena : 'album:' + b.dataset.ponal); if (b.classList.contains('sono') !== si) { b.classList.toggle('sono', si); b.innerHTML = si ? ONDAS + ic('pause') : ic('play'); } }
 }
 
 let arrastra = false;
@@ -559,7 +559,7 @@ function fila(r, i, ctx) {
   const it = r.it, s = r.s || it, ya = !it && !ctx.boton && mia(s), { t, a } = partes(s);
   return `<div class="tr ${esLaQueSuena(r) ? 'playing' : ''} ${ctx.sel ? 'elige ' + (ctx.sel.has(it.id) ? 'si' : '') : ''}" data-i="${i}"${it ? ` data-id="${esc(it.id)}"` : ''}>${ctx.sel ? `<span class="marca">${ic('check')}</span>` : ''}${ctx.puesto || ctx.num ? `<span class="puesto">${i + (ctx.desde || 1)}</span>` : ''}
     <button class="tt">${ctx.num ? '' : cover(s.cover, s.song, '', '<span class="ondas"><i></i><i></i><i></i></span>')}<span class="txt"><b>${esc(t)}</b>${ctx.num && norm(a) === norm(ctx.num) && !s.secs ? '' : `<small>${r.nueva ? '<span class="nva">Nueva</span>' : ''}${it && it.local ? ic('bajada') : ''}<span>${ctx.num && norm(a) === norm(ctx.num) ? fmt(s.secs) : esc((ctx.album && s.album) || a || 'Desconocido')}</span></small>`}</span></button>
-    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ctx.sinMas || (ya && Date.now() - (ya.added || 0) > 4000) ? '' : ya ? `<span class="ib ya">${ic('tengo')}</span>` : `<button class="ib" data-a="save" aria-label="Guardar">${ic('guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
+    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : (it && !ctx.marca) || ctx.sinMas ? '' : ya || it ? `<button class="ib ya" data-a="save" aria-label="Ya la tienes. Ver en qué listas">${ic('tengo')}</button>` : `<button class="ib" data-a="save" aria-label="Guardar">${ic('guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
 }
 const filaDe = f => { const c = f.closest('.tracks'), t = c && TT.get(c.id); return t && t.rows[+f.dataset.i] ? { ...t, i: +f.dataset.i, r: t.rows[+f.dataset.i] } : null; };
 /** Al acercarse al final se pintan más */
@@ -568,7 +568,7 @@ let largo = 0;   // cuándo se ha mantenido pulsado algo (para que al soltar no 
 document.addEventListener('click', e => {
   const f = e.target.closest('.tr[data-i]'), t = f && filaDe(f); if (!t || Date.now() - largo < 700) return;
   const { r, ctx, i } = t, a = e.target.closest('[data-a]')?.dataset.a;
-  if (a === 'save') { const ya = mia(r.s); return ya ? enListas(ya) : saveSong(r.s); } if (a === 'more') return songMenu(e, r, ctx); if (a === 'boton') return ctx.boton.f(r, i);
+  if (a === 'save') { const ya = r.it || mia(r.s); return ya ? enListas(ya) : saveSong(r.s); } if (a === 'more') return songMenu(e, r, ctx); if (a === 'boton') return ctx.boton.f(r, i);
   if (ctx.sel) return ctx.elige(r.it, f);
   if (!r.it) busco('s', r.s);
   if (esLaQueSuena(r) && P.puesta === P.cur?.key) return openNow(true);
@@ -595,13 +595,14 @@ document.addEventListener('click', e => {
 const cabDe = s => { const { t, a } = partes(s); return { cv: cover(s.cover, s.song), t, s: a || 'Desconocido' }; };
 function songMenu(e, r, ctx = {}) {
   const it = r.it || (r.s && mia(r.s)), s = r.s || it, q = () => it ? qFromItem(it) : qFromSong(s), fav = it && isFav(it.id), propia = ctx.list && listOf(ctx.list);
-  menu(e, [ctx.extra,
+  menu(e, [
     { label: fav ? 'Quitar de Favoritas' : 'Añadir a Favoritas', icon: 'heart', lleno: fav, run: () => alternaFav(it ? qFromItem(it) : s) },
     { label: 'Añadir a una lista', icon: 'alista', run: () => it ? enListas(it) : saveSong(s) },
     ...(ctx.sinCola ? [] : [{ label: 'Poner a continuación', icon: 'next', run: () => { addNext(q()); toast('Sonará a continuación'); } }, { label: 'Añadir a la cola', icon: 'cola', run: () => { addCola([q()]); toast('Añadida a la cola'); } }]),
     { label: 'Poner su radio', nota: 'Suena y siguen otras parecidas', icon: 'radio', run: () => playRadio({ song: s.song, artist: s.artist, cover: s.cover, video: it?.video || s.video }) },
     { label: 'Enviar a un amigo', icon: 'avion', run: () => mandaCancion({ ...s, video: it?.video || s.video }) },
     '-',
+    ctx.extra,
     { label: 'Ver el artista', icon: 'persona', run: () => { cierraTodo(); router.go('artistName', artistas1(s.artist)[0] || s.artist); } },
     { label: 'Ver el disco', icon: 'disco', run: () => verDisco(s) },
     it && it.cloud && { label: 'Descargar', nota: 'Para oírla sin internet', icon: 'down', run: () => downloadCloud(it) },
@@ -712,7 +713,7 @@ Pages.searchQ = async (q, token) => {
   if (token !== router.token) return null;
   const songs = (tr?.data || []).map(dzSong), artists = ar?.data || [], albums = (al?.data || []).filter(a => a.record_type !== 'single' || norm(a.title) !== norm(songs[0]?.song || ''));
   const topA = artists.filter(a => { const n = norm(a.name); return n && (n === nq || (nq.startsWith(n) && nq.length - n.length < 3)); }).sort((x, y) => (y.nb_fan || 0) - (x.nb_fan || 0))[0] || null, otrosA = artists.filter(a => a !== topA); let ys = null;
-  const filaA = a => `<button class="fila red" data-ar="${esc(a.name)}">${cover(a.picture_medium, a.name)}<span class="txt"><b>${esc(a.name)}</b><small>${mil(a.nb_fan || 0)} fans</small></span></button>`, filaD = a => `<button class="fila" data-al="${a.id}">${cover(a.cover_medium, a.title)}<span class="txt"><b>${esc(a.title)}</b><small>${a.record_type === 'album' ? '' : 'Sencillo, '}${esc(a.artist?.name || '')}</small></span></button>`;
+  const filaA = a => `<button class="fila red" data-ar="${esc(a.name)}">${cover(a.picture_medium, a.name)}<span class="txt"><b>${esc(a.name)}</b><small>${gente(a.nb_fan || 0)} fans</small></span></button>`, filaD = a => `<button class="fila" data-al="${a.id}">${cover(a.cover_medium, a.title)}<span class="txt"><b>${esc(a.title)}</b><small>${a.record_type === 'album' ? '' : 'Sencillo, '}${esc(a.artist?.name || '')}</small></span></button>`;
   const monta = () => {
     ttN = 100; let h = `<div class="filtros">${['Todo', 'Canciones', 'Discos', 'Artistas'].map((t, i) => `<button data-ver="${i}" class="${verDe === i ? 'on' : ''}" aria-pressed="${verDe === i}">${t}</button>`).join('')}</div>`; const sin = h.length;
     const deYt = n => { const r = (ys || []).slice(0, n).map(v => ({ s: { song: v.song, artist: v.artist, cover: v.thumb, video: v.id, secs: v.secs } })); return r.length ? bloque('Más versiones', trackTable(r, { play: i => playRadio(r[i].s) }).html, { sub: 'Directos, remezclas y lo que no está en los discos' }) : ''; };
@@ -721,8 +722,8 @@ Pages.searchQ = async (q, token) => {
     else if (verDe === 2) h += albums.map(filaD).join('');
     else if (verDe === 1) { const rows = songs.map(s => ({ s })); h += mio(20) + (rows.length ? bloque('En internet', trackTable(rows, { play: i => playRadio(rows[i].s) }).html) : '') + deYt(20); }
     else {
-      if (topA) h += `<button class="fila red mejor" data-ar="${esc(topA.name)}">${cover(topA.picture_medium, topA.name)}<span class="txt"><b class="rotulo">${esc(topA.name)}</b><small>Artista, ${mil(topA.nb_fan || 0)} fans</small></span>${ic('right')}</button>`;
-      h += mio(2, true); const ya = new Set(mios.slice(0, 2).map(i => norm(i.song))), rows = songs.filter(s => !ya.has(norm(s.song))).slice(0, 6).map(s => ({ s })); if (rows.length) h += bloque('Canciones', trackTable(rows, { play: i => playRadio(rows[i].s) }).html, songs.length > 6 ? { b: '<button data-ver="1">Ver todas</button>' } : {});
+      if (topA) h += `<button class="fila red mejor" data-ar="${esc(topA.name)}">${cover(topA.picture_medium, topA.name)}<span class="txt"><b class="rotulo">${esc(topA.name)}</b><small>Artista, ${gente(topA.nb_fan || 0)} fans</small></span>${ic('right')}</button>`;
+      h += mio(2, true); const ya = new Set(mios.slice(0, 2).map(i => norm(i.song))), rows = songs.filter(s => !ya.has(norm(s.song)) && !(mios.length && mia(s))).slice(0, 6).map(s => ({ s })); if (rows.length) h += bloque(mios.length ? 'Más canciones' : 'Canciones', trackTable(rows, { play: i => playRadio(rows[i].s) }).html, songs.length > 6 ? { b: '<button data-ver="1">Ver todas</button>' } : {});
       if (albums.length) h += bloque('Discos', tira(albums.slice(0, 10).map(a => fichaAlbum(a, a.artist?.name || '')).join('')), { b: '<button data-ver="2">Ver todos</button>' });
       if (otrosA.length) h += bloque(topA ? 'Más artistas' : 'Artistas', tira(otrosA.slice(0, 9).map(a => fichaArtista(a.name, a.picture_medium)).join(''), 'chica')); h += deYt(8);
     }
@@ -765,8 +766,9 @@ Pages.artist = async id => {
   busco('ar', { song: a.name, cover: a.picture_medium, id: a.id });
   const songs = (top?.data || []).map(dzSong), als = albums?.data || [], full = als.filter(x => x.record_type === 'album'), singles = als.filter(x => x.record_type !== 'album'), ano = x => String(x.release_date || '').slice(0, 4), src = 'artist:' + id;
   const mine = LIB.items.filter(i => Lyrics.same(Lyrics.cleanArtist(i.artist), a.name)), rows = songs.slice(0, 5).map(s => ({ s })), nuevo = [...als].sort((x, y) => String(y.release_date).localeCompare(String(x.release_date)))[0], foto = a.picture_big || a.picture_medium;
-  const tira1 = reparte(a.name, Math.min(innerWidth, 560) - 72, 66, 2);
-  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}</div><div class="campo artista"><h1 aria-label="${esc(a.name)}" style="font-size:${tira1.s}px">${tira1.l.map(x => `<span>${esc(x)}</span>`).join('')}</h1><p class="datos">${gente(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p>${mandos([['arRad', 'radio', 'Radio', false, true]])}</div>`;
+  const an1 = Math.min(innerWidth, 560), tira1 = reparte(a.name, an1 - 72, 66, 2), x1 = document.createElement('canvas').getContext('2d'); x1.font = `840 ${tira1.s}px SurcoE`;
+  const ancho1 = an1 - 36 - Math.max(...tira1.l.map(l => x1.measureText(l).width)) < 124;   // si al lado del nombre solo cabe un retal de foto, la franja va entera
+  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}</div><div class="campo artista"><h1 class="${ancho1 ? 'entera' : ''}" aria-label="${esc(a.name)}" style="font-size:${tira1.s}px">${tira1.l.map(x => `<span>${esc(x)}</span>`).join('')}</h1><p class="datos">${gente(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p>${mandos([['arRad', 'radio', 'Radio', false, true]])}</div>`;
   if (rows.length) html += bloque('Lo más escuchado', trackTable(rows, { puesto: true, album: true, play: i => play(songs.map(qFromSong), i, a.name, src) }).html);
   if (nuevo) html += bloque('Lo último', `<button class="grande" data-al="${nuevo.id}">${conDisco(cover(nuevo.cover_medium, nuevo.title))}<span class="txt"><b class="rotulo">${esc(nuevo.title)}</b><small>${nuevo.record_type === 'album' ? 'Disco' : 'Sencillo'} de ${ano(nuevo)}</small></span></button>`);
   if (mine.length) { const m = mine.slice(0, 4).map(it => ({ it })); html += bloque('En tu biblioteca', trackTable(m, { play: i => play(mine.map(qFromItem), i, a.name) }).html, mine.length > 4 ? { b: `<button id="arMias">Las ${mine.length}</button>` } : {}); }

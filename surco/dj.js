@@ -42,17 +42,25 @@ const DJ = {
   },
   ideas() {
     const h = new Date().getHours(), a = barajar(artistas().filter(x => x.p > 1).slice(0, 12), Math.random)[0]?.n, l = barajar(LIB.lists.filter(x => !x.album && x.ids.length > 9 && x.name !== 'Favoritas'), Math.random)[0]?.name;
-    return [h < 6 ? 'Algo tranquilo para dormir' : h < 12 ? 'Algo para espabilar' : h < 19 ? 'Algo para estudiar' : 'Algo para venirse arriba', a && 'Más de ' + a, 'Lo que hace tiempo que no pongo', l && 'De tu lista ' + l, 'Sorpréndeme'].filter(Boolean).slice(0, 5);
+    return [h < 6 ? 'Algo tranquilo para dormir' : h < 12 ? 'Algo para espabilar' : h < 19 ? 'Algo para estudiar' : 'Algo para venirse arriba', a && 'Más de ' + a, 'Lo que hace tiempo que no pongo', l && `De tu lista «${l}»`, 'Sorpréndeme'].filter(Boolean).slice(0, 5);
   },
   pinta() { raiz.classList.toggle('enDJ', this.on); if (this.on) { const b = this.bloques.get(P.cur?.bl); $('#nowFrom').textContent = b ? 'Modo DJ: ' + b.titulo.charAt(0).toLowerCase() + b.titulo.slice(1) : 'Modo DJ'; } },
   /** Lo que está diciendo, escrito como la letra: se enciende palabra a palabra según lo dice */
   subtitula() {
     const q = P.cur, t = q && (q.voz?.texto || q.dice || (q.djOk && q.dj)), hasta = q && (q.voz ? 1e9 : q.djOk ? q.djOk.habla + 0.6 : q.dice ? 9 : 0), si = !!t && this.on && P.puesta === q.key && audio.currentTime < hasta, n = $('#now'), c = $('#djDice');
     if (n.classList.contains('habla') !== si) n.classList.toggle('habla', si); if (!si) return;
-    if (c._t !== t) { c._t = t; c.innerHTML = limpiaDJ(t).split(' ').map(w => `<span>${esc(w)}</span>`).join(' '); c.scrollTop = 0; c._n = -1; this.pesos(c); }
+    if (c._t !== t) { c._t = t; c.innerHTML = limpiaDJ(t).split(' ').map(w => `<span>${esc(w)}</span>`).join(' '); c.scrollTop = 0; c._n = -1; this.pesos(c); this.paginas(c); }
     // sin voz se enseña entero, sin prisas; con voz, al ritmo al que habla (las comas y los puntos son pausas)
     const de = q.voz ? 0.15 : q.djOk?.desde || 0, a = q.voz ? q.voz.habla : q.djOk?.habla, f = a ? (audio.currentTime - de) / Math.max(1, a - de) : (audio.currentTime + 0.6) / 7, k = c._p.findIndex(x => x > f), m = k < 0 ? c.children.length : k;
-    if (m === c._n) return; c._n = m; [...c.children].forEach((e, i) => e.classList.toggle('ya', i <= m)); const e = c.children[Math.min(m, c.children.length - 1)]; if (e) c.scrollTop = Math.max(0, Math.round((e.offsetTop - c.firstElementChild.offsetTop) / 34) - 1) * 34;
+    if (m === c._n) return; c._n = m; const pg = c._g.findLastIndex(x => x <= Math.min(m, c.children.length - 1)), ini = c._g[Math.max(0, pg)], fin = c._g[pg + 1] ?? 1e9; [...c.children].forEach((e, i) => { e.classList.toggle('ya', i <= m); e.hidden = i < ini || i >= fin; });
+  },
+  /** Trozos que caben en tres renglones; si se puede, cada uno acaba en un punto o en una coma */
+  paginas(c) {
+    const ws = [...c.children], g = [0]; let ini = 0; c._g = g; if (!c.offsetWidth) { ws.forEach((w, i) => { if (i - ini >= 14) g.push(ini = i); }); return; }
+    while (ini < ws.length) {
+      ws.forEach((w, i) => { w.hidden = i < ini; }); const y = ws[ini].offsetTop; let f = ini; while (f < ws.length && ws[f].offsetTop < y + 80) f++; if (f >= ws.length) break;
+      let k = f; for (const re of [/[.!?]»?$/, /[,;:]$/]) { let b = f - 1; while (b > ini + 4 && !re.test(ws[b].textContent)) b--; if (b > ini + 4) { k = b + 1; break; } } g.push(ini = k);
+    }
   },
   pesos(c) { let s = 0; const p = [...c.children].map(e => { const w = e.textContent; s += w.length + 1 + (/[.!?]»?$/.test(w) ? 9 : /[,;:]$/.test(w) ? 4 : 0); return s; }); c._p = p.map(x => x / s); },
 

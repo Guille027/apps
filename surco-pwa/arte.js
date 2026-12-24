@@ -80,7 +80,7 @@ const Arte = (() => {
   const sello = i => `<svg viewBox="0 0 100 100" aria-hidden="true">${SELLO[i]()}</svg>`;
   /** La funda de las novedades: el día en que salieron, a lo grande */
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const fecha = (d, k) => { const p = PAL[k % PAL.length]; return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${C(82, 16, 40, p[2])}${C(82, 16, 26, p[3])}${C(82, 16, 3, p[0])}<text x="5" y="78" font-size="80" letter-spacing="-3" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="7" y="93" font-size="13.500" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></svg>`; };
+  const fecha = (d, k) => { const p = PAL[k % PAL.length]; return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMinYMid slice" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${C(82, 16, 40, p[2])}${C(82, 16, 26, p[3])}${C(82, 16, 3, p[0])}<text x="5" y="78" font-size="80" letter-spacing="-3" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="7" y="93" font-size="13.500" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></svg>`; };
   /** Las losas de los géneros: un dibujo que dice algo de cada uno. Entra por la derecha; el nombre va abajo a la izquierda */
   const T = (d, col, w = 6, x = '') => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`, G = (t, x) => `<g transform="${t}">${x}</g>`;
   const GENERO = {

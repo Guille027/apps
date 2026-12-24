@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '1.4.1';
+  const VERSION = '2.0.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -155,10 +155,10 @@ const surco = (() => {
     if (srv.buscando) return srv.buscando;
     return srv.buscando = (async () => {
       try {
-        const cs = await candidatos();
+        const cs = await candidatos(), u = ls.get('ult', null); if (u && hayServidor && !cs.some(c => c[0] === u[0])) cs.unshift([u[0], u[1], 0]);   // la última que fue bien, lo primero
         if (!cs.length) { srv.base = null; return false; }
-        const [b, via] = await Promise.any(cs.map(async ([b, via, ms]) => { await new Promise(r => setTimeout(r, ms)); b = await b; const j = await (await conTiempo(b + '/api/hola', 9000)).json(); if (j.surco !== 1) throw 0; return [b, via]; }));
-        srv.base = b; srv.via = via; srv.t = Date.now();
+        const [b, via] = await Promise.any(cs.map(async ([b, via, ms]) => { await new Promise(r => setTimeout(r, ms)); b = await b; const j = await (await conTiempo(b + '/api/hola', 7000)).json(); if (j.surco !== 1) throw 0; srv.sabe = j.sabe || []; return [b, via]; }));
+        srv.base = b; srv.via = via; srv.t = Date.now(); ls.set('ult', [b, via]);
         if (yo) { try { await refresca(); sincLuego(300); } catch {} }
         return true;
       } catch { srv.base = null; return false; }
@@ -261,7 +261,14 @@ const surco = (() => {
   const ytSearch = async s => (await yt(() => pide('/api/yt/buscar?q=' + q(s)))()) || [];
 
   /** Todo lo que hace falta para empezar a oír una canción, en una sola pregunta: { id, hls } */
-  const abrir = (o, hls) => pide(`/api/yt/abrir?hls=${hls ? 1 : 0}&v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}`, null, 60000);
+  const abrir = (o, hls) => vigilada(pide(`/api/yt/abrir?hls=${hls ? 1 : 0}&v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}`, null, 40000));
+  /** ¿Sigue ahí el servidor? */
+  async function vive() { if (!srv.base) return conecta(); try { const j = await (await conTiempo(srv.base + '/api/hola', 6000)).json(); if (j.surco === 1) return true; } catch {} srv.base = null; di('conexion'); return conecta(); }
+  /** Una respuesta que puede tardar: cada poco se comprueba que el servidor no se haya apagado, para no esperar en balde */
+  function vigilada(p) {
+    let fin = false; p.finally(() => { fin = true; }).catch(() => {});
+    return Promise.race([p, (async () => { for (;;) { await new Promise(r => setTimeout(r, 5000)); if (fin || !srv.base) return p; try { await conTiempo(srv.base + '/api/hola', 6000); } catch { if (fin) return p; srv.base = null; di('conexion'); throw new Fallo('El servidor no responde', 0); } } })()]);
+  }
   /** Las que se ven en pantalla: el servidor las busca (y las va bajando si audio). Devuelve sus vídeos */
   const calentar = async (os, audio) => (await pide('/api/yt/calentar', { audio, canciones: os.map(o => ({ v: o.video || undefined, t: o.song, a: o.artist })) }, 30000)).ids;
   const hlsUrl = v => `${srv.base}/api/hls/${v}.m3u8?k=${srv.pase}`;
@@ -400,7 +407,7 @@ const surco = (() => {
 
   return {
     ls, limpio, listSet, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
-    enLinea: () => !!srv.base, spotify: u => pide('/api/spotify?u=' + q(u)),
+    enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, kvGet, kvSet, sabe: x => (srv.sabe || []).includes(x), spotify: u => pide('/api/spotify?u=' + q(u)),
     VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },
     download, jobs: () => [...jobs.values()], ytSearch, ytFind, ytAlt, json, baja, blob, audioUrl, listo, conectado, addFiles, espacio, dataExport, dataImport,

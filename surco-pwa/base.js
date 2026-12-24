@@ -1,0 +1,175 @@
+// Surco web — piezas que usa toda la interfaz: fundas, hojas que suben, ventanas, avisos y gestos.
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const raiz = document.documentElement;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ic = (n, f) => `<svg class="i" aria-hidden="true"><use href="#i-${n}${f ? '-f' : ''}"/></svg>`;
+const norm = Lyrics.norm;
+const fmt = s => { if (!isFinite(s) || s <= 0) return '0:00'; s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+const larga = s => { s = Math.round(s / 60); return s < 60 ? s + ' min' : Math.floor(s / 60) + ' h' + (s % 60 ? ' ' + (s % 60) + ' min' : ''); };
+const mil = n => Number(n).toLocaleString('es-ES', { useGrouping: 'always' });
+const nc = n => mil(n) + (n === 1 ? ' canción' : ' canciones');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const el = (id, f) => { const b = document.getElementById(id); if (b) b.onclick = f; };
+const quieto = matchMedia('(prefers-reduced-motion: reduce)');
+
+/** Un golpecito en la mano al hacer algo (Android vibra; en iPhone lo da el interruptor del sistema) */
+function toque() {
+  try {
+    if (navigator.vibrate) return void navigator.vibrate(8);
+    const l = document.createElement('label'); l.ariaHidden = 'true'; l.style.display = 'none'; l.innerHTML = '<input type="checkbox" switch>'; document.head.append(l); l.click(); l.remove();
+  } catch {}
+}
+
+function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), Math.max(2400, t.length * 55)); }
+
+// ============================================================ fundas
+const FOTOS = new Set();   // las que ya se han visto salen sin aparecer poco a poco
+const esYt = u => /ytimg\.com\/vi/.test(u) && !/maxres|mqdefault/.test(u);   // traen franjas negras arriba y abajo
+const foto = (u, s) => `<img src="${esc(u)}" alt="" draggable="false" data-s="${esc(s)}" class="${esYt(u) ? 'yt ' : ''}${FOTOS.has(u) ? 'ok' : ''}"${FOTOS.has(u) ? '' : ' loading="lazy"'}>`;
+document.addEventListener('load', e => { const i = e.target; if (i.tagName === 'IMG') { i.classList.add('ok'); FOTOS.add(i.getAttribute('src')); } }, true);
+document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.s) { const t = document.createElement('div'); t.innerHTML = Arte.svg(i.dataset.s); i.replaceWith(t.firstChild); } }, true);
+
+/** Funda cuadrada: la foto y, si no hay, un dibujo que sale del nombre */
+const cover = (url, nombre, cls = '', dentro = '') => `<span class="cv ${cls}">${url ? foto(url, nombre || '?') : Arte.svg(nombre || '?')}${dentro}</span>`;
+const cuadro = (ico, cls = '') => `<span class="cv icono ${cls}">${ic(ico)}</span>`;
+function mosaic(urls, nombre, cls = '') {
+  const u = [...new Set(urls.filter(Boolean))];
+  return u.length >= 4 ? `<span class="cv cuatro ${cls}">${u.slice(0, 4).map(x => cover(x, nombre)).join('')}</span>` : cover(u[0], nombre, cls);
+}
+const deArte = c => { const m = /^arte:(\d+)\.(\d+)$/.exec(c || ''); return m ? { fig: +m[1], pal: +m[2] } : null; };
+/** Funda de una lista o un disco: la suya, el corazón de Favoritas o las de sus canciones */
+function lcv(l, cls = '') {
+  const a = deArte(l.cover); if (a) return `<span class="cv ${cls}">${Arte.svg(l.name, a)}</span>`;
+  if (l.cover) return cover(l.cover, l.name, cls);
+  if (l.name === 'Favoritas') return `<span class="cv fav ${cls}">${ic('heart', true)}</span>`;
+  return mosaic(l.ids.slice(0, 40).map(i => BY.get(i)?.cover), l.name, cls);
+}
+const discoSvg = `<svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="49.500" fill="#0d0c0c"/><g fill="none" stroke="#2b2929" stroke-width=".7"><circle cx="50" cy="50" r="46"/><circle cx="50" cy="50" r="42.500"/><circle cx="50" cy="50" r="39"/><circle cx="50" cy="50" r="35.500"/><circle cx="50" cy="50" r="32"/><circle cx="50" cy="50" r="28.500"/><circle cx="50" cy="50" r="25"/></g><circle cx="50" cy="50" r="18" fill="var(--p)"/><circle cx="50" cy="50" r="2" fill="#0d0c0c"/><path d="M50 4a46 46 0 0 1 32.500 13.500L64 36a20 20 0 0 0-14-6z" fill="#fff" fill-opacity=".1"/></svg>`;
+/** La funda con el disco asomando */
+const conDisco = cv => `<span class="conDisco"><span class="vin">${discoSvg}</span>${cv}</span>`;
+const disquito = (url, nombre, gira) => `<span class="disquito ${gira ? 'gira' : ''}">${cover(url, nombre)}</span>`;
+
+/** De un dibujo, el primero de sus colores que no sea crema */
+const tintePal = p => p.map(Tinte.hex).find(t => t.k > 0.6) || Tinte.hex(p[0]);
+/** Color de una lista (el de su funda o el de su primera canción) */
+function tinteLista(l) {
+  const a = deArte(l.cover); if (a) return Promise.resolve(tintePal(Arte.PAL[a.pal % Arte.PAL.length]));
+  if (l.name === 'Favoritas' && !l.cover) return Promise.resolve(Tinte.BASE);
+  // de las cuatro portadas que se ven, la que más color tenga
+  const us = l.cover ? [l.cover] : [...new Set(l.ids.slice(0, 40).map(i => BY.get(i)?.cover).filter(Boolean))].slice(0, 4);
+  return us.length ? Promise.all(us.map(Tinte.deUrl)).then(ts => ts.filter(Boolean).sort((a, b) => b.k - a.k)[0] || null) : Promise.resolve(tintePal(Arte.pal(l.name)));
+}
+const tinteDe = (url, nombre) => url ? Tinte.deUrl(url) : Promise.resolve(tintePal(Arte.pal(nombre || '?')));
+
+// ============================================================ hojas: suben desde abajo y se quitan tirando de ellas
+let hojaOn = null;
+/** El color de lo que hay detrás: el disco si estás en el reproductor, o el de la página */
+const tinteAqui = () => (!$('#now').classList.contains('off') && P.tinte) || router.tinte || P.tinte || Tinte.BASE;
+function abreHoja(h) { tine(h, tinteAqui()); if (hojaOn && hojaOn !== h) hojaOn.classList.remove('on'); hojaOn = h; h.style.transform = ''; void h.offsetHeight; h.classList.add('on'); $('#velo').classList.add('on'); }
+function cierraHoja() { if (!hojaOn) return; hojaOn.style.transform = ''; hojaOn.classList.remove('on'); hojaOn = null; $('#velo').classList.remove('on'); }
+/** Tirar hacia abajo para cerrar. «puede» dice si en ese punto se puede tirar */
+function tirable(caja, cierra, puede) {
+  let y0 = 0, t0 = 0, d = 0, va = 0;
+  caja.addEventListener('touchstart', e => { va = e.touches.length === 1 && puede(e.target) ? 1 : 0; y0 = e.touches[0].clientY; t0 = Date.now(); d = 0; }, { passive: true });
+  caja.addEventListener('touchmove', e => {
+    if (!va) return; d = e.touches[0].clientY - y0;
+    if (va === 1) { if (d < 5) { if (d < -4) va = 0; return; } va = 2; caja.classList.add('arrastra'); }
+    e.preventDefault(); caja.style.transform = `translateY(${Math.max(0, d - 5)}px)`;
+  }, { passive: false });
+  const fin = () => { if (va !== 2) { va = 0; return; } va = 0; caja.classList.remove('arrastra'); void caja.offsetHeight; if (d > 130 || (d > 30 && d / (Date.now() - t0) > 0.5)) { cierra(); requestAnimationFrame(() => { caja.style.transform = ''; }); } else caja.style.transform = ''; };
+  caja.addEventListener('touchend', fin); caja.addEventListener('touchcancel', fin);
+}
+const arriba = t => { const c = t.closest('.cuerpo, .opts'); return (!c || c.scrollTop <= 0) && !t.closest('.asa, input, textarea, .slider'); };
+for (const h of ['#menu', '#queue']) tirable($(h), cierraHoja, arriba);
+$('#velo').onclick = () => cierraHoja();
+
+/** Opciones. cab: texto, o { cv, t, s } para enseñar de qué son */
+function menu(ev, items, cab) {
+  if (ev && ev.preventDefault) { ev.preventDefault(); ev.stopPropagation(); }
+  const m = $('#menu'), ops = items.filter(Boolean);
+  const c = !cab ? '' : typeof cab === 'string' ? `<div class="hojaCab"><h2>${esc(cab)}</h2></div>` : `<div class="hojaCab">${cab.cv || ''}<div class="txt"><b>${esc(cab.t)}</b>${cab.s ? `<small class="una">${esc(cab.s)}</small>` : ''}</div></div>`;
+  m.innerHTML = `<div class="asidero"></div>${c}<div class="cuerpo">${ops.map((it, i) => it === '-' ? '<hr>' : `<button class="op ${it.rojo ? 'rojo' : ''}" role="menuitem" data-i="${i}">${it.cv || (it.icon ? ic(it.icon, it.lleno) : '')}<span class="txt">${esc(it.label)}${it.nota ? `<small>${esc(it.nota)}</small>` : ''}</span>${it.on ? '<svg class="i si"><use href="#i-check"/></svg>' : ''}</button>`).join('')}</div>`;
+  m.onclick = e => { const b = e.target.closest('button[data-i]'); if (!b) return; cierraHoja(); ops[+b.dataset.i].run(e); };
+  abreHoja(m); $('.cuerpo', m).scrollTop = 0;
+}
+const cierraMenu = cierraHoja;
+
+/** Ventana con una pregunta o un formulario */
+function modal(html, monta) {
+  const m = $('#modal'); clearTimeout(modal.t);
+  m.className = 'tinte'; tine(m, tinteAqui()); m.innerHTML = `<div class="box"><div class="asidero"></div>${html}</div>`;
+  m.onclick = e => { if (e.target === m) closeModal(); };
+  const b = m.firstChild; tirable(b, closeModal, t => arriba(t) && b.scrollTop <= 0);
+  monta && monta(m);
+}
+function closeModal() {
+  const m = $('#modal'); if (m.classList.contains('hidden') || m.classList.contains('fuera')) return;
+  document.activeElement && m.contains(document.activeElement) && document.activeElement.blur();
+  m.classList.add('fuera'); clearTimeout(modal.t); modal.t = setTimeout(() => { m.className = 'tinte hidden'; m.innerHTML = ''; }, 240);
+}
+const hayModal = () => !$('#modal').classList.contains('hidden') && !$('#modal').classList.contains('fuera');
+document.addEventListener('keydown', e => { if (e.key === 'Escape') { cierraHoja(); closeModal(); } });
+
+function ask(titulo, valor, ok, { pista = '', si = 'Aceptar', max = 120 } = {}) {
+  modal(`<h3>${esc(titulo)}</h3><input class="f" id="askIn" value="${esc(valor || '')}" placeholder="${esc(pista)}" maxlength="${max}" autocomplete="off" spellcheck="false" enterkeyhint="done"><div class="row2"><button class="bt sec" id="askNo">Cancelar</button><button class="bt pri" id="askOk">${esc(si)}</button></div>`, m => {
+    const i = $('#askIn', m); i.focus(); i.select();
+    const go = () => { const v = i.value.trim(); if (v) { closeModal(); ok(v); } else i.focus(); };
+    el('askOk', go); el('askNo', closeModal);
+    i.onkeydown = e => { if (e.key === 'Enter') go(); };
+  });
+}
+function confirmBox(titulo, texto, si, ok) {
+  modal(`<h3>${esc(titulo)}</h3><p class="apagado">${esc(texto)}</p><div class="row2"><button class="bt sec" id="cNo">Cancelar</button><button class="bt pri" id="cOk">${esc(si)}</button></div>`, () => { el('cOk', () => { closeModal(); ok(); }); el('cNo', closeModal); });
+}
+/** Aviso con un solo botón */
+function cuenta(titulo, texto, si = 'Vale', ok) { modal(`<h3>${esc(titulo)}</h3><p class="apagado">${esc(texto)}</p><button class="bt pri ancho" id="okI">${esc(si)}</button>`, () => el('okI', () => { closeModal(); ok && ok(); })); }
+
+/** Reordenar arrastrando por el asa */
+function ordenable(caja, fin) {
+  caja.querySelectorAll('.asa').forEach(a => { a.onpointerdown = e => {
+    e.preventDefault(); e.stopPropagation(); a.setPointerCapture(e.pointerId); toque();
+    const f = a.closest('.qi, .or'), hs = [...caja.children], i0 = hs.indexOf(f), h = f.offsetHeight; let i1 = i0; const y0 = e.clientY, sc = caja.closest('.cuerpo, #view'), s0 = sc ? sc.scrollTop : 0;
+    f.classList.add('mueve'); hs.forEach(x => { if (x !== f) x.style.transition = 'transform .22s var(--suave)'; });
+    const mueve = ev => {
+      if (sc) { const r = sc.getBoundingClientRect(); if (ev.clientY < r.top + 60) sc.scrollTop -= 8; else if (ev.clientY > r.bottom - 60) sc.scrollTop += 8; }
+      const dy = ev.clientY - y0 + (sc ? sc.scrollTop - s0 : 0); f.style.transform = `translateY(${dy}px) scale(1.02)`;
+      i1 = Math.max(0, Math.min(hs.length - 1, i0 + Math.round(dy / h)));
+      hs.forEach((x, i) => { if (x !== f) x.style.transform = i > i0 && i <= i1 ? `translateY(${-h}px)` : i < i0 && i >= i1 ? `translateY(${h}px)` : ''; });
+    };
+    const suelta = () => { a.removeEventListener('pointermove', mueve); f.classList.remove('mueve'); hs.forEach(x => { x.style.transform = x.style.transition = ''; }); if (i1 !== i0) fin(i0, i1); };
+    a.addEventListener('pointermove', mueve); a.addEventListener('pointerup', suelta, { once: true }); a.addEventListener('pointercancel', () => { i1 = i0; suelta(); }, { once: true });
+  }; });
+}
+
+// ============================================================ volver a pintar cambiando solo lo distinto (así no parpadea nada)
+const claveN = n => n.nodeType === 1 ? n.id || n.dataset?.id || n.dataset?.l || n.dataset?.it || '' : '';
+const igualTipo = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && claveN(a) === claveN(b);
+function morfa(a, b) {
+  let x = a.firstChild;
+  for (const n of [...b.childNodes]) {
+    if (x && !igualTipo(x, n)) {   // puede que solo se haya quitado algo de en medio
+      const k = claveN(n); let y = k ? x.nextSibling : null, c = 0;
+      while (y && c < 60 && !igualTipo(y, n)) { y = y.nextSibling; c++; }
+      if (y && c < 60) while (x !== y) { const s = x.nextSibling; x.remove(); x = s; } else { a.insertBefore(n, x); continue; }
+    }
+    if (!x) { a.append(n); continue; }
+    if (n.nodeType !== 1) { if (x.data !== n.data) x.data = n.data; } else if (x.nodeName === 'svg') { if (x.innerHTML !== n.innerHTML) x.replaceWith(n), x = n; }
+    else {
+      const im = x.nodeName === 'IMG', otra = im && x.getAttribute('src') !== n.getAttribute('src');
+      for (const t of [...n.attributes]) if (!(im && t.name === 'class' && !otra) && !(im && t.name === 'loading') && x.getAttribute(t.name) !== t.value) x.setAttribute(t.name, t.value);
+      for (const t of [...x.attributes]) if (!n.hasAttribute(t.name) && !(im && t.name === 'class')) x.removeAttribute(t.name);
+      if (x.nodeName !== 'INPUT' && x.nodeName !== 'TEXTAREA') morfa(x, n);
+    }
+    x = x.nextSibling;
+  }
+  while (x) { const s = x.nextSibling; x.remove(); x = s; }
+}
+
+/** Botón que pasa de reproducir a pausa; con «carga» le gira un arco alrededor */
+const pp = () => `<span class="pp">${ic('play')}${ic('pause')}</span><svg class="aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg>`;
+const vacio = (semilla, t, s = '', botones = '') => `<div class="vacio">${cover(null, semilla)}<p class="rotulo">${esc(t)}</p>${s ? `<p>${s}</p>` : ''}${botones}</div>`;
+/** Mientras llega algo de internet se ve su silueta */
+const huesos = { filas: (n = 6) => Array.from({ length: n }, (_, i) => `<div class="tr"><span class="tt"><span class="hueso" style="width:50px;height:50px"></span><span class="txt"><i class="hueso l" style="display:block;width:${64 - i % 3 * 12}%"></i><i class="hueso l" style="display:block;width:${36 + i % 2 * 10}%;margin-top:9px;height:11px"></i></span></span></div>`).join(''),
+  fichas: (n = 4, r) => `<div class="tira">${Array.from({ length: n }, () => `<span class="ficha"><i class="hueso ${r ? 'r' : ''}" style="display:block;aspect-ratio:1"></i><i class="hueso l" style="display:block;width:80%;margin-top:12px"></i></span>`).join('')}</div>` };

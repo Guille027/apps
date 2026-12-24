@@ -67,33 +67,41 @@ const Lyrics = (() => {
     if (o.syncedLyrics) { const l = parseLRC(o.syncedLyrics); if (l.length >= 2) return { ...d, lines: l, synced: true }; }
     return d;
   }
+  /** Una pregunta a LRCLIB: null si no la tiene; si no se puede preguntar, falla */
+  async function pide(ruta) {
+    const c = new AbortController(), r = setTimeout(() => c.abort(), 9000);
+    try { const x = await fetch('https://lrclib.net/api/' + ruta, { signal: c.signal }); if (x.status === 404) return null; if (!x.ok) throw new Error('LRCLIB ' + x.status); return await x.json(); } finally { clearTimeout(r); }
+  }
+  /** De todo lo encontrado, la que mejor encaja: mismo artista y título, duración parecida y, si se puede, sincronizada */
+  function elige(l, a, t, dur) {
+    const con = dur > 20, igual = o => norm(cleanTitle(o.trackName)) === norm(t), dif = o => Math.abs((o.duration || 0) - dur);
+    const suyas = l.filter(o => has(o) && same(o.artistName, a) && same(cleanTitle(o.trackName), t)), pool = suyas.length ? suyas : l.filter(o => has(o) && igual(o) && (!con || dif(o) < 4));
+    const nota = o => (con ? Math.min(45, dif(o)) : 0) + (o.syncedLyrics || o.lyricsfile ? 0 : 30) + (o.lyricsfile ? 0 : 3) + (igual(o) ? 0 : 12);
+    return pool.sort((x, y) => nota(x) - nota(y))[0] || null;
+  }
   async function query(artist, title, dur) {
-    const t = cleanTitle(title) || title, a = cleanArtist(artist) || artist;
-    const base = `https://lrclib.net/api/get?artist_name=${q(a)}&track_name=${q(t)}`;
-    if (dur > 20) { const o = await surco.json(base + '&duration=' + Math.round(dur)); if (has(o)) return o; }
-    { const o = await surco.json(base); if (has(o)) return o; }
-    const urls = [`https://lrclib.net/api/search?track_name=${q(t)}&artist_name=${q(a)}`, `https://lrclib.net/api/search?q=${q(a + ' ' + t)}`];
-    if (dur > 20) urls.push(`https://lrclib.net/api/search?track_name=${q(t)}`);
-    for (const u of urls) {
-      const arr = await surco.json(u);
-      if (!Array.isArray(arr)) continue;
-      const good = arr.filter(o => has(o) && same(o.artistName, a));
-      let pool = good.length ? good : arr.filter(o => has(o) && norm(o.trackName) === norm(t));
-      if (!good.length && dur > 20) pool = pool.filter(o => Math.abs((o.duration || 0) - dur) < 4);
-      const sc = o => (dur > 20 ? Math.abs((o.duration || 0) - dur) : 0) + (o.syncedLyrics ? 0 : 30) + (o.lyricsfile ? 0 : 3);
-      pool.sort((x, y) => sc(x) - sc(y));
-      if (pool[0]) return pool[0];
-    }
+    const t = cleanTitle(title) || title, a = cleanArtist(artist) || artist, na = q(a), nt = q(t);
+    // se pregunta de varias formas a la vez; si la exacta ya viene sincronizada, no se espera al resto
+    const exacta = pide(`get?artist_name=${na}&track_name=${nt}${dur > 20 ? '&duration=' + Math.round(dur) : ''}`), resto = [pide(`search?track_name=${nt}&artist_name=${na}`), pide(`search?q=${q(a + ' ' + t)}`)];
+    resto.forEach(p => p.catch(() => {}));
+    const x = await exacta.catch(() => undefined); if (x && has(x) && (x.syncedLyrics || x.lyricsfile)) return x;
+    const r = await Promise.allSettled(resto), l = [...(x ? [x] : []), ...r.flatMap(y => Array.isArray(y.value) ? y.value : [])];
+    const m = elige(l, a, t, dur); if (m) return m;
+    if (x === undefined && r.every(y => y.status === 'rejected')) throw new Error('Sin conexión');
+    // último intento: solo por el título, o por el trozo de antes del guion
+    const corto = t.split(/\s+[-–|]\s+/), otros = [...new Set([t, corto[0], corto[corto.length - 1]])].filter(y => y.length > 1);
+    for (const y of otros) { const z = await pide(`search?track_name=${q(y)}`).catch(() => null), n = Array.isArray(z) ? elige(z, a, y, dur) : null; if (n) return n; }
     return null;
   }
-  async function fetchDoc(artist, title, dur) {
-    const k = norm(artist) + '|' + norm(title);
-    if (mem.has(k)) return mem.get(k);
-    let d = null;
-    try { const o = await query(artist, title, dur); d = o ? parse(o) : null; } catch {}
-    if (d && !d.lines.length && !d.plain) d = null;
-    mem.set(k, d);
-    return d;
+  /** La letra de una canción, o null si no existe. Lo encontrado se queda en el móvil */
+  function fetchDoc(artist, title, dur) {
+    const k = norm(artist) + '|' + norm(title); if (mem.has(k)) return mem.get(k);
+    const p = (async () => {
+      const g = await surco.kvGet('letra:' + k).catch(() => null); let o = g || null;
+      if (!o) { o = await query(artist, title, dur); if (o) { o = { syncedLyrics: o.syncedLyrics, plainLyrics: o.plainLyrics, lyricsfile: o.lyricsfile }; surco.kvSet('letra:' + k, o).catch(() => {}); } }
+      const d = o ? parse(o) : null; return d && !d.lines.length && !d.plain ? null : d;
+    })();
+    mem.set(k, p); p.catch(() => mem.delete(k)); return p;
   }
   function lineAt(d, t) {
     if (!d || !d.synced) return -1;

@@ -183,6 +183,7 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
 
     func centralManager(_ c: CBCentralManager, didDisconnectPeripheral p: CBPeripheral, error: Error?) {
         addLog("Desconectado")
+        DispatchQueue.main.async { FindPhone.shared.stop() }
         stepTimer?.invalidate()
         queue = []
         current = nil
@@ -363,8 +364,15 @@ final class Ring: NSObject, ObservableObject, CBCentralManagerDelegate, CBPeriph
         case 0x0F:
             ringPage = Int(b[4])
             if FindPhone.shared.ringing { DispatchQueue.main.async { FindPhone.shared.stop() } }   // un toque lo para
-        case 0x12:
-            if ringPage == 5 { DispatchQueue.main.async { FindPhone.shared.ring() } }
+        case 0x12:   // llevas ~2 s pulsando. El firmware 1.16 manda la pantalla en [14] y avisa al soltar (0x14)
+            let page = b.count > 14 ? Int(b[14]) : 0
+            guard page == 5 || (page == 0 && ringPage == 5) else { return }
+            DispatchQueue.main.async {
+                let problem = FindPhone.shared.ring(limit: page == 5 ? 30 : 5)
+                self.addLog(problem.map { "Buscar móvil: \($0)" } ?? "Buscar móvil: sonando")
+            }
+        case 0x14:   // has soltado
+            DispatchQueue.main.async { FindPhone.shared.stop() }
         default: break
         }
     }

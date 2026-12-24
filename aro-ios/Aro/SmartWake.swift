@@ -4,7 +4,7 @@ import UserNotifications
 import MediaPlayer
 import UIKit
 
-// MARK: - Buscar el móvil: 3 toques rápidos en el anillo
+// MARK: - Buscar el móvil: suena mientras mantienes pulsado en la pantalla de batería
 
 /// Hace sonar el iPhone aunque esté en silencio (categoría .playback ignora el interruptor).
 final class FindPhone {
@@ -23,38 +23,50 @@ final class FindPhone {
         }
     }
 
-    /// Suena 5 s aunque el iPhone esté en silencio, subiendo el volumen poco a poco
-    func ring(seconds: Double = 5) {
-        if ringing { return }
-        let n = UNMutableNotificationContent()
-        n.title = "📱 Aquí estoy"; n.body = "Lo has pedido desde el anillo."; n.sound = .default
-        n.interruptionLevel = .timeSensitive
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "aro.find", content: n, trigger: nil))
-
-        let s = AVAudioSession.sharedInstance()
-        try? s.setCategory(.playback, mode: .default, options: [])   // .playback ignora el modo silencio
-        try? s.setActive(true)
-        savedVolume = s.outputVolume
-        player = try? AVAudioPlayer(data: FindPhone.beep())
-        player?.numberOfLoops = -1
-        player?.volume = 0.3
-        player?.play()
+    /// Suena aunque el iPhone esté en silencio, de menos a más, hasta que se llama a stop().
+    /// `limit` es solo un seguro por si se pierde el aviso de que has soltado.
+    /// Devuelve el error si iOS no ha dejado sonar.
+    @discardableResult
+    func ring(limit: Double = 30) -> String? {
+        if ringing { return nil }
         ringing = true
-        setSystemVolume(max(s.outputVolume, 0.4))
+        let s = AVAudioSession.sharedInstance()
+        var problem: String?
+        do {
+            // .playback ignora el modo silencio. Mezclable (.duckOthers) porque iOS no permite
+            // que una app en segundo plano active una sesión que corte el audio de las demás.
+            try s.setCategory(.playback, mode: .default, options: [.duckOthers])
+            try s.setActive(true)
+            let p = try AVAudioPlayer(data: FindPhone.beep(), fileTypeHint: AVFileType.wav.rawValue)
+            p.numberOfLoops = -1
+            p.volume = 0.25
+            p.prepareToPlay()
+            player = p
+            if !p.play() { problem = "iOS no ha dejado empezar el sonido" }
+        } catch { problem = error.localizedDescription }
 
-        // De flojo a fuerte en 5 s
+        if problem != nil {   // último recurso: una notificación
+            let n = UNMutableNotificationContent()
+            n.title = "📱 Aquí estoy"; n.body = "Lo has pedido desde el anillo."; n.sound = .default
+            n.interruptionLevel = .timeSensitive
+            UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "aro.find", content: n, trigger: nil))
+        }
+
+        savedVolume = s.outputVolume
+        setSystemVolume(max(s.outputVolume, 0.4))
         let t0 = Date()
         ramp?.invalidate()
         ramp = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             guard let self, self.ringing else { return }
-            let f = Float(min(1, Date().timeIntervalSince(t0) / seconds))
-            self.player?.volume = 0.3 + 0.7 * f
+            let f = Float(min(1, Date().timeIntervalSince(t0) / 5))   // al máximo a los 5 s
+            self.player?.volume = 0.25 + 0.75 * f
             self.setSystemVolume(0.4 + 0.6 * f)
         }
         stopWork?.cancel()
         let w = DispatchWorkItem { [weak self] in self?.stop() }
         stopWork = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: w)
+        DispatchQueue.main.asyncAfter(deadline: .now() + limit, execute: w)
+        return problem
     }
 
     func stop() {

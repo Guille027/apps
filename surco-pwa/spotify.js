@@ -57,6 +57,8 @@ function aSurco(r, { listas, gusta, esc }) {
     const top = [...t].filter(e => e[1][0]).sort((a, b) => b[1][0] - a[1][0]).slice(0, 100);
     for (const [, e] of top) mete(e[6]);
     if (top.length > 9) o.lists.push({ name: 'Lo más escuchado en Spotify', songs: top.map(e => e[0]).filter(c => o.songs[c]) });
+    // también cuentan las canciones que ya tenías en Surco
+    for (const i of LIB.items) { const c = k(i); if (t.has(c)) o.songs[c] = o.songs[c] || { song: i.song, artist: i.artist }; }
     for (const [c, e] of t) if (o.songs[c]) o.history.t[c] = e.slice(0, 6);
     for (const x of Object.keys(o.history.x)) { const [a, b] = x.split('>'); if (o.history.x[x] < 2 || !o.songs[a] || !o.songs[b]) delete o.history.x[x]; }
   }

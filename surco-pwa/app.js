@@ -24,18 +24,19 @@ let coverBusy = false; const rotas = new Set();
 async function buscaPortada(it) {
   const a = Lyrics.cleanArtist(it.artist), t = Lyrics.cleanTitle(it.song) || it.song, va = (x, y) => Lyrics.same(Lyrics.cleanTitle(x), t) && (!a || Lyrics.same(y, a));
   for (const q of [`${a} ${t}`, a && `artist:"${a}" track:"${t}"`, `${it.artist} ${it.song}`]) {
-    if (!q) continue; const d = await surco.json(`https://api.deezer.com/search?limit=10&q=${encodeURIComponent(q.trim())}`);
+    if (!q) continue; const d = await dz(`search?limit=10&q=${encodeURIComponent(q.trim())}`);
     const x = (d?.data || []).find(x => x.album?.cover_medium && va(x.title_short || x.title, x.artist?.name)); if (x) return { cover: x.album.cover_medium, secs: x.duration };
   }
   if (it.video && !rotas.has(`https://i.ytimg.com/vi/${it.video}/hqdefault.jpg`)) return { cover: `https://i.ytimg.com/vi/${it.video}/hqdefault.jpg` };
   return null;
 }
 async function fillCovers() {
-  if (coverBusy) return; coverBusy = true;
+  if (coverBusy) { fillCovers.otra = true; return; } coverBusy = true; fillCovers.otra = false;
   try {
+    await arreglaDiscos();
     const falta = i => !i.cover || rotas.has(i.cover), todo = LIB.items.filter(i => (falta(i) || esYt(i.cover)) && !fillCovers.vistas.has(i.id)).sort((a, b) => falta(b) - falta(a)).slice(0, 40);
-    let n = 0;
-    for (const it of todo) {
+    let n = 0; const todo2 = [...todo];
+    const uno = async it => {
       if (!navigator.onLine) return;
       fillCovers.vistas.add(it.id);
       const r = await buscaPortada(it);
@@ -46,16 +47,43 @@ async function fillCovers() {
       }
       if (n && n % 6 === 0) { n = 0; repinta(); }
       await sleep(150);
-    }
+    };
+    await Promise.all([0, 1, 2].map(async () => { while (todo2.length) await uno(todo2.shift()); }));
     if (n) repinta();
     if (todo.length === 40) { clearTimeout(fillCovers.t); fillCovers.t = setTimeout(fillCovers, 4000); }
-  } finally { coverBusy = false; }
+  } finally { coverBusy = false; if (fillCovers.otra && navigator.onLine) { clearTimeout(fillCovers.t); fillCovers.t = setTimeout(fillCovers, 800); } }   // lo que haya llegado mientras tanto
 }
 fillCovers.vistas = new Set();
-document.addEventListener('error', e => { const u = e.target.tagName === 'IMG' && e.target.getAttribute('src'); if (!u || !navigator.onLine || rotas.has(u)) return; rotas.add(u); if (LIB.items.some(i => i.cover === u)) { clearTimeout(fillCovers.r); fillCovers.r = setTimeout(fillCovers, 1500); } }, true);
+/** Cada disco, con su portada y con las canciones en el orden en que salieron. Se mira una vez y se repite si le añades canciones */
+async function arreglaDiscos() {
+  const vistos = surco.ls.get('discoOk', {}), firma = l => [...l.ids].sort().join().length + ':' + l.ids.length, cola = LIB.lists.filter(l => l.album && l.ids.length && vistos[l.name] !== firma(l));
+  let n = 0; const tit = s => norm(Lyrics.cleanTitle(s) || s), alb = s => norm(String(s).replace(/\s*[([][^)\]]*(deluxe|remaster|edition|edición|expanded|bonus|anniversary|version)[^)\]]*[)\]]/gi, ''));
+  const uno = async l => {
+    if (!navigator.onLine) return; const its = itemsOf(l.ids), a = deQuien(l), va = a === 'Varios artistas' ? '' : a;
+    const casa = ts => { const libres = new Map(its.map(i => [i.id, tit(i.song)])), out = []; for (const t of ts) { const x = tit(t.title), y = tit(t.title_short || t.title); for (const f of [k => k === x || k === y, k => k.length > 3 && (x.includes(k) || k.includes(y) && y.length > 3)]) { const h = [...libres].find(([, k]) => f(k)); if (h) { out.push(h[0]); libres.delete(h[0]); break; } } } return out; };
+    let cand = [], fallo = false; const pide = async p => { const r = await dz(p); if (!r || r.error) fallo = true; return r?.data || []; };
+    cand = (await pide(`search/album?limit=15&q=${encodeURIComponent(`${va} ${l.name}`.trim())}`)).filter(x => alb(x.title) === alb(l.name) || (its.length > 1 && Lyrics.same(x.title, l.name) && (!va || Lyrics.same(x.artist?.name, va))));
+    if (!cand.length) for (const it of its.slice(0, 2)) for (const x of await pide(`search?limit=10&q=${encodeURIComponent(`${Lyrics.cleanArtist(it.artist)} ${it.song}`)}`)) if (x.album && Lyrics.same(x.artist?.name, Lyrics.cleanArtist(it.artist)) && Lyrics.same(x.album.title, l.name)) cand.push(x.album);
+    const pts = x => (alb(x.title) === alb(l.name) ? 2 : 0) + (va && Lyrics.same(x.artist?.name, va) ? 2 : 0) + (x.nb_tracks >= its.length ? 1 : 0);
+    cand = [...new Map(cand.map(x => [x.id, x])).values()].sort((x, y) => pts(y) - pts(x)).slice(0, 3); let mejor = null;
+    for (const x of cand) { const o = casa((await pide(`album/${x.id}/tracks?limit=200`)).sort((p, q) => (p.disk_number || 1) - (q.disk_number || 1) || p.track_position - q.track_position)); if (!mejor || o.length > mejor.o.length) mejor = { x, o }; if (o.length === its.length) break; }
+    const ahora = listOf(l.name); if (!ahora || firma(ahora) !== firma(l)) return;
+    if (mejor && mejor.o.length >= Math.max(1, its.length / 2)) {
+      const ids = [...mejor.o, ...ahora.ids.filter(i => !mejor.o.includes(i))], c = {};
+      if (ids.join() !== ahora.ids.join()) c.ids = ids; if (mejor.x.cover_medium && (!ahora.cover || rotas.has(ahora.cover))) c.cover = mejor.x.cover_medium;
+      if (mejor.x.cover_medium) for (const i of mejor.o) { const it = BY.get(i); if (it && (!it.cover || rotas.has(it.cover))) { it.cover = mejor.x.cover_medium; await surco.metaSet(i, { cover: it.cover }); } }
+      if (Object.keys(c).length) { surco.listSet(l.name, c); Object.assign(ahora, c); if (++n % 6 === 0) repinta(); }
+    } else if (fallo) return;   // no ha contestado: otro día
+    vistos[l.name] = firma(l); surco.ls.set('discoOk', vistos);
+  };
+  await Promise.all([0, 1, 2].map(async () => { while (cola.length) await uno(cola.shift()).catch(() => {}); }));
+  if (n) repinta();
+}
+document.addEventListener('error', e => { const u = e.target.tagName === 'IMG' && (e.target.getAttribute('src') || '').replace(/[?&]r=1$/, ''); if (!u || !navigator.onLine || rotas.has(u)) return; rotas.add(u); if (LIB.items.some(i => i.cover === u)) { clearTimeout(fillCovers.r); fillCovers.r = setTimeout(fillCovers, 1500); } }, true);
 
 // ============================================================ Deezer
-const dz = path => surco.json('https://api.deezer.com/' + path);
+/** Deezer deja unas 50 preguntas cada 5 segundos: si dice que son demasiadas, se espera y se repite */
+const dz = async (path, n = 0) => { const r = await surco.json('https://api.deezer.com/' + path); if (r?.error?.code === 4 && n < 4) { await sleep(1500 + n * 1500); return dz(path, n + 1); } return r; };
 const dzSong = o => ({ song: o.title_short || o.title, artist: o.artist?.name || '', artistId: o.artist?.id, cover: o.album?.cover_medium || o.album?.cover || null, secs: o.duration || 0, album: o.album?.title, albumId: o.album?.id });
 
 const Similar = {

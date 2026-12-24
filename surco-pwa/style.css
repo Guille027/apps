@@ -346,7 +346,7 @@ input.f, textarea.f { width: 100%; height: 54px; padding: 0 18px; border: 0; bor
 .partida > .art { container-type: size; } .partida > .art > .sobre > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .redondo svg.i, .partida .mandos .bt.pri svg.i { margin-top: 0; } .conFoto #top .derecha { margin-right: -3px; }
 .gsc { overflow: hidden; } .glo.mio .gsc { border-radius: 20px 20px 6px 20px; }
-.chateando #chF:focus-within .sugs, .chateando #chF:focus-within .sugT { display: none; }
+.chateando #chF:has(#chX:focus) .sugs, .chateando #chF:has(#chX:focus) .sugT { display: none; }
 #modal .box > div > .aj:last-child, #modal .box > .aj:last-child { border-bottom: 0; }
 #qList { padding-bottom: calc(var(--sb) + 40px); }
 /* jam */

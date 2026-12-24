@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '2.4.0';
+  const VERSION = '2.5.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -366,17 +366,26 @@ const surco = (() => {
   async function cacheVacia() { idx = {}; ls.set('cache', null); try { await tx('cache', 'readwrite', s => s.clear()); } catch {} }
   const cacheBytes = () => Object.values(cIdx()).reduce((a, x) => a + x[0], 0);
 
+  /** Baja un audio entero. Si se corta o se queda parado, sigue por donde iba en vez de empezar otra vez */
+  async function trae(dir, prog) {
+    const tr = []; let n = 0, total = 0, fallos = 0;
+    for (;;) {
+      const c = new AbortController(); let t = setTimeout(() => c.abort(), 25000);
+      try {
+        const r = await fetch(dir(), { signal: c.signal, ...(n ? { headers: { Range: `bytes=${n}-` } } : {}) });
+        if (!r.ok) { let x = ''; try { x = (await r.json()).error; } catch {} throw Object.assign(new Error(x || 'No se pudo descargar'), { no: r.status < 500 && r.status !== 401 }); }
+        if (n && r.status !== 206) { tr.length = 0; n = 0; }
+        total = n + (+r.headers.get('content-length') || 0); const rd = r.body.getReader();
+        for (;;) { clearTimeout(t); t = setTimeout(() => c.abort(), 12000); const { done, value } = await rd.read(); if (done) break; tr.push(value); n += value.length; if (prog && total) prog(n / total); }
+        if (total && n < total) throw new Error('Se cortó la descarga'); return new Blob(tr, { type: 'audio/mp4' });
+      } catch (e) { if (e.no || ++fallos > 4) throw e; await new Promise(r => setTimeout(r, 500 * fallos)); if (!LOCAL && !await listo()) throw new Error('Sin conexión con el servidor'); }
+      finally { clearTimeout(t); }
+    }
+  }
   /** Canción entera desde el servidor */
   async function baja(video, prog, kbps) {
     if (!await listo()) throw new Error('Sin conexión con el servidor');
-    const r = await fetch(audioUrl(video) + (kbps ? '&c=' + kbps : ''));
-    if (!r.ok) { let t = ''; try { t = (await r.json()).error; } catch {} throw new Error(t || 'No se pudo descargar'); }
-    const total = +r.headers.get('content-length') || 0;
-    if (!r.body || !prog) return new Blob([await r.arrayBuffer()], { type: 'audio/mp4' });
-    const rd = r.body.getReader(), tr = []; let n = 0;
-    for (;;) { const { done, value } = await rd.read(); if (done) break; tr.push(value); n += value.length; if (total) prog(n / total); }
-    if (total && n < total) throw new Error('Se cortó la descarga');
-    return new Blob(tr, { type: 'audio/mp4' });
+    return trae(() => audioUrl(video) + (kbps ? '&c=' + kbps : ''), prog);
   }
 
   // ---------- descargas
@@ -477,7 +486,7 @@ const surco = (() => {
 
   return {
     ls, limpio, listSet, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
-    enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, djUrl: id => `${srv.base}/api/dj/audio/${id}.m4a?k=${srv.pase}`, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, sabe: x => (srv.sabe || []).includes(x), local: LOCAL, spotify: u => pideYt('/api/spotify?u=' + q(u)),
+    enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, trae, djUrl: id => `${srv.base}/api/dj/audio/${id}.m4a?k=${srv.pase}`, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, sabe: x => (srv.sabe || []).includes(x), local: LOCAL, spotify: u => pideYt('/api/spotify?u=' + q(u)),
     VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },
     download, jobs: () => [...jobs.values()], ytSearch, ytFind, ytAlt, json, baja, blob, audioUrl, listo, conectado, addFiles, espacio, dataExport, dataImport,

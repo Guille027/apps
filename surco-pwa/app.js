@@ -399,7 +399,7 @@ function pintaFav() {
 const esLaQueSuena = r => { const q = P.cur; if (!q) return false; return r.it ? q.id === r.it.id : q.song === r.s.song && q.artist === r.s.artist; };
 function marcaSuena() {
   $$('.tr[data-i]').forEach(f => { const t = filaDe(f); if (t) f.classList.toggle('playing', esLaQueSuena(t.r)); });
-  for (const b of $$('[data-suena], [data-ponal]')) { const si = !!P.cur && raiz.classList.contains('suena') && P.source === (b.dataset.suena != null ? 'list:' + b.dataset.suena : 'album:' + b.dataset.ponal); if (b.classList.contains('sono') !== si) { b.classList.toggle('sono', si); b.innerHTML = ic(si ? 'pause' : 'play'); } }
+  for (const b of $$('[data-suena], [data-ponal]')) { const si = !!P.cur && raiz.classList.contains('suena') && P.source === (b.dataset.suena != null ? 'list:' + b.dataset.suena : 'album:' + b.dataset.ponal); if (b.classList.contains('sono') !== si) { b.classList.toggle('sono', si); b.innerHTML = si ? ONDAS + ic('pause') : ic('play'); } }
 }
 
 let arrastra = false;
@@ -766,8 +766,9 @@ Pages.artist = async id => {
   busco('ar', { song: a.name, cover: a.picture_medium, id: a.id });
   const songs = (top?.data || []).map(dzSong), als = albums?.data || [], full = als.filter(x => x.record_type === 'album'), singles = als.filter(x => x.record_type !== 'album'), ano = x => String(x.release_date || '').slice(0, 4), src = 'artist:' + id;
   const mine = LIB.items.filter(i => Lyrics.same(Lyrics.cleanArtist(i.artist), a.name)), rows = songs.slice(0, 5).map(s => ({ s })), nuevo = [...als].sort((x, y) => String(y.release_date).localeCompare(String(x.release_date)))[0], foto = a.picture_big || a.picture_medium;
-  const tira1 = reparte(a.name, Math.min(innerWidth, 560) - 72, 66, 2);
-  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}</div><div class="campo artista"><h1 aria-label="${esc(a.name)}" style="font-size:${tira1.s}px">${tira1.l.map(x => `<span>${esc(x)}</span>`).join('')}</h1><p class="datos">${gente(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p>${mandos([['arRad', 'radio', 'Radio', false, true]])}</div>`;
+  const an1 = Math.min(innerWidth, 560), tira1 = reparte(a.name, an1 - 72, 66, 2), x1 = document.createElement('canvas').getContext('2d'); x1.font = `840 ${tira1.s}px SurcoE`;
+  const ancho1 = an1 - 36 - Math.max(...tira1.l.map(l => x1.measureText(l).width)) < 124;   // si al lado del nombre solo cabe un retal de foto, la franja va entera
+  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}</div><div class="campo artista"><h1 class="${ancho1 ? 'entera' : ''}" aria-label="${esc(a.name)}" style="font-size:${tira1.s}px">${tira1.l.map(x => `<span>${esc(x)}</span>`).join('')}</h1><p class="datos">${gente(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p>${mandos([['arRad', 'radio', 'Radio', false, true]])}</div>`;
   if (rows.length) html += bloque('Lo más escuchado', trackTable(rows, { puesto: true, album: true, play: i => play(songs.map(qFromSong), i, a.name, src) }).html);
   if (nuevo) html += bloque('Lo último', `<button class="grande" data-al="${nuevo.id}">${conDisco(cover(nuevo.cover_medium, nuevo.title))}<span class="txt"><b class="rotulo">${esc(nuevo.title)}</b><small>${nuevo.record_type === 'album' ? 'Disco' : 'Sencillo'} de ${ano(nuevo)}</small></span></button>`);
   if (mine.length) { const m = mine.slice(0, 4).map(it => ({ it })); html += bloque('En tu biblioteca', trackTable(m, { play: i => play(mine.map(qFromItem), i, a.name) }).html, mine.length > 4 ? { b: `<button id="arMias">Las ${mine.length}</button>` } : {}); }

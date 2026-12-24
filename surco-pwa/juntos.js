@@ -55,7 +55,7 @@ function juntaMenu(l) {
   });
 }
 /** La cara de quien añadió cada canción */
-const quienPuso = l => l.junta && l.junta.miembros.length > 1 ? it => { const u = l.junta.miembros.find(x => x.id === l.junta.quien[it.id]); return u && u.id !== yoId() ? `<span class="puso" title="${esc(u.nombre)}">${avaDe(u)}</span>` : ''; } : null;
+const quienPuso = l => l.junta && l.junta.miembros.length > 1 ? it => { const u = l.junta.miembros.find(x => x.id === l.junta.quien[it.id]); return u ? `<span class="puso" title="${esc(u.nombre)}">${avaDe(u)}</span>` : ''; } : null;
 
 // ============================================================ fusiones
 /** Una cara hecha con un trozo de la de cada uno */
@@ -81,7 +81,7 @@ Pages.fusion = id => {
   const der = `<button class="ib" id="fuM" aria-label="Más opciones">${ic('more')}</button>`, tinte = Promise.resolve(tinteContra(Arte.pal(ot[0]?.nombre || 'x')));
   if (!f.canciones.length) return { campo: true, tinte, der, html: cab + `<section class="bl"><p class="nota">Mientras tanto, puedes escribirle para que entre en Surco y la acepte.</p>${ot.map(u => `<button class="bt sec ancho" data-ch="${esc(u.id)}" style="margin-top:14px">${ic('mensaje')}Escribir a ${esc(u.nombre)}</button>`).join('')}</section>`, bind: v => { el('fuM', sal); v.onclick = e => { const c = e.target.closest('[data-ch]'); if (c) router.go('chat', c.dataset.ch); }; } };
   const rows = f.canciones.map(s => { const ya = mia(s); return { ...(ya ? { it: ya } : { s }), quien: `<span class="puso">${avas(s.de.map(de).filter(Boolean))}</span>` }; }), qs = () => rows.map(qDe), par = f.parejas.find(p => p.a === yoId() || p.b === yoId());
-  return { campo: true, tinte, der, html: cab + `${par && par.comun.length ? `<p class="desc">Os une${par.comun.length > 1 ? 'n' : ''} ${esc(nombres(par.comun.slice(0, 3)))}${f.une ? `, y sobre todo «${esc(f.une.song)}»` : ''}. Mañana cambia.</p>` : '<p class="desc">Aún no coincidís en ningún artista. A ver qué os descubrís.</p>'}${trackTable(rows, { play: i => play(qs(), i, nom, 'fusion:' + id) }).html}`,
+  return { campo: true, tinte, der, html: cab + `${par && par.comun.length ? `<p class="desc">Os une${par.comun.length > 1 ? 'n' : ''} ${esc(nombres(par.comun.slice(0, 3)))}${f.une ? `, y sobre todo «${esc(f.une.song)}»` : ''}. Mañana cambia.</p>` : '<p class="desc">Aún no coincidís en ningún artista. A ver qué os descubrís.</p>'}${trackTable(rows, { marca: true, play: i => play(qs(), i, nom, 'fusion:' + id) }).html}`,
     bind: v => { bindCards(v); bindMandos(qs, nom, 'fusion:' + id); el('fuM', sal); el('fuG', guarda); } };
 };
 
@@ -168,12 +168,12 @@ const Jam = {
     });
     const llave = (id, on, t, x) => `<button class="aj ${on ? 'on' : ''}" id="${id}" role="switch" aria-checked="${on}"><span class="txt"><b>${t}</b>${x ? `<small>${x}</small>` : ''}</span><i class="llave"></i></button>`;
     const c = s.cola[s.pos], quien = id => s.gente.find(g => g.id === id) || Soc.amigos.find(a => a.id === id), up = s.cola.slice(s.pos + 1, s.pos + 4), puso = c && quien(c.de), de0 = x => { const g = quien(x.de); return g ? `<span class="puso">${avaDe(g)}</span>` : ''; };
-    const ahora = c && (c.id ? BY.get(c.id) : mia(c)), fav = !!ahora && isFav(ahora.id), h = `<h3>${this.mia ? 'Tu jam' : 'Jam de ' + esc(this.jefe)}</h3><button class="fin" id="jS">${this.mia ? 'Terminar' : 'Salir'}</button><div id="jamHoja" hidden></div>
+    const ahora = c && (c.id ? BY.get(c.id) : mia(c)), fav = !!ahora && isFav(ahora.id), h = `<h3>${this.mia ? 'Tu jam' : 'Jam de ' + esc(this.jefe)}</h3><div id="jamHoja" hidden></div>
       <div class="mesaJ"><span class="vin ${s.suena ? 'gira' : ''}"><i>${c ? cover(hd(c.cover), c.song, 'gal') : ''}</i></span>${s.gente.slice(0, 8).map((g, i, t) => { const a = (90 - (i - (t.length - 1) / 2) * 37) * Math.PI / 180; return `<button class="silla ${g.oye ? '' : 'callado'}" ${this.mia && g.id !== s.de ? `data-e="${esc(g.id)}"` : 'disabled'} aria-label="${esc(g.nombre)}" style="left:${(50 + 50 * Math.cos(a)).toFixed(1)}%;top:${(50 + 50 * Math.sin(a)).toFixed(1)}%">${avaDe(g)}</button>`; }).join('')}</div>
       <div class="cancionJ"><b class="rotulo">${esc(c ? partes(c).t : 'Aún no suena nada')}</b><small>${c ? esc(partes(c).a) + (s.gente.length > 1 && puso ? `<br>${puso.id === yoId() ? 'Puesta por ti' : 'Puesta por ' + esc(puso.nombre)}` : '') : 'Añade la primera'}</small>${c && (this.mia || !s.solo) ? `<span class="mandoJ"><button class="cir" id="jF" aria-label="${fav ? 'Quitar de Favoritas' : 'Añadir a Favoritas'}">${ic('heart', fav)}</button><button class="redondo" id="jP" aria-label="${s.suena ? 'Pausar' : 'Reproducir'}">${ic(s.suena ? 'pause' : 'play')}</button><button class="cir" id="jN" aria-label="Siguiente">${ic('next')}</button></span>` : ''}</div>
       <div class="codJam"><span><small>Código para unirse</small><b class="codigo">${s.codigo}</b></span><button class="bt pri peq" id="jM">${ic('mas-amigo')}Invitar</button></div>
       <p class="rotulito"><span>A continuación</span><button id="jA">${ic('plus')}Añadir</button></p><div class="sigueJ">${up.map(x => `<div class="qi">${cover(x.cover, x.song)}<span class="txt"><b>${esc(partes(x).t)}</b><small>${esc(partes(x).a)}</small></span>${de0(x)}</div>`).join('') || '<p class="apagado">Nada más en la cola. Pon tú la siguiente.</p>'}</div>
-      <div>${llave('jO', this.oye, 'Que suene también en este móvil')}${this.mia ? llave('jL', !s.solo, 'Todos pueden pausar y pasar') : ''}</div>`;
+      <div>${llave('jO', this.oye, 'Que suene también en este móvil')}${this.mia ? llave('jL', !s.solo, 'Todos pueden pausar y pasar') : ''}</div><button class="lnk rojo" id="jS">${this.mia ? 'Terminar la jam' : 'Salir de la jam'}</button>`;
     const ata = () => {
       el('jO', () => { toque(); this.orden({ a: 'oye', oye: !this.oye }).then(() => { this.listo = false; const c = this.s?.cola[this.s.pos]; if (c && !this.s.prepara) this.carga(c); }); }); el('jL', () => { toque(); this.orden({ a: 'solo', solo: !s.solo }); });
       el('jA', () => { closeModal(); setTimeout(() => eligeCancion(x => { const i = BY.get(x.id) || x; this.orden({ a: 'mete', canciones: [paraMandar(i)] }).then(r => r && toast('Añadida a la jam')); }), 260); });

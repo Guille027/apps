@@ -93,9 +93,9 @@ function colorLomo(l) {
   return null;
 }
 /** Un disco lleva el color de su portada, más claro o más oscuro según le toque: así no hay dos vecinos iguales */
-function tonoLomo(nombre, t) {
+function tonoLomo(nombre, t, claro) {
   if (!t) return '--lc:var(--s3);--lt:var(--t1)'; const c = (L, C) => `oklch(${L} ${(C * t.k).toFixed(3)} ${t.h})`;
-  return [[c(0.44, 0.13), '#FBF1E4'], [c(0.6, 0.155), '#17100E'], [c(0.82, 0.115), c(0.24, 0.07)], [c(0.29, 0.075), c(0.86, 0.12)]].map(([x, y]) => `--lc:${x};--lt:${y}`)[Arte.num(nombre) % 4];
+  return [[c(0.44, 0.13), '#FBF1E4'], [c(0.6, 0.155), '#17100E'], [c(0.82, 0.115), c(0.24, 0.07)], [c(0.29, 0.075), c(0.86, 0.12)]].map(([x, y]) => `--lc:${x};--lt:${y}`)[claro ? 1 + Arte.num(nombre) % 2 : Arte.num(nombre) % 4];
 }
 const urlDe = l => l.cover && l.cover !== 'mosaico' && !deArte(l.cover) ? l.cover : portadaDe(l);
 const deLibre = l => ({ k: l.name, n: l.name, s: l.album ? deQuien(l) : deLista(l), col: colorLomo(l), url: urlDe(l), pie: esSobre(l) ? Arte.sobre(l.name) : '', a: l.album ? deQuien(l) : '', cv: lcv(l), at: `data-l="${esc(l.name)}"`, rot: `<button class="txt una" data-abre="${esc(l.name)}"><b>${esc(l.name)}</b><small>${l.album ? esc(deQuien(l)) : deLista(l)}</small></button>`, pon: `data-suena="${esc(l.name)}"` });
@@ -126,7 +126,7 @@ function abreLomo(b) {
 }
 /** Los colores que aún no se conocen se miran según se ven */
 function tineLomos(v) {
-  const f = b => { if (!b.dataset.url || !b.style.getPropertyValue('--lc').startsWith('var')) return; Tinte.deUrl(b.dataset.url).then(t => { if (t) { const [x, y] = tonoLomo(b.getAttribute('aria-label'), t).split(';').map(z => z.split(/:(.*)/)[1]); b.style.setProperty('--lc', x); b.style.setProperty('--lt', y); } }); };
+  const f = b => { if (!b.dataset.url || !b.style.getPropertyValue('--lc').startsWith('var')) return; Tinte.deUrl(b.dataset.url).then(t => { if (t) { const [x, y] = tonoLomo(b.getAttribute('aria-label'), t, b.dataset.claro).split(';').map(z => z.split(/:(.*)/)[1]); b.style.setProperty('--lc', x); b.style.setProperty('--lt', y); } }); };
   const es = $$('.lomo[data-url], .lomoD[data-url]', v); if (!es.length) return; if (!window.IntersectionObserver) return es.forEach(f);
   const o = new IntersectionObserver(x => x.forEach(i => { if (i.isIntersecting) { o.unobserve(i.target); f(i.target); } }), { root: $('#view'), rootMargin: '200px' }); es.forEach(e => o.observe(e));
 }
@@ -532,7 +532,7 @@ function estadisticas() {
   r.hora = Math.max(...r.hs) ? r.hs.indexOf(Math.max(...r.hs)) : -1; return r;
 }
 /** Cada día es un lomo: el color y un trozo de la portada de lo que más pusiste de lo de ese día */
-const barra = (s, i, h) => { const it = s.deDia[i]; return h < 44 || !it?.cover ? `<i style="height:${Math.max(4, h)}px"></i>` : `<i class="lomoD" aria-label="${esc(it.song)}" data-url="${esc(it.cover)}" style="height:${h}px;${tonoLomo(it.song, Tinte.sabe(it.cover))}"><img src="${esc(it.cover)}" alt=""></i>`; };
+const barra = (s, i, h) => { const it = s.deDia[i]; return h < 44 || !it?.cover ? `<i style="height:${Math.max(4, h)}px"></i>` : `<i class="lomoD" aria-label="${esc(it.song)}" data-url="${esc(it.cover)}" style="height:${h}px;${tonoLomo(it.song, Tinte.sabe(it.cover), 1)}" data-claro="1"><img src="${esc(it.cover)}" alt=""></i>`; };
 Pages.stats = () => {
   const s = estadisticas(); if (!s.n) return { html: vacio('stats', 'Aún no hay escuchas', 'Pon música y aquí verás cuánto escuchas, tus rachas y tus favoritas.') };
   const mx = Math.max(1, ...s.sem.map(x => x[1])), hm = Math.max(1, ...s.hs), d = s.ant ? (s.semana - s.ant) / s.ant * 100 : null, top = orden(LIB.items.filter(plays), i => plays(i) + ultima(i) / 1e14).slice(0, 10), rows = top.map(it => ({ it }));

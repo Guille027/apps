@@ -82,9 +82,11 @@ const reparte = (() => { let x = null; return (t, ancho, max, lineas = 3) => {
   x = x || document.createElement('canvas').getContext('2d'); x.font = '850 100px SurcoE'; const ps = String(t).trim().split(/\s+/), w = ps.map(p => x.measureText(p).width / 100), sp = 0.27;
   for (let s = max; ; s--) { const l = [[]]; let a = 0, cabe = true; ps.forEach((p, i) => { const q = w[i] * s; if (q > ancho) cabe = false; if (a && a + sp * s + q > ancho) { l.push([p]); a = q; } else { l[l.length - 1].push(p); a += (a ? sp * s : 0) + q; } }); if ((cabe && l.length <= lineas) || s <= 22) return { s, l: l.map(y => y.join(' ')) }; } }; })();
 const cuerpo = (...a) => reparte(...a).s;
+/** El ancho de la página: el del móvil o, en el ordenador, el de la columna de en medio */
+const anchoV = () => raiz.classList.contains('pc') ? $('#view').clientWidth : Math.min(innerWidth, 560);
 /** Cabecera de listas, mixes y fusiones: a un lado el título y lo que se hace con ella; al otro, el dibujo hasta el borde */
 function partida({ t, art, datos = '', antes = '', debajo = '', acc = '', id, max = 44, pal }) {
-  const an = Math.min(innerWidth, 560), ar = Math.min(an * 0.47, 220), s = cuerpo(t, an - 20 - ar - 16, max); art = art.replace(/<svg(?![^>]*preserveAspectRatio)(?![^>]*class="i)/g, '<svg preserveAspectRatio="xMidYMid slice"');
+  const pc = raiz.classList.contains('pc'), an = anchoV(), ar = pc ? Math.min(an * 0.4, 280) : Math.min(an * 0.47, 220), s = cuerpo(t, an - (pc ? 32 : 20) - ar - 16, pc ? 76 : max); art = art.replace(/<svg(?![^>]*preserveAspectRatio)(?![^>]*class="i)/g, '<svg preserveAspectRatio="xMidYMid slice"');
   if (pal) { const c = Tinte.pareja(pal); art = art.replace(new RegExp(c.osc, 'gi'), Tinte.sube(c.campo)); }   // un punto más claro que la cabecera: el dibujo se ve entero
   return `<div class="campo partida" style="--ar:${Math.round(ar)}px"><div class="izq">${antes}<h1 style="font-size:${s}px">${esc(t)}</h1><p class="datos">${datos}</p>${debajo}${acc}</div>${id ? `<button class="art" id="${id}" aria-label="Cambiar el nombre o la portada">${art}</button>` : `<div class="art">${art}</div>`}</div>`;
 }

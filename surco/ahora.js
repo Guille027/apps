@@ -9,11 +9,13 @@ const hd = u => u ? u.replace(/\/(?:250x250|56x56)-/, '/500x500-').replace(/\/30
 Disco.monta($('#giradiscos'));
 $('#bPlay').innerHTML = $('#mPlay').innerHTML = $('#npPlay').innerHTML = pp();
 
+/** ¿Se está viendo el tocadiscos? En el ordenador es un panel que se queda puesto */
+const seVe = () => raiz.classList.contains('pc') ? raiz.classList.contains('panel') : !$('#now').classList.contains('off');
 const Ahora = {
   k: null,
   disco(q) {
     const h = cover(hd(q.cover), q.song); if (this.k !== q.key || this.c !== q.cover) $('#funda').innerHTML = h;
-    if (this.k !== q.key) { Disco.cambia(h, this.k && !$('#now').classList.contains('off') && !$('#now').classList.contains('conLetra') ? P.dir : 0); this.k = q.key; this.c = q.cover; }
+    if (this.k !== q.key) { Disco.cambia(h, this.k && seVe() && !$('#now').classList.contains('conLetra') ? P.dir : 0); this.k = q.key; this.c = q.cover; }
     else if (this.c !== q.cover) { Disco.etiqueta(h); this.c = q.cover; }
     $('#nowMini').innerHTML = disquito(q.cover, q.song, true); P.dir = 0;
   },
@@ -157,7 +159,7 @@ const frase = l => l.words.reduce((s, w, i) => s + w.text + (i + 1 < l.words.len
 const Now = {
   key: null, doc: undefined, chords: null, chordMsg: null, placed: {}, cur: -2, userScroll: 0, gen: 0, active: null, lin: [],
   get on() { return surco.ls.get('acordes', false); }, get tone() { return surco.ls.get('tono', 0); },
-  get abierta() { const n = $('#now').classList; return !n.contains('off') && n.contains('conLetra'); },
+  get abierta() { return seVe() && $('#now').classList.contains('conLetra'); },
   name(s, t = this.tone) { return NAMES[((s.root + t) % 12 + 12) % 12] + (s.minor ? 'm' : ''); },
   async songChanged(force) {
     const q = P.cur; if (!q || !this.abierta) return;
@@ -249,7 +251,7 @@ const Now = {
 $('#lyScroll').addEventListener('touchmove', () => { Now.userScroll = Date.now(); }, { passive: true });
 /** A los pocos segundos de no tocar nada, los mandos se apartan y la letra crece. Un toque los trae de vuelta */
 const Solas = { t: 0,
-  pon(si) { const n = $('#now'); if (si === n.classList.contains('sola')) return; if (si) n.style.setProperty('--hctl', $('#ctl').offsetHeight + 'px'); n.classList.toggle('sola', si); if (Now.cur >= 0) { const e = Now.lin[Now.cur]?.e, b = $('#lyScroll'); setTimeout(() => e && Date.now() - Now.userScroll > 3000 && b.scrollTo({ top: e.offsetTop - b.clientHeight * 0.26, behavior: 'smooth' }), 380); } },
+  pon(si) { const n = $('#now'); if (raiz.classList.contains('pc')) si = false; if (si === n.classList.contains('sola')) return; if (si) n.style.setProperty('--hctl', $('#ctl').offsetHeight + 'px'); n.classList.toggle('sola', si); if (Now.cur >= 0) { const e = Now.lin[Now.cur]?.e, b = $('#lyScroll'); setTimeout(() => e && Date.now() - Now.userScroll > 3000 && b.scrollTo({ top: e.offsetTop - b.clientHeight * 0.26, behavior: 'smooth' }), 380); } },
   cuenta() { clearTimeout(this.t); this.pon(false); this.t = setTimeout(() => { if (Now.abierta && !Now.on && Now.doc?.synced && !audio.paused && !hojaOn && !hayModal()) this.pon(true); }, 5000); } };
 $('#now').addEventListener('pointerdown', e => { if (!$('#now').classList.contains('sola') || !e.target.closest('#lyScroll')) Solas.cuenta(); }, true);
 audio.addEventListener('pause', () => Solas.cuenta());

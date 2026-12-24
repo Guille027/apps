@@ -1,6 +1,6 @@
 // La app se abre sin internet: todo lo suyo queda guardado en el móvil.
-const V = 'surco-app-15', IMG = 'surco-portadas-2';
-const ARCHIVOS = ['./', 'index.html', 'style.css', 'mezcla.js', 'surco.js', 'lyrics.js', 'chords-worker.js', 'arte.js', 'disco.js', 'base.js', 'app.js', 'ahora.js', 'vistas.js', 'amigos.js', 'juntos.js', 'dj.js', 'anillo.js', 'postal.js', 'spotify.js', 'arranque.js', 'letra.woff2', 'letra-ext.woff2', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'];
+const V = 'surco-app-16', IMG = 'surco-portadas-2';
+const ARCHIVOS = ['./', 'index.html', 'style.css', 'pc.css', 'pc.js', 'mezcla.js', 'surco.js', 'lyrics.js', 'chords-worker.js', 'arte.js', 'disco.js', 'base.js', 'app.js', 'ahora.js', 'vistas.js', 'amigos.js', 'juntos.js', 'dj.js', 'anillo.js', 'postal.js', 'spotify.js', 'arranque.js', 'letra.woff2', 'letra-ext.woff2', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest'];
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting())));
 // este dominio lo comparten otras apps: solo se tocan las cachés de Surco
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('surco-') && k !== V && k !== IMG).map(k => caches.delete(k)))).then(() => self.clients.claim())));

@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '1.4.1';
+  const VERSION = '2.0.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -38,7 +38,8 @@ const surco = (() => {
   const kEstado = () => 'estado:' + (yo ? yo.nombre.toLowerCase() : '');
 
   let gT = null, gP = Promise.resolve();
-  const guarda = () => { clearTimeout(gT); gT = setTimeout(guardaYa, 250); };
+  // si no paran de llegar cambios (portadas que se van encontrando, una lista que se importa…) se guarda igualmente cada poco
+  let gD = 0; const guarda = () => { gD = gD || Date.now() + 2000; clearTimeout(gT); gT = setTimeout(() => { gD = 0; guardaYa(); }, Math.max(0, Math.min(250, gD - Date.now()))); };
   const guardaYa = () => { clearTimeout(gT); const k = kEstado(), v = S; gP = gP.then(() => kvSet(k, v)).catch(e => console.error('No se pudo guardar', e)); return gP; };
   async function abre() {
     S = { ...nuevo(), ...(await kvGet(kEstado()) || {}) };
@@ -48,14 +49,14 @@ const surco = (() => {
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden && S) guardaYa(); });
 
-  function toca(t, id, x) { const v = S.st[t][id]; S.st[t][id] = { ...(v || {}), ...x, u: Math.max(Date.now(), ((v && v.u) || 0) + 1) }; S.dirty[t + ':' + id] = 1; guarda(); sincLuego(); }
+  function toca(t, id, x) { const v = S.st[t][id]; S.st[t][id] = { ...(v || {}), ...x, u: Math.max(Date.now(), ((v && v.u) || 0) + 1) }; S.dirty[t + ':' + id] = 1; guarda(); sincLuego(); if (t === 'lists' && S.st.lists[id].sh && !pintando) juntaLuego(S.st.lists[id].sh); }
   const vivos = t => Object.entries(S.st[t]).filter(([, x]) => !x.del);
   const song = id => { const x = S.st.songs[id]; return x && !x.del ? x : null; };
   const lista = n => { const e = vivos('lists').find(([, l]) => l.name === n); return e ? { id: e[0], ...e[1] } : null; };
   const cambia = () => di('lib:changed');
 
   function lib() {
-    const ls_ = vivos('lists').map(([id, l]) => ({ id, name: l.name, album: !!l.album, cover: l.cover || null, desc: l.desc || '', folder: l.folder || null, c: l.c || 0, u: l.u, ids: [...new Set(l.ids || [])].filter(song) }));
+    const ls_ = vivos('lists').map(([id, l]) => ({ id, name: l.name, album: !!l.album, cover: l.cover || null, desc: l.desc || '', folder: l.folder || null, c: l.c || 0, u: l.u, ids: [...new Set(l.ids || [])].filter(song), junta: l.sh ? juntaDe(l.sh) : null }));
     const de = new Map(); for (const l of ls_) for (const i of l.ids) if (!de.has(i)) de.set(i, l.name);
     const items = vivos('songs').map(([id, s]) => { const f = FILES.has(id); return { id, song: s.song || '¿?', artist: s.artist || '', cover: s.cover || null, secs: s.secs || 0, added: s.added || 0, video: s.video || null, list: de.get(id) || null, local: f, cloud: !f, path: f ? id : null }; });
     const plays = {}; for (const m of Object.values(S.st.plays)) for (const [i, n] of Object.entries(m)) plays[i] = (plays[i] || 0) + n;
@@ -76,7 +77,8 @@ const surco = (() => {
   function listSet(n, x) { const l = lista(n); if (l) { toca('lists', l.id, x); cambia(); } }
   function listDelete(n, borraTodo) {
     const l = lista(n); if (!l || l.id === 'fav') return false;
-    toca('lists', l.id, { del: true, ids: [] }); delete S.recs[n];
+    if (l.sh) { const g = S.juntas && S.juntas[l.sh]; if (g) delete S.juntas[l.sh]; pide('/api/juntos/sal', { id: l.sh }).catch(() => {}); }
+    toca('lists', l.id, { del: true, ids: [], sh: null }); delete S.recs[n];
     const usadas = new Set(vivos('lists').flatMap(([, x]) => x.ids || []));
     for (const i of l.ids) if (song(i) && !usadas.has(i)) { if (borraTodo) songDelete(i); else if (!FILES.has(i)) borraSong(i); }   // las descargadas se quedan en «sin lista»
     cambia(); return true;
@@ -155,10 +157,10 @@ const surco = (() => {
     if (srv.buscando) return srv.buscando;
     return srv.buscando = (async () => {
       try {
-        const cs = await candidatos();
+        const cs = await candidatos(), u = ls.get('ult', null); if (u && hayServidor && !cs.some(c => c[0] === u[0])) cs.unshift([u[0], u[1], 0]);   // la última que fue bien, lo primero
         if (!cs.length) { srv.base = null; return false; }
-        const [b, via] = await Promise.any(cs.map(async ([b, via, ms]) => { await new Promise(r => setTimeout(r, ms)); b = await b; const j = await (await conTiempo(b + '/api/hola', 9000)).json(); if (j.surco !== 1) throw 0; return [b, via]; }));
-        srv.base = b; srv.via = via; srv.t = Date.now();
+        const [b, via] = await Promise.any(cs.map(async ([b, via, ms]) => { await new Promise(r => setTimeout(r, ms)); b = await b; const j = await (await conTiempo(b + '/api/hola', 7000)).json(); if (j.surco !== 1) throw 0; srv.sabe = j.sabe || []; if (j.t) srv.reloj = j.t - Date.now(); return [b, via]; }));
+        srv.base = b; srv.via = via; srv.t = Date.now(); ls.set('ult', [b, via]);
         if (yo) { try { await refresca(); sincLuego(300); } catch {} }
         return true;
       } catch { srv.base = null; return false; }
@@ -203,7 +205,7 @@ const surco = (() => {
   async function sal() { try { await sinc(); } catch {} pide('/api/salir', {}).catch(() => {}); await guardaYa(); if (yo) olvidaCuenta(yo.nombre); yo = null; ls.set('yo', null); srv.pase = null; }
 
   let sT = null, sinP = null;
-  function sincLuego(ms = 4000) { if (!yo) return; clearTimeout(sT); sT = setTimeout(() => sinc().catch(() => {}), ms); }
+  let sD = 0; function sincLuego(ms = 4000) { if (!yo) return; sD = sD || Date.now() + 15000; clearTimeout(sT); sT = setTimeout(() => { sD = 0; sinc().catch(() => {}); }, Math.max(0, Math.min(ms, sD - Date.now()))); }
   function sinc() { return sinP || (sinP = sinc_().finally(() => { sinP = null; })); }
   async function sinc_() {
     if (!yo || !srv.base) return;
@@ -233,6 +235,69 @@ const surco = (() => {
     }
   }
 
+  // ---------- listas entre varios
+  // Cada una es una lista normal con «sh», su número en el servidor. En S.juntas queda cómo estaba la última vez que se habló con él:
+  // comparando con eso se sabe qué has cambiado tú (también sin conexión) y solo se manda eso.
+  let pintando = false; const jT_ = {};
+  const juntaDe = sh => { const g = (S.juntas || {})[sh]; return g ? { id: sh, de: g.de, miembros: g.miembros, esperan: g.esperan, quien: g.quien } : { id: sh, miembros: [], esperan: [], quien: {} }; };
+  const locales = () => vivos('lists').filter(([, l]) => l.sh);
+  function juntaLuego(sh, ms = 900) { clearTimeout(jT_[sh]); jT_[sh] = setTimeout(() => juntaSube(sh).catch(() => {}), ms); }
+  /** Lo que has cambiado tú desde la última vez, o null */
+  function juntaMia(sh) {
+    const g = (S.juntas || {})[sh], e = locales().find(([, l]) => l.sh === sh); if (!g || !e) return null;
+    const l = e[1], ids = [...new Set(l.ids || [])].filter(song), inv = new Map(g.orden.map(k => [g.m[k], k])), o = {};
+    const mas = ids.filter(i => !inv.has(i)); if (mas.length) o.mas = mas.map(i => { const s = song(i); return { song: s.song, artist: s.artist, cover: /^https:/.test(s.cover || '') ? s.cover : null, video: s.video || null, secs: s.secs || 0 }; });
+    const quita = g.orden.filter(k => !ids.includes(g.m[k])); if (quita.length) o.quita = quita;
+    const ks = ids.filter(i => inv.has(i)).map(i => inv.get(i)); if (ks.join('\n') !== g.orden.filter(k => !quita.includes(k)).join('\n')) o.orden = ks;
+    if (l.name !== g.local) o.nombre = l.name; if ((l.desc || '') !== (g.desc || '')) o.desc = l.desc || ''; if ((l.cover || null) !== (g.cover || null)) o.cover = l.cover || null;
+    return Object.keys(o).length ? o : null;
+  }
+  async function juntaSube(sh) { const o = juntaMia(sh); if (!o || !yo || !srv.base) return; juntaPinta(await pide('/api/juntos/cambia', { id: sh, ...o }, 60000)); }
+  /** Deja la lista de aquí como la del servidor */
+  function juntaPinta(r) {
+    S.juntas = S.juntas || {}; const g = S.juntas[r.id] || { m: {}, orden: [] }, e = locales().find(([, l]) => l.sh === r.id); let lid = e && e[0];
+    const nuevas = r.canciones.filter(c => !g.m[c.k] && yo && c.de !== yo.nombre.toLowerCase());
+    pintando = true;
+    try {
+      const m = {}, quien = {}, por = new Map(vivos('songs').map(([id, s]) => [skey(s.artist, s.song), id]));
+      for (const c of r.canciones) {
+        let id = g.m[c.k] && song(g.m[c.k]) ? g.m[c.k] : por.get(skey(c.artist, c.song));
+        if (!id) { id = 's' + rid(8); toca('songs', id, { song: limpio(c.song), artist: limpio(c.artist), cover: c.cover || null, video: c.video || null, secs: c.secs || 0, added: c.t || Date.now(), j: 1 }); por.set(skey(c.artist, c.song), id); }
+        m[c.k] = id; quien[id] = c.de;
+      }
+      const ids = [...new Set(r.canciones.map(c => m[c.k]))], fuera = lid ? (S.st.lists[lid].ids || []).filter(i => !ids.includes(i)) : [];
+      let n = limpio(r.nombre) || 'Lista entre varios'; for (let i = 2, b = n; lista(n) && lista(n).id !== lid; i++) n = `${b} (${i})`;
+      if (!lid) lid = 'l' + rid(6);
+      const l = S.st.lists[lid] || {}, x = { name: n, ids, desc: r.desc || '', cover: r.cover || null, sh: r.id, c: l.c || Date.now() };
+      if (['name', 'desc', 'cover', 'sh'].some(k => (l[k] || null) !== (x[k] || null)) || (l.ids || []).join() !== ids.join()) toca('lists', lid, x);
+      // las que solo estaban por esta lista se van con ella
+      const usadas = new Set(vivos('lists').flatMap(([, y]) => y.ids || [])); for (const i of fuera) if (song(i) && song(i).j && !usadas.has(i) && !FILES.has(i)) borraSong(i);
+      S.juntas[r.id] = { v: r.v, m, orden: r.canciones.map(c => c.k), local: n, desc: r.desc || '', cover: r.cover || null, de: r.de, miembros: r.miembros, esperan: r.esperan, quien };
+    } finally { pintando = false; }
+    guarda(); cambia(); return { nombre: S.juntas[r.id].local, nuevas: g.v ? nuevas : [] };
+  }
+  /** Se pregunta qué hay de nuevo entre amigos. Devuelve lo que no son listas, y las canciones que han añadido otros */
+  async function juntos() {
+    for (const [, l] of locales()) if (juntaMia(l.sh)) await juntaSube(l.sh).catch(() => {});
+    const g = S.juntas || {}, mio = S, j = await pide('/api/juntos', { tengo: Object.fromEntries(Object.entries(g).map(([k, x]) => [k, x.v])) }, 30000); if (mio !== S) return null;
+    const nov = [], de = new Set(j.listas.map(l => l.id));
+    for (const l of j.listas) if (l.canciones) { const r = juntaPinta(l); if (r.nuevas.length) nov.push([r.nombre, r.nuevas]); }
+    const solas = []; for (const [id, l] of locales()) if (!de.has(l.sh)) { pintando = true; toca('lists', id, { sh: null }); pintando = false; delete g[l.sh]; solas.push(l.name); }
+    if (solas.length) { guarda(); cambia(); }
+    return { ...j, nov, solas };
+  }
+  /** Convierte una lista tuya en una lista entre varios (o invita a más gente a la que ya lo es) */
+  async function juntaHaz(n, con) {
+    const l = lista(n); if (!l) return;
+    if (l.sh) return juntaPinta(await pide('/api/juntos/cambia', { id: l.sh, con }));
+    const cs = (l.ids || []).filter(song).map(i => { const s = song(i); return { song: s.song, artist: s.artist, cover: /^https:/.test(s.cover || '') ? s.cover : null, video: s.video || null, secs: s.secs || 0 }; });
+    const r = await pide('/api/juntos/lista', { nombre: l.name, desc: l.desc || '', cover: l.cover || null, canciones: cs, con }, 60000);
+    pintando = true; toca('lists', l.id, { sh: r.id }); pintando = false; juntaPinta(r);
+  }
+  const juntaFuera = (sh, u) => pide('/api/juntos/cambia', { id: sh, fuera: u }).then(juntaPinta);
+  /** Se deja de compartir (o te sales) y te quedas una copia */
+  async function juntaSuelta(n) { const l = lista(n); if (!l || !l.sh) return; await pide('/api/juntos/sal', { id: l.sh }); pintando = true; toca('lists', l.id, { sh: null }); pintando = false; delete (S.juntas || {})[l.sh]; guarda(); cambia(); }
+
   // ---------- Deezer y letras
   let jN = 0;
   function jsonp(ruta) {   // sin servidor: Deezer solo deja preguntar así desde una web
@@ -261,7 +326,14 @@ const surco = (() => {
   const ytSearch = async s => (await yt(() => pide('/api/yt/buscar?q=' + q(s)))()) || [];
 
   /** Todo lo que hace falta para empezar a oír una canción, en una sola pregunta: { id, hls } */
-  const abrir = (o, hls) => pide(`/api/yt/abrir?hls=${hls ? 1 : 0}&v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}`, null, 60000);
+  const abrir = (o, hls) => vigilada(pide(`/api/yt/abrir?hls=${hls ? 1 : 0}&v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}`, null, 40000));
+  /** ¿Sigue ahí el servidor? */
+  async function vive() { if (!srv.base) return conecta(); try { const j = await (await conTiempo(srv.base + '/api/hola', 6000)).json(); if (j.surco === 1) return true; } catch {} srv.base = null; di('conexion'); return conecta(); }
+  /** Una respuesta que puede tardar: cada poco se comprueba que el servidor no se haya apagado, para no esperar en balde */
+  function vigilada(p) {
+    let fin = false; p.finally(() => { fin = true; }).catch(() => {});
+    return Promise.race([p, (async () => { for (;;) { await new Promise(r => setTimeout(r, 5000)); if (fin || !srv.base) return p; try { await conTiempo(srv.base + '/api/hola', 6000); } catch { if (fin) return p; srv.base = null; di('conexion'); throw new Fallo('El servidor no responde', 0); } } })()]);
+  }
   /** Las que se ven en pantalla: el servidor las busca (y las va bajando si audio). Devuelve sus vídeos */
   const calentar = async (os, audio) => (await pide('/api/yt/calentar', { audio, canciones: os.map(o => ({ v: o.video || undefined, t: o.song, a: o.artist })) }, 30000)).ids;
   const hlsUrl = v => `${srv.base}/api/hls/${v}.m3u8?k=${srv.pase}`;
@@ -400,7 +472,7 @@ const surco = (() => {
 
   return {
     ls, limpio, listSet, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
-    enLinea: () => !!srv.base, spotify: u => pide('/api/spotify?u=' + q(u)),
+    enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, djUrl: id => `${srv.base}/api/dj/audio/${id}.m4a?k=${srv.pase}`, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, sabe: x => (srv.sabe || []).includes(x), spotify: u => pide('/api/spotify?u=' + q(u)),
     VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },
     download, jobs: () => [...jobs.values()], ytSearch, ytFind, ytAlt, json, baja, blob, audioUrl, listo, conectado, addFiles, espacio, dataExport, dataImport,
@@ -408,6 +480,6 @@ const surco = (() => {
     invitacion: () => ls.get('inv', ''), setInvitacion: c => ls.set('inv', c),
     yo: () => yo, solo: () => ls.get('solo', false), setSolo: v => ls.set('solo', v), entra, sal, pide, conecta, sinc,
     srv: () => ({ base: srv.base, via: srv.via, hay: hayServidor, manual: manual(), sinc: ls.get('sinc', 0) }),
-    setServidor: u => { u = String(u || '').trim().replace(/\/+$/, ''); const d = /^(?:https?:\/\/)?([a-z0-9-]{1,63})\.duckdns\.org(?::(\d+))?$/i.exec(u) || /^([a-z0-9-]{2,63})$/i.exec(u); if (d) { ls.set('dominio', { dominio: d[1].toLowerCase(), puerto: +d[2] || 8443 }); ls.set('servidor', null); hayServidor = true; srv.base = null; return Promise.resolve(srv.buscando).then(() => { srv.base = null; return conecta(); }); } if (u && !/^https:\/\/[^/]+$/.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) throw new Error('Tiene que empezar por https://'); ls.set('servidor', u || null); hayServidor = !!u; srv.base = null; return Promise.resolve(srv.buscando).then(() => { srv.base = null; return conecta(); }); },
+    setServidor: u => { u = String(u || '').trim().replace(/\/+$/, ''); const d = /^(?:https?:\/\/)?([a-z0-9-]{1,63})\.duckdns\.org(?::(\d+))?$/i.exec(u) || /^([a-z0-9-]{2,63})$/i.exec(u); if (d) { ls.set('ult', null); ls.set('dominio', { dominio: d[1].toLowerCase(), puerto: +d[2] || 8443 }); ls.set('servidor', null); hayServidor = true; srv.base = null; return Promise.resolve(srv.buscando).then(() => { srv.base = null; return conecta(); }); } ls.set('ult', null); if (u && !/^https:\/\/[^/]+$/.test(u) && !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(u)) throw new Error('Tiene que empezar por https://'); ls.set('servidor', u || null); hayServidor = !!u; srv.base = null; return Promise.resolve(srv.buscando).then(() => { srv.base = null; return conecta(); }); },
   };
 })();

@@ -75,28 +75,28 @@ async function variosEnlaces(us) {
     await sleep(400);
   }
   await reload(); imp = mal.length ? { txt: mal.join('\n') } : null;
-  modal(`<h3>${bien} ${bien === 1 ? 'lista traída' : 'listas traídas'}</h3><div class="muted">${cort ? `${cort} tenían 100 o más: de esas solo salen las 100 primeras. ` : ''}${mal.length ? `${mal.length} no se pudieron leer: suelen ser privadas. Te las dejo en la caja.` : ''}</div><div class="row2"><button class="pill fill" id="okI">Vale</button></div>`, m => el('okI', () => { closeModal(); mal.length ? router.render() : router.go('library'); }, m));
+  cuenta(`${bien} ${bien === 1 ? 'lista traída' : 'listas traídas'}`, `${cort ? `${cort} tenían 100 canciones o más: de esas solo salen las 100 primeras. ` : ''}${mal.length ? `${mal.length} no se han podido leer, suelen ser privadas. Te las dejo en la caja.` : ''}` || 'Ya están en tu biblioteca.', mal.length ? 'Vale' : 'Ver mi biblioteca', () => mal.length ? router.render() : router.go('library'));
 }
 Pages.spotifyTodo = () => {
   if (!esp) return {
-    html: `<h1>Traer todo mi Spotify</h1><p class="muted">Tus playlists, tus me gusta y todo lo que has escuchado. Funciona sin Premium.</p>
-      <div class="set col"><div><b>1. Pide tus datos</b><small>Entra en Spotify y marca «Datos de la cuenta». Si quieres años de escuchas, marca también «Historial de reproducción ampliado». Luego confirma en el correo que te mandan.</small></div><a class="pill" href="https://www.spotify.com/account/privacy/" target="_blank" rel="noopener">Abrir Spotify</a></div>
-      <div class="set col"><div><b>2. Espera el correo</b><small>Spotify tarda unos días en prepararlo; el ampliado, más. Descarga el ZIP y no lo descomprimas.</small></div></div>
-      <div class="set col"><div><b>3. Elige el archivo</b><small>Puedes elegir los dos ZIP a la vez. Se lee en tu móvil: al servidor solo van tus listas y escuchas.</small></div><button class="pill fill" id="eA">${ic('folder')} Elegir archivo</button></div>
-      <p class="muted">¿Lo quieres ya? Trae tus playlists <a data-go="spotify"><b>pegando los enlaces</b></a>.</p>`,
-    bind: v => { bindCards(v); el('eA', e => { e.stopPropagation(); const i = $('#fSpot'); i.value = ''; i.click(); }, v); } };
+    html: `<h1>Todo mi Spotify</h1><p class="nota" style="margin:10px 0 24px">Tus listas, tus me gusta y todo lo que has escuchado. No hace falta Premium.</p>
+      <ol class="pasos"><li><b>Pide tus datos</b><p>Entra en Spotify y marca «Datos de la cuenta». Si quieres años de escuchas, marca también «Historial de reproducción ampliado». Luego confirma en el correo que te mandan.</p><a class="bt sec" href="https://www.spotify.com/account/privacy/" target="_blank" rel="noopener">Abrir Spotify</a></li>
+      <li><b>Espera el correo</b><p>Spotify tarda unos días, y el ampliado algo más. Descarga el ZIP y no lo descomprimas.</p></li>
+      <li><b>Elige el archivo</b><p>Puedes elegir los dos ZIP a la vez. Se leen en tu móvil: al servidor solo van tus listas y escuchas.</p><button class="bt pri" id="eA">${ic('archivo')}Elegir archivo</button></li></ol>
+      <button class="lnk" data-go="spotify">Prefiero pegar los enlaces de mis listas</button>`,
+    bind: v => { bindCards(v); el('eA', e => { e.stopPropagation(); const i = $('#fSpot'); i.value = ''; i.click(); }); } };
   const r = esp.r, n = r.listas.length, on = esp.on, años = r.ev.length ? [...new Set([r.ev[0], r.ev[r.ev.length - 1]].map(e => new Date(e[0]).getFullYear()))].join(' a ') : '';
-  const sw = (k, t, s, a) => `<button class="set inter ${a ? 'on' : ''}" data-w="${k}"><span><b>${esc(t)}</b><small>${s}</small></span><i></i></button>`;
-  return { html: `<h1>Esto he encontrado</h1>${r.ev.length ? sw('esc', 'Tus escuchas', `${r.ev.length.toLocaleString('es-ES')} reproducciones · ${años}. Para las recomendaciones y tus estadísticas`, esp.esc) : ''}${r.gusta.length ? sw('gusta', 'Canciones que te gustan', nc(r.gusta.length) + ', a Favoritas', esp.gusta) : ''}
-      ${n ? `<h2>Playlists (${on.size} de ${n}) <a id="eT">${on.size === n ? 'Ninguna' : 'Todas'}</a></h2>${r.listas.map((l, i) => sw(i, l.n, nc(l.c.length), on.has(i))).join('')}` : ''}<button class="pill fill ancho" id="eS">Traer a Surco</button><button class="lnk" id="eN">Cancelar</button>`,
+  const sw = (k, t, s, a) => `<button class="aj ${a ? 'on' : ''}" data-w="${k}" role="switch" aria-checked="${!!a}"><span class="txt"><b class="una">${esc(t)}</b><small>${s}</small></span><i class="llave"></i></button>`;
+  return { html: `<h1>Esto he encontrado</h1><section class="grupo" style="margin-top:14px">${r.ev.length ? sw('esc', 'Tus escuchas', `${mil(r.ev.length)} reproducciones, de ${años}. Con ellas salen tus mixes y tus estadísticas`, esp.esc) : ''}${r.gusta.length ? sw('gusta', 'Canciones que te gustan', nc(r.gusta.length) + ', a Favoritas', esp.gusta) : ''}</section>
+      ${n ? `<section class="bl"><header><h2>${on.size} de ${n} listas</h2><button id="eT">${on.size === n ? 'Ninguna' : 'Todas'}</button></header>${r.listas.map((l, i) => sw(i, l.n, nc(l.c.length), on.has(i))).join('')}</section>` : ''}<button class="bt pri ancho" id="eS" style="margin-top:26px">Traer a Surco</button><button class="lnk" id="eN">Cancelar</button>`,
     bind: v => {
-      v.onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; const w = b.dataset.w; if (w === 'esc' || w === 'gusta') esp[w] = !esp[w]; else on.has(+w) ? on.delete(+w) : on.add(+w); router.render(true); };
-      el('eT', () => { esp.on = new Set(on.size === n ? [] : r.listas.keys()); router.render(true); }, v); el('eN', () => { esp = null; router.render(); }, v);
+      v.onclick = e => { const b = e.target.closest('[data-w]'); if (!b) return; toque(); const w = b.dataset.w; if (w === 'esc' || w === 'gusta') esp[w] = !esp[w]; else on.has(+w) ? on.delete(+w) : on.add(+w); router.render(true); };
+      el('eT', () => { esp.on = new Set(on.size === n ? [] : r.listas.keys()); router.render(true); }); el('eN', () => { esp = null; router.render(); });
       el('eS', async () => {
         toast('Guardando…'); await sleep(60);
         try { const o = aSurco(r, { listas: r.listas.filter((l, i) => esp.on.has(i)), gusta: esp.gusta, esc: esp.esc }), x = surco.dataImport(o, 'spotify'); esp = null; for (const k of ['novedades', 'descubre', 'mixnuevas']) surco.ls.set(k, null); mixes.k = null; await reload();
-          modal(`<h3>Ya está todo en Surco</h3><div class="muted">${x.lists} listas y ${nc(x.added)} nuevas. Los mixes, las novedades y las recomendaciones ya parten de lo que escuchas. Las portadas van saliendo poco a poco.</div><div class="row2"><button class="pill fill" id="okI">Ir a Inicio</button></div>`, m => el('okI', () => { closeModal(); router.go('home'); }, m));
-        } catch (e) { toast(e.message); } }, v);
+          cuenta('Ya está todo en Surco', `${x.lists} ${x.lists === 1 ? 'lista' : 'listas'} y ${nc(x.added)} ${x.added === 1 ? 'nueva' : 'nuevas'}. Los mixes, las novedades y las recomendaciones ya parten de lo que escuchas. Las portadas van saliendo poco a poco.`, 'Ir a Inicio', () => router.go('home'));
+        } catch (e) { toast(e.message); } });
     } };
 };
 $('#fSpot').onchange = async e => { const fs = [...e.target.files]; if (!fs.length) return; try { const r = await leeSpotify(fs, toast); esp = { r, on: new Set(r.listas.keys()), gusta: true, esc: true }; router.render(); } catch (x) { toast(x.message); } };

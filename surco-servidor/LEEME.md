@@ -32,4 +32,4 @@ Pon el nombre del dominio en `surco/servidor.json` (rama `main`). La app prueba 
 
 ## Uso
 Escribe `surco` para ver las órdenes. Las normales: `surco estado`, `surco invitar`, `surco registro`.
-Cada noche (5:15) renueva el certificado si toca, hace una copia y actualiza yt-dlp. Las copias están en `~/.surco/copias` (y en Descargas si has ejecutado `termux-setup-storage`). Baja una de vez en cuando desde la app: Tú → Copia de seguridad.
+Cada noche (5:15) renueva el certificado si toca, hace una copia y actualiza yt-dlp. Las copias están en `~/.surco/copias` (y en Descargas si has ejecutado `termux-setup-storage`). Baja una de vez en cuando desde la app: Ajustes → Copia de seguridad.

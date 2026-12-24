@@ -44,7 +44,7 @@ async function dominio() {
     let cod = '';
     try { const o = await local('GET', '/api/admin/todo'); if (!o.usuarios.length) cod = '#' + (admin = admin || (await local('POST', '/api/admin/invitar', { admin: true })).codigo); } catch (e) { console.log(e.message); }
     const dir = (con ? cfg.dominio + '.duckdns.org' : red.tunel) + cod;
-    console.log('\n==================================================\n SURCO EN MARCHA. Tu direccion:\n\n ' + dir + '\n\n En la app: Configuracion > Cambiar servidor.\n' + (con ? ' Esta direccion no cambia: solo hay que ponerla una vez.\n' : ' Cambia cada vez que se enciende.\n') + ' Para invitar amigos: Configuracion > Invitar a un amigo.\n Para apagarlo, cierra esta ventana.\n==================================================\n');
+    console.log('\n==================================================\n SURCO EN MARCHA. Tu direccion:\n\n ' + dir + '\n\n En la app: Ajustes > Servidor > Cambiar.\n' + (con ? ' Esta direccion no cambia: solo hay que ponerla una vez.\n' : ' Cambia cada vez que se enciende.\n') + ' Para invitar amigos: pestana Amigos > Invitar a alguien.\n Para apagarlo, cierra esta ventana.\n==================================================\n');
     if (process.platform === 'win32') { const c = spawn('clip', { stdio: ['pipe', 'ignore', 'ignore'] }); c.on('error', () => {}); c.stdin.end(dir); console.log('(Ya esta copiada en el portapapeles)'); }
   });
   reloj = setInterval(publica, 10 * 60000);

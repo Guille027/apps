@@ -46,8 +46,9 @@
   <section id="now" class="tinte off" aria-label="Reproductor">
     <div id="nowTop"><button class="ib" id="nowClose" aria-label="Cerrar"><svg class="i"><use href="#i-down2"/></svg></button><button id="nowFrom"></button><button class="ib" id="bMore" aria-label="Más opciones"><svg class="i"><use href="#i-more"/></svg></button></div>
     <div id="mesa"><div id="giradiscos"></div><button id="funda" aria-label="Ver el tocadiscos"></button></div>
-    <div id="nowInfo"><div id="nowMini"></div><div id="nowTxt"><b id="nowTitle"></b><span id="nowArtist"></span></div><p id="djDice" aria-live="polite"></p><button class="ib" id="npPlay" aria-label="Reproducir o pausar" data-e="play"></button><button class="ib" id="npVer" aria-label="Compartir este verso"><svg class="i"><use href="#i-share"/></svg></button><button class="ib" id="npAdd" aria-label="Guardar"></button><button class="ib" id="npFav" aria-label="Favorita"></button></div>
+    <div id="nowInfo"><div id="nowMini"></div><div id="nowTxt"><b id="nowTitle"></b><span id="nowArtist"></span></div><p id="djDice" aria-live="polite"></p><button class="ib" id="npVer" aria-label="Compartir este verso"><svg class="i"><use href="#i-share"/></svg></button><button class="ib" id="npAdd" aria-label="Guardar"></button><button class="ib" id="npFav" aria-label="Favorita"></button></div>
     <div id="letra"><div id="chordBar" class="hidden"></div><div id="lyScroll"></div></div>
+    <button class="ib" id="npPlay" aria-label="Reproducir o pausar" data-e="play"></button>
     <div id="ctl">
       <div class="slider" id="seek" role="slider" aria-label="Posición en la canción"><div class="tk"><div class="fl"></div></div><div class="kn"></div></div>
       <div id="seekRow"><span id="tNow">0:00</span><span id="nowN"></span><span id="tDur">0:00</span></div>
@@ -62,7 +63,7 @@
         <button id="bLyrics"><svg class="i"><use href="#i-letra"/></svg>Letra</button>
         <button id="bChords"><svg class="i"><use href="#i-guitar"/></svg>Acordes</button>
         <button id="bOtro"><svg class="i"><use href="#i-dj"/></svg>Otro rollo</button>
-        <button id="bPide"><svg class="i"><use href="#i-mensaje"/></svg>Pídele</button>
+        <button id="bPide"><svg class="i"><use href="#i-mensaje"/></svg>Pídele algo</button>
         <button id="bJam"><svg class="i"><use href="#i-jam"/></svg>Jam</button>
         <button id="bAlt" class="hidden"><svg class="i"><use href="#i-altavoces"/></svg>Altavoz</button>
         <button id="bQueue"><svg class="i"><use href="#i-cola"/></svg>Cola</button>
@@ -89,11 +90,12 @@
       <h1>Surco</h1>
       <p id="gLema">Tu música y la de tus amigos, en un tocadiscos.</p>
       <p id="gIns" class="nota hidden">Para instalarla: Compartir → «Añadir a pantalla de inicio», y entra desde ahí.</p>
+      <button class="bt sec ancho hidden" id="gInsB"><svg class="i"><use href="#i-down"/></svg>Instalar la aplicación</button>
       <form id="gForm" novalidate>
         <label class="cp"><span id="gNomL">Usuario</span><input id="gNom" placeholder=" " autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
         <label class="cp"><span id="gPasL">Contraseña</span><input id="gPas" placeholder=" " type="password" autocomplete="current-password"><button type="button" class="ib" id="gOjo" aria-label="Ver la contraseña" aria-pressed="false"><svg class="i"><use href="#i-ojo"/></svg></button></label>
         <button type="button" class="lnk" id="gOlv">He olvidado la contraseña</button>
-        <label class="cp hidden" id="gInvC"><span>Invitación</span><input id="gInv" placeholder="Pégala aquí" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
+        <label class="cp hidden" id="gInvC"><span>Invitación</span><input id="gInv" placeholder=" " autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false"></label>
         <div class="err" id="gateErr" role="alert"></div>
         <button class="bt pri ancho" id="gateGo">Entrar</button>
       </form>

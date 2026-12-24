@@ -40,7 +40,7 @@ document.addEventListener('load', e => { const i = e.target; if (i.tagName === '
 document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.nom) setTimeout(() => i.isConnected && cambiaFoto(i)); }, true);
 
 /** Funda cuadrada: la foto y, si no hay, un dibujo que sale del nombre */
-const fundaDJ = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#EE5530"/><circle cx="50" cy="50" r="44" fill="none" stroke="#1A0F0D" stroke-width="1.500"/><path d="M50 22v20M50 58v20" stroke="#1A0F0D" stroke-width="0"/><text x="50" y="39" text-anchor="middle" font-size="25" fill="#1A0F0D" style="font-weight:880;font-stretch:75%">MODO</text><text x="50" y="82" text-anchor="middle" font-size="31" fill="#F7E7CE" style="font-weight:880;font-stretch:75%">DJ</text></svg>`;
+const fundaDJ = `<svg viewBox="12 4 120 120"><rect x="12" y="4" width="120" height="120" fill="#EE5530"/>${Arte.gato}</svg>`, fundaDJ0 = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#EE5530"/><circle cx="50" cy="50" r="44" fill="none" stroke="#1A0F0D" stroke-width="1.500"/><path d="M50 22v20M50 58v20" stroke="#1A0F0D" stroke-width="0"/><text x="50" y="39" text-anchor="middle" font-size="25" fill="#1A0F0D" style="font-weight:880;font-stretch:75%">MODO</text><text x="50" y="82" text-anchor="middle" font-size="31" fill="#F7E7CE" style="font-weight:880;font-stretch:75%">DJ</text></svg>`;
 const cover = (url, nombre, cls = '', dentro = '') => `<span class="cv ${cls}">${url ? foto(url, nombre || '?') : nombre === 'Modo DJ' ? fundaDJ : Arte.svg(nombre || '?')}${dentro}</span>`;
 const cuadro = (ico, cls = '') => `<span class="cv icono ${cls}">${ic(ico)}</span>`;
 function mosaic(urls, nombre, cls = '') {
@@ -49,7 +49,7 @@ function mosaic(urls, nombre, cls = '') {
 }
 /** Funda de papel de una lista: por el agujero se ve la galleta, con la portada de una de sus canciones */
 const galleta = (url, nombre) => url ? cover(url, nombre, 'gal') : `<span class="cv gal" style="background:${Arte.pal(nombre)[1]}"></span>`;
-const sobre = (nombre, url, cls = '') => `<span class="cv sobre ${cls}">${Arte.sobre(nombre)}<i></i>${galleta(url, nombre)}</span>`;
+const sobre = (nombre, url, cls = '') => `<span class="cv sobre ${cls}" style="--dos:${Tinte.pareja(Arte.pal(nombre)).osc};--dcl:${Tinte.pareja(Arte.pal(nombre)).claro}">${Arte.sobre(nombre)}<i></i>${galleta(url, nombre)}</span>`;
 const portadaDe = l => l.ids.slice(0, 40).map(i => BY.get(i)?.cover).find(Boolean);
 /** «Canción (feat. Fulano)»: el título, limpio, y los invitados, con el artista */
 const FEAT = /\s*[([]\s*(?:feat\.?|ft\.?|featuring|with|con)\s+([^)\]]+)[)\]]|\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$/i, BANDA = /\s*[([]\s*(?:music\s+)?(?:from|de la película|original (?:motion|score|sound))\b[^)\]]*[)\]]\s*$/i, REMASTER = /\s*[-–([]\s*(?:\d{4}\s+)?(?:digital\s+)?remaster(?:ed|izad[oa])?(?:\s+\d{4})?(?:\s+version)?\s*[)\]]?\s*$/i;
@@ -78,8 +78,9 @@ const reparte = (() => { let x = null; return (t, ancho, max, lineas = 3) => {
   for (let s = max; ; s--) { const l = [[]]; let a = 0, cabe = true; ps.forEach((p, i) => { const q = w[i] * s; if (q > ancho) cabe = false; if (a && a + sp * s + q > ancho) { l.push([p]); a = q; } else { l[l.length - 1].push(p); a += (a ? sp * s : 0) + q; } }); if ((cabe && l.length <= lineas) || s <= 22) return { s, l: l.map(y => y.join(' ')) }; } }; })();
 const cuerpo = (...a) => reparte(...a).s;
 /** Cabecera de listas, mixes y fusiones: a un lado el título y lo que se hace con ella; al otro, el dibujo hasta el borde */
-function partida({ t, art, datos = '', antes = '', debajo = '', acc = '', id, max = 44 }) {
+function partida({ t, art, datos = '', antes = '', debajo = '', acc = '', id, max = 44, pal }) {
   const an = Math.min(innerWidth, 560), ar = Math.min(an * 0.47, 220), s = cuerpo(t, an - 20 - ar - 16, max); art = art.replace(/<svg(?![^>]*preserveAspectRatio)(?![^>]*class="i)/g, '<svg preserveAspectRatio="xMidYMid slice"');
+  if (pal) { const c = Tinte.pareja(pal); art = art.replace(new RegExp(c.osc, 'gi'), c.campo); }   // el mismo color a los dos lados de la junta
   return `<div class="campo partida" style="--ar:${Math.round(ar)}px"><div class="izq">${antes}<h1 style="font-size:${s}px">${esc(t)}</h1><p class="datos">${datos}</p>${debajo}${acc}</div>${id ? `<button class="art" id="${id}" aria-label="Cambiar el nombre o la portada">${art}</button>` : `<div class="art">${art}</div>`}</div>`;
 }
 /** Funda dibujada con el título escrito encima */

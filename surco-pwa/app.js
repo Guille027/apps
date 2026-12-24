@@ -393,7 +393,7 @@ function pintaFav() {
   const q = P.cur, f = $('#npFav'), ya = q.id ? BY.get(q.id) : mia(q), fav = !!ya && isFav(ya.id), antes = f.classList.contains('on');
   f.innerHTML = ic('heart', fav); f.classList.toggle('on', fav); f.setAttribute('aria-label', fav ? 'Quitar de Favoritas' : 'Añadir a Favoritas');
   if (fav && !antes && pintaFav.k === q.key) f.firstChild.classList.add('salta'); pintaFav.k = q.key;
-  const g = $('#npAdd'); g.innerHTML = ic(ya ? 'tengo' : 'guardar'); g.classList.toggle('ya', !!ya); g.setAttribute('aria-label', ya ? 'Guardada. Ver en qué listas' : 'Guardar');
+  const g = $('#npAdd'); g.innerHTML = ic('guardar'); g.classList.toggle('hidden', !!ya);
 }
 /** Marca la fila de lo que suena */
 const esLaQueSuena = r => { const q = P.cur; if (!q) return false; return r.it ? q.id === r.it.id : q.song === r.s.song && q.artist === r.s.artist; };
@@ -558,8 +558,8 @@ function trackTable(rows, ctx) {
 function fila(r, i, ctx) {
   const it = r.it, s = r.s || it, ya = !it && !ctx.boton && mia(s), { t, a } = partes(s);
   return `<div class="tr ${esLaQueSuena(r) ? 'playing' : ''} ${ctx.sel ? 'elige ' + (ctx.sel.has(it.id) ? 'si' : '') : ''}" data-i="${i}"${it ? ` data-id="${esc(it.id)}"` : ''}>${ctx.sel ? `<span class="marca">${ic('check')}</span>` : ''}${ctx.puesto || ctx.num ? `<span class="puesto">${i + 1}</span>` : ''}
-    <button class="tt">${ctx.num ? '' : cover(s.cover, s.song, '', '<span class="ondas"><i></i><i></i><i></i></span>')}<span class="txt"><b>${esc(t)}</b>${ctx.num && norm(a) === norm(ctx.num) && !s.secs ? '' : `<small>${r.nueva ? '<span class="nva">Nueva</span>' : ''}${it && it.local ? ic('bajada') : ''}<span>${ctx.num && norm(a) === norm(ctx.num) ? fmt(s.secs) : esc((ctx.album && s.album) || a || 'Desconocido')}</span></small>`}</span></button>
-    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ctx.sinMas ? '' : `<button class="ib ${ya ? 'ya' : ''}" data-a="save" aria-label="${ya ? 'Ya la tienes: añadir a otra lista' : 'Guardar'}">${ic(ya ? 'tengo' : 'guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
+    <button class="tt">${ctx.num ? '' : r.quien ? `<span class="conQ">${cover(s.cover, s.song, '', '<span class="ondas"><i></i><i></i><i></i></span>')}${r.quien}</span>` : cover(s.cover, s.song, '', '<span class="ondas"><i></i><i></i><i></i></span>')}<span class="txt"><b>${esc(t)}</b>${ctx.num && norm(a) === norm(ctx.num) && !s.secs ? '' : `<small>${r.nueva ? '<span class="nva">Nueva</span>' : ''}${it && it.local ? ic('bajada') : ''}<span>${ctx.num && norm(a) === norm(ctx.num) ? fmt(s.secs) : esc((ctx.album && s.album) || a || 'Desconocido')}</span></small>`}</span></button>
+    ${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ctx.sinMas ? '' : `<button class="ib ${ya ? 'ya' : ''}" data-a="save" aria-label="${ya ? 'Ya la tienes: añadir a otra lista' : 'Guardar'}">${ic(ya ? 'tengo' : 'guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
 }
 const filaDe = f => { const c = f.closest('.tracks'), t = c && TT.get(c.id); return t && t.rows[+f.dataset.i] ? { ...t, i: +f.dataset.i, r: t.rows[+f.dataset.i] } : null; };
 /** Al acercarse al final se pintan más */
@@ -700,7 +700,7 @@ $('#qx').onclick = e => { e.preventDefault(); $('#q').value = ''; $('#q').dispat
 const enMiMusica = q => { const n = norm(q), ps = n.split(' '); return n ? LIB.items.filter(i => { const x = norm(i.song + ' ' + i.artist); return x.includes(n) || ps.every(w => x.includes(w)); }) : []; };
 const fichaAlbum = (x, sub) => `<button class="ficha" data-al="${x.id}">${cover(x.cover_medium, x.title)}<b>${esc(x.title)}</b><small>${esc(sub)}</small></button>`;
 const fichaArtista = (n, pic, sub = '') => `<button class="ficha red" data-ar="${esc(n)}">${cover(pic, n)}<b>${esc(n)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
-const bloque = (t, html, { ir = '', b = '', sub = '' } = {}) => `<section class="bl"><header><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${ir ? `<button class="mas1" data-go="${ir}">Ver todo${ic('right')}</button>` : b}</header>${html}</section>`;
+const bloque = (t, html, { ir = '', b = '', sub = '' } = {}) => `<section class="bl"><header><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${ir ? `<button class="mas1" data-go="${ir}">Ver todo${ic('right')}</button>` : b.replace('<button ', '<button class="mas1" ').replace('</button>', ic('right') + '</button>')}</header>${html}</section>`;
 const tira = (h, cls = '') => `<div class="tira ${cls}">${h}</div>`;
 
 let verDe = 0;   // Todo, Canciones, Discos, Artistas

@@ -94,7 +94,7 @@ function fusionNueva(yo, ids) {
 // ============================================================ jams: en memoria, mientras duren
 const jams = new Map(), HUECO = 1800;   // lo que se deja para que todos carguen antes de empezar
 const miJam = u => [...jams.values()].find(j => tiene(j.gente, u));
-const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const ABC = 'ACDEFGHJKLMNPQRTUVWXY3479';   // sin letras y números que se confundan (S y 5, B y 8, O y 0…)
 const cambia = j => { j.v++; j.t = Date.now(); const e = j.esperan; j.esperan = []; e.forEach(f => f()); };
 const donde = (j, t = Date.now()) => j.suena && !j.prepara ? Math.max(0, j.p0 + (t - j.t0) / 1000) : j.p0;
 const verJam = (j, yo) => ({ id: j.id, v: j.v, de: j.de, codigo: j.codigo, solo: j.solo, manda: j.de === yo || !j.solo, gente: Object.entries(j.gente).map(([u, g]) => ({ ...quien(u), oye: g.oye })), cola: j.cola, pos: j.pos, suena: j.suena, prepara: j.prepara, p0: j.p0, t0: j.t0, ahora: Date.now() });

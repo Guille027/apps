@@ -60,6 +60,14 @@ if (window.visualViewport) { const vv = visualViewport, tec = () => { const k = 
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
 
+// en Android (y en el ordenador) el navegador deja instalarla con un botón
+let instala = null;
+const pintaInstala = () => { $('#gInsB').classList.toggle('hidden', !instala); if (router.cur?.page === 'settings' && !hayModal()) router.render(true); };
+const instalaYa = async () => { const p = instala; if (!p) return; instala = null; p.prompt(); await p.userChoice.catch(() => {}); pintaInstala(); };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instala = e; pintaInstala(); });
+addEventListener('appinstalled', () => { instala = null; pintaInstala(); toast('Instalada. Ábrela desde su icono'); });
+$('#gInsB').onclick = instalaYa;
+
 (async function start() {
   if ('serviceWorker' in navigator) {
     const habia = !!navigator.serviceWorker.controller;

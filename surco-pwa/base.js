@@ -7,7 +7,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const ic = (n, f) => `<svg class="i" aria-hidden="true"><use href="#i-${n}${f ? '-f' : ''}"/></svg>`;
 const norm = Lyrics.norm;
 const fmt = s => { if (!isFinite(s) || s <= 0) return '0:00'; s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
-const larga = s => { s = Math.round(s / 60); return s < 60 ? s + ' min' : Math.floor(s / 60) + ' h' + (s % 60 ? ' ' + (s % 60) + ' min' : ''); };
+const larga = s => { s = Math.round(s / 60); return (s < 60 ? s + ' min' : Math.floor(s / 60) + ' h' + (s % 60 ? ' ' + (s % 60) + ' min' : '')).replace(/ /g, '\u00a0'); };
 const mil = n => Number(n).toLocaleString('es-ES', { useGrouping: 'always' });
 const nc = n => mil(n) + (n === 1 ? '\u00a0canción' : '\u00a0canciones');
 /** Un nombre que no se parte entre dos líneas */
@@ -30,8 +30,9 @@ function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('o
 const FOTOS = new Set();   // las que ya se han visto salen sin aparecer poco a poco
 const esYt = u => /ytimg\.com\/vi/.test(u) && !/maxres|mqdefault/.test(u);   // traen franjas negras arriba y abajo
 const foto = (u, s) => `<img src="${esc(u)}" alt="" draggable="false" data-s="${esc(s)}" class="${esYt(u) ? 'yt ' : ''}${FOTOS.has(u) ? 'ok' : ''}"${FOTOS.has(u) ? '' : ' loading="lazy"'}>`;
-document.addEventListener('load', e => { const i = e.target; if (i.tagName === 'IMG') { i.classList.add('ok'); FOTOS.add(i.getAttribute('src')); } }, true);
-document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.s) { const t = document.createElement('div'); t.innerHTML = Arte.svg(i.dataset.s); i.replaceWith(t.firstChild); } }, true);
+const cambiaFoto = i => { const t = document.createElement('div'); t.innerHTML = Arte.svg(i.dataset.s); i.replaceWith(t.firstChild); };
+document.addEventListener('load', e => { const i = e.target; if (i.tagName === 'IMG') { if (i.naturalWidth === 120 && i.naturalHeight === 90 && i.dataset.s && esYt(i.getAttribute('src'))) return i.dispatchEvent(new Event('error')); /* YouTube manda una foto gris cuando el vídeo ya no está */ i.classList.add('ok'); FOTOS.add(i.getAttribute('src')); } }, true);
+document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.s) setTimeout(() => i.isConnected && cambiaFoto(i)); }, true);
 
 /** Funda cuadrada: la foto y, si no hay, un dibujo que sale del nombre */
 const fundaDJ = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#EE5530"/><circle cx="50" cy="50" r="44" fill="none" stroke="#1A0F0D" stroke-width="1.500"/><path d="M50 22v20M50 58v20" stroke="#1A0F0D" stroke-width="0"/><text x="50" y="39" text-anchor="middle" font-size="25" fill="#1A0F0D" style="font-weight:880;font-stretch:75%">MODO</text><text x="50" y="82" text-anchor="middle" font-size="31" fill="#F7E7CE" style="font-weight:880;font-stretch:75%">DJ</text></svg>`;
@@ -41,16 +42,31 @@ function mosaic(urls, nombre, cls = '') {
   const u = [...new Set(urls.filter(Boolean))];
   return u.length >= 4 ? `<span class="cv cuatro ${cls}">${u.slice(0, 4).map(x => cover(x, nombre)).join('')}</span>` : cover(u[0], nombre, cls);
 }
+/** Funda de papel de una lista: por el agujero se ve la galleta, con la portada de una de sus canciones */
+const galleta = (url, nombre) => url ? cover(url, nombre, 'gal') : `<span class="cv gal" style="background:${Arte.pal(nombre)[1]}"></span>`;
+const sobre = (nombre, url, cls = '') => `<span class="cv sobre ${cls}">${Arte.sobre(nombre)}<i></i>${galleta(url, nombre)}</span>`;
+const portadaDe = l => l.ids.slice(0, 40).map(i => BY.get(i)?.cover).find(Boolean);
+/** «Canción (feat. Fulano)»: el título, limpio, y los invitados, con el artista */
+const FEAT = /\s*[([]\s*(?:feat\.?|ft\.?|featuring|with|con)\s+([^)\]]+)[)\]]|\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$/i, REMASTER = /\s*[-–([]\s*(?:\d{4}\s+)?(?:digital\s+)?remaster(?:ed|izad[oa])?(?:\s+\d{4})?(?:\s+version)?\s*[)\]]?\s*$/i;
+function partes(s) {
+  let t = s.song || '', a = s.artist || ''; const m = FEAT.exec(t);
+  if (m) { const f = (m[1] || m[2]).trim(); t = t.replace(m[0], ' ').replace(/\s+/g, ' ').trim() || t; if (!norm(a).includes(norm(f))) a = a ? `${a}, ${f}` : f; }
+  return { t: t.replace(REMASTER, '') || t, a };
+}
 const deArte = c => { const m = /^arte:(\d+)\.(\d+)$/.exec(c || ''); return m ? { fig: +m[1], pal: +m[2] } : null; };
-/** Funda de una lista o un disco: la suya, el corazón de Favoritas o las de sus canciones */
+const esSobre = l => !l.cover && !l.album && l.name !== 'Favoritas';
+/** Funda de una lista o un disco: la suya, el corazón de Favoritas o la de papel */
 function lcv(l, cls = '') {
   const a = deArte(l.cover); if (a) return `<span class="cv ${cls}">${Arte.svg(l.name, a)}</span>`;
+  if (l.cover === 'mosaico') return mosaic(l.ids.slice(0, 40).map(i => BY.get(i)?.cover), l.name, cls);
   if (l.cover) return cover(l.cover, l.name, cls);
   if (l.name === 'Favoritas') return `<span class="cv fav ${cls}">${ic('heart', true)}</span>`;
-  return mosaic(l.ids.slice(0, 40).map(i => BY.get(i)?.cover), l.name, cls);
+  return l.album ? cover(portadaDe(l), l.name, cls) : sobre(l.name, portadaDe(l), cls);
 }
 /** La funda con el disco asomando */
-const conDisco = cv => `<span class="conDisco"><span class="vin"><i></i></span>${cv}</span>`;
+const conDisco = (cv, gal = '') => `<span class="conDisco"><span class="vin"><i>${gal}</i></span>${cv}</span>`;
+/** Lo mismo con una lista: la funda de papel tiene un agujero de verdad, y al salir el disco se lleva su galleta */
+const conFunda = l => esSobre(l) ? conDisco(`<span class="cv sobre hueco">${Arte.sobre(l.name)}</span>`, galleta(hd(portadaDe(l)), l.name)) : conDisco(lcv(l));
 /** Funda dibujada con el título escrito encima */
 const cartel = (t, i) => { const p = Arte.PAL[i % 12]; return `<span class="cv cartel" style="background:${p[0]};color:${p[1]}">${Arte.cartel(i)}<b>${esc(t)}</b></span>`; };
 const disquito = (url, nombre, gira) => `<span class="disquito ${gira ? 'gira' : ''}">${cover(url, nombre)}</span>`;
@@ -61,8 +77,9 @@ const tintePal = p => p.map(Tinte.hex).find(t => t.k > 0.6) || Tinte.hex(p[0]);
 function tinteLista(l) {
   const a = deArte(l.cover); if (a) return Promise.resolve(tintePal(Arte.PAL[a.pal % Arte.PAL.length]));
   if (l.name === 'Favoritas' && !l.cover) return Promise.resolve(Tinte.BASE);
+  if (esSobre(l)) return Promise.resolve(tintePal(Arte.pal(l.name)));
   // de las cuatro portadas que se ven, la que más color tenga
-  const us = l.cover ? [l.cover] : [...new Set(l.ids.slice(0, 40).map(i => BY.get(i)?.cover).filter(Boolean))].slice(0, 4);
+  const us = l.cover && l.cover !== 'mosaico' ? [l.cover] : [...new Set(l.ids.slice(0, 40).map(i => BY.get(i)?.cover).filter(Boolean))].slice(0, l.album ? 1 : 4);
   return us.length ? Promise.all(us.map(Tinte.deUrl)).then(ts => ts.filter(Boolean).sort((a, b) => b.k - a.k)[0] || null) : Promise.resolve(tintePal(Arte.pal(l.name)));
 }
 const tinteDe = (url, nombre) => url ? Tinte.deUrl(url) : Promise.resolve(tintePal(Arte.pal(nombre || '?')));
@@ -176,6 +193,8 @@ function morfa(a, b) {
 /** Botón que pasa de reproducir a pausa; con «carga» le gira un arco alrededor */
 const pp = () => `<span class="pp">${ic('play')}${ic('pause')}</span><svg class="aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg>`;
 const vacio = (semilla, t, s = '', botones = '') => `<div class="vacio">${cover(null, semilla)}<p class="rotulo">${esc(t)}</p>${s ? `<p>${s}</p>` : ''}${botones}</div>`;
+/** La pastilla de los interruptores se ajusta al botón marcado, que cada uno mide lo suyo */
+function ponSeg(v) { for (const s of $$('.seg', v)) { const b = $('.on', s); if (!b) continue; if (!s.style.getPropertyValue('--w')) { s.classList.add('fija1'); requestAnimationFrame(() => requestAnimationFrame(() => s.classList.remove('fija1'))); } s.style.setProperty('--x', b.offsetLeft + 'px'); s.style.setProperty('--w', b.offsetWidth + 'px'); } }
 /** Mientras llega algo de internet se ve su silueta */
 const huesos = { filas: (n = 6) => Array.from({ length: n }, (_, i) => `<div class="tr"><span class="tt"><span class="hueso" style="width:50px;height:50px"></span><span class="txt"><i class="hueso l" style="display:block;width:${64 - i % 3 * 12}%"></i><i class="hueso l" style="display:block;width:${36 + i % 2 * 10}%;margin-top:9px;height:11px"></i></span></span></div>`).join(''),
   fichas: (n = 4, r) => `<div class="tira">${Array.from({ length: n }, () => `<span class="ficha"><i class="hueso ${r ? 'r' : ''}" style="display:block;aspect-ratio:1"></i><i class="hueso l" style="display:block;width:80%;margin-top:12px"></i></span>`).join('')}</div>` };

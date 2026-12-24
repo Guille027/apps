@@ -38,7 +38,8 @@ const surco = (() => {
   const kEstado = () => 'estado:' + (yo ? yo.nombre.toLowerCase() : '');
 
   let gT = null, gP = Promise.resolve();
-  const guarda = () => { clearTimeout(gT); gT = setTimeout(guardaYa, 250); };
+  // si no paran de llegar cambios (portadas que se van encontrando, una lista que se importa…) se guarda igualmente cada poco
+  let gD = 0; const guarda = () => { gD = gD || Date.now() + 2000; clearTimeout(gT); gT = setTimeout(() => { gD = 0; guardaYa(); }, Math.max(0, Math.min(250, gD - Date.now()))); };
   const guardaYa = () => { clearTimeout(gT); const k = kEstado(), v = S; gP = gP.then(() => kvSet(k, v)).catch(e => console.error('No se pudo guardar', e)); return gP; };
   async function abre() {
     S = { ...nuevo(), ...(await kvGet(kEstado()) || {}) };
@@ -204,7 +205,7 @@ const surco = (() => {
   async function sal() { try { await sinc(); } catch {} pide('/api/salir', {}).catch(() => {}); await guardaYa(); if (yo) olvidaCuenta(yo.nombre); yo = null; ls.set('yo', null); srv.pase = null; }
 
   let sT = null, sinP = null;
-  function sincLuego(ms = 4000) { if (!yo) return; clearTimeout(sT); sT = setTimeout(() => sinc().catch(() => {}), ms); }
+  let sD = 0; function sincLuego(ms = 4000) { if (!yo) return; sD = sD || Date.now() + 15000; clearTimeout(sT); sT = setTimeout(() => { sD = 0; sinc().catch(() => {}); }, Math.max(0, Math.min(ms, sD - Date.now()))); }
   function sinc() { return sinP || (sinP = sinc_().finally(() => { sinP = null; })); }
   async function sinc_() {
     if (!yo || !srv.base) return;

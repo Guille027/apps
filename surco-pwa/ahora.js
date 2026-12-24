@@ -8,7 +8,7 @@ $('#bPlay').innerHTML = $('#mPlay').innerHTML = pp();
 const Ahora = {
   k: null,
   disco(q) {
-    const h = cover(hd(q.cover), q.song); if (this.k !== q.key || this.c !== q.cover) $('#funda').innerHTML = h;
+    const h = cover(hd(q.cover), q.song); if (this.k !== q.key || this.c !== q.cover) { $('#funda').innerHTML = h; $('#sacaF').innerHTML = cover(q.cover, q.song) + disquito(q.cover, q.song); }
     if (this.k !== q.key) { Disco.cambia(h, this.k && !$('#now').classList.contains('off') && !$('#now').classList.contains('conLetra') ? P.dir : 0); this.k = q.key; this.c = q.cover; }
     else if (this.c !== q.cover) { Disco.etiqueta(h); this.c = q.cover; }
     $('#nowMini').innerHTML = disquito(q.cover, q.song, true); P.dir = 0;
@@ -26,7 +26,7 @@ $('#bPrev').onclick = () => { toque(); prev(); };
 $('#npFav').onclick = () => P.cur && !P.cur.voz && alternaFav(P.cur);
 $('#npAdd').onclick = () => { const q = P.cur; if (!q || q.voz) return; const it = q.id ? BY.get(q.id) : mia(q); it ? pickList(`Añadir «${q.song}»`, async l => { await surco.listAdd(l, [it.id]); toast(`Añadida a ${l}`); reload(); }, [it.id]) : saveSong(q); };
 $('#nowFrom').onclick = () => { if (P.ir) { openNow(false); router.go(P.ir.page, P.ir.arg); } };
-$('#nowArtist').onclick = e => { const l = artistas1(P.cur?.artist), va = n => { openNow(false); router.go('artistName', n); }; if (l.length > 1) menu(e, l.map(n => ({ label: n, icon: 'persona', run: () => va(n) })), 'Ver el artista'); else if (l[0]) va(l[0]); };
+$('#nowArtist').onclick = e => { const l = P.cur && !P.cur.voz ? artistas1(partes(P.cur).a) : [], va = n => { openNow(false); router.go('artistName', n); }; if (l.length > 1) menu(e, l.map(n => ({ label: n, icon: 'persona', run: () => va(n) })), 'Ver el artista'); else if (l[0]) va(l[0]); };
 $('#bMore').onclick = e => { const q = P.cur; if (!q || q.voz) return; const it = q.id && BY.get(q.id); songMenu(e, it ? { it } : { s: q }, { sinCola: true }); };
 $('#bShuffle').onclick = () => {
   toque(); if (P.jam && P.jam.modo('shuffle')) return; if (P.source === 'dj') return toast('Con el DJ el orden lo pone él');
@@ -45,7 +45,7 @@ function paintModes() {
 (() => {
   const n = $('#now'); let g = null;
   n.addEventListener('pointerdown', e => {
-    if (e.target.closest('.slider, #lyScroll, .gd-mano, #btns, #extra, #chordBar') || (e.pointerType === 'mouse' && e.button)) return;
+    if (e.target.closest('.slider, #lyScroll, .gd-mano, #btns, #extra, #chordBar, #sacaF') || (e.pointerType === 'mouse' && e.button)) return;
     g = { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), eje: 0, mesa: !!e.target.closest('#mesa'), boton: !!e.target.closest('button, #nowArtist') };
   });
   n.addEventListener('pointermove', e => {
@@ -71,10 +71,11 @@ function paintModes() {
   for (const x of ['touchend', 'touchcancel']) m.addEventListener(x, e => { const dx = h && h.dx; h = null; const s = m.lastElementChild; if (s) s.style.transform = s.style.opacity = ''; if (dx && x === 'touchend') { e.preventDefault(); if (Math.abs(dx) > 60) { toque(); if (dx < 0) next(false); else { if (P.pos > 0) audio.currentTime = 0; prev(); } } } });
 })();
 
+$('#sacaF').onclick = () => { toque(); $('#now').classList.toggle('conFunda'); };
 /** ¿Se ha tocado la galleta del disco? Ahí se saca la funda; en el resto, se para o sigue */
 const enGalleta = e => { const b = Disco.disco.getBoundingClientRect(); return Math.hypot(e.clientX - b.left - b.width / 2, e.clientY - b.top - b.height / 2) < b.width * 0.25; };
 // altavoces y auriculares: en iPhone sale el selector de siempre (AirPlay); en Android, el de Chromecast si hay alguno
-if (window.WebKitPlaybackTargetAvailabilityEvent && audio.webkitShowPlaybackTargetPicker) { audio.addEventListener('webkitplaybacktargetavailabilitychanged', e => $('#bAlt').classList.toggle('hidden', e.availability !== 'available')); $('#bAlt').onclick = () => { toque(); audio.webkitShowPlaybackTargetPicker(); }; }
+if (audio.webkitShowPlaybackTargetPicker) { $('#bAlt').classList.remove('hidden'); $('#bAlt').onclick = () => { toque(); audio.webkitShowPlaybackTargetPicker(); }; }
 else if (audio.remote && audio.remote.watchAvailability) { audio.remote.watchAvailability(si => $('#bAlt').classList.toggle('hidden', !si)).catch(() => {}); $('#bAlt').onclick = () => { toque(); audio.remote.prompt().catch(() => {}); }; }
 
 // ---------- la barra de tiempo y la aguja
@@ -95,9 +96,9 @@ function renderQueue() {
   const c = $('#qList'); if (!$('#queue').classList.contains('on')) return;
   if (P.jam && P.jam.cola(c)) return;
   const cur = P.cur, up = P.order.slice(P.pos + 1).map(i => P.queue[i]);
-  const qi = (q, s, p) => `<div class="qi ${s ? 'cur' : ''}" data-p="${p}">${cover(q.cover, q.song)}<span class="txt"><b>${esc(q.song)}</b><small>${esc(q.artist)}</small></span>${s ? '' : `<span class="asa">${ic('asa')}</span>`}</div>`;
+  const qi = (q, s, p) => `<div class="qi ${s ? 'cur' : ''}" data-p="${p}">${cover(q.cover, q.song)}<span class="txt"><b>${esc(partes(q).t)}</b><small>${esc(partes(q).a)}</small></span>${s ? '' : `<span class="asa">${ic('asa')}</span>`}</div>`;
   if (!cur) { c.innerHTML = vacio('cola', 'No hay nada sonando', 'Pon una canción y aquí verás lo que viene después.'); return; }
-  c.innerHTML = `<div class="rotulito"><span>Sonando</span>${P.order.length > 1 ? `<span>${P.pos + 1} de ${P.order.length}</span>` : ''}</div>${qi(cur, true, P.pos)}${up.length ? `<div class="rotulito"><span class="una">Después${P.label ? ', de ' + esc(P.label) : ''}</span><button id="qVacia">Vaciar</button></div><div id="qUp">${up.slice(0, 200).map((q, k) => qi(q, false, P.pos + 1 + k)).join('')}</div>` : ''}${P.radio ? `<p class="nota" style="padding:14px 0">Al terminar seguirán sonando canciones parecidas.</p>` : ''}`;
+  c.innerHTML = `<div class="rotulito"><span>Sonando</span>${P.order.length > 1 ? `<span>${P.pos + 1} de ${P.order.length}</span>` : ''}</div>${qi(cur, true, P.pos)}${up.length ? `<div class="rotulito"><span class="una">${P.label ? 'Siguiente en ' + esc(P.label) : 'Siguiente'}</span><button id="qVacia">Vaciar</button></div><div id="qUp">${up.slice(0, 200).map((q, k) => qi(q, false, P.pos + 1 + k)).join('')}</div>` : ''}${P.radio ? `<p class="nota" style="padding:14px 0">Al terminar seguirán sonando canciones parecidas.</p>` : ''}`;
   if ($('#qUp')) ordenable($('#qUp'), (a, b) => { const [x] = P.order.splice(P.pos + 1 + a, 1); P.order.splice(P.pos + 1 + b, 0, x); renderQueue(); warmNext(); });
 }
 $('#qList').addEventListener('click', e => {
@@ -143,6 +144,8 @@ function diagram(name) {
 
 /** Trozos de una misma palabra («uh-», «¡»…), que van sin espacio detrás */
 const pega = (a, b) => b && (/[-–¡¿([«“]$/.test(a) || /^[,.!?;:)\]»”…]/.test(b));
+/** Un verso entero, bien escrito */
+const frase = l => l.words.reduce((s, w, i) => s + w.text + (i + 1 < l.words.length && !pega(w.text, l.words[i + 1].text) ? ' ' : ''), '').trim();
 const Now = {
   key: null, doc: undefined, chords: null, chordMsg: null, placed: {}, cur: -2, userScroll: 0, gen: 0, active: null, lin: [],
   get on() { return surco.ls.get('acordes', false); }, get tone() { return surco.ls.get('tono', 0); },
@@ -196,7 +199,7 @@ const Now = {
       if (on && this.chords) this.place();
       const intro = on && this.chords ? this.chords.filter(c => c.start + .05 < d.lines[0].start).slice(-8) : [];
       box.innerHTML = (intro.length ? `<div class="intro">Intro: ${intro.map(c => this.name(c)).join('&ensp;')}</div>` : '')
-        + d.lines.map(l => `<div class="ly" data-l="${l.id}">${l.words.map((w, i) => { const cs = on && this.placed[l.id] && this.placed[l.id][i]; return `<span class="w ${pega(w.text, l.words[i + 1]?.text) ? 'p' : ''}">${cs ? `<i class="ch" data-c="${cs.map(c => c.start).join(',')}">${cs.map(c => this.name(c)).join(' ')}</i>` : ''}${esc(w.text)}</span>`; }).join('')}</div>`).join('')
+        + d.lines.map(l => `<div class="ly" data-l="${l.id}">${l.words.map((w, i) => { const cs = on && this.placed[l.id] && this.placed[l.id][i], j = pega(w.text, l.words[i + 1]?.text), v = i && pega(l.words[i - 1].text, w.text); return `${j && !v ? '<span class="nb">' : ''}<span class="w ${j ? 'p' : ''}">${cs ? `<i class="ch" data-c="${cs.map(c => c.start).join(',')}">${cs.map(c => this.name(c)).join(' ')}</i>` : ''}${esc(w.text)}</span>${v && !j ? '</span>' : ''}`; }).join('')}</div>`).join('')
         + `<div class="ajuste"><span>¿Va descompasada?</span><button data-aj="-0.5">Antes</button><button data-aj="0.5">Después</button></div>`;
       this.lin = $$('.ly', box).map(e => ({ e, w: $$('.w', e) }));
       this.tick(true);
@@ -236,11 +239,21 @@ const Now = {
 };
 (function loop() { if (Now.abierta && !document.hidden) { try { Now.tick(); } catch (e) { console.error(e); } } requestAnimationFrame(loop); })();
 $('#lyScroll').addEventListener('touchmove', () => { Now.userScroll = Date.now(); }, { passive: true });
+/** A los pocos segundos de no tocar nada, los mandos se apartan y la letra crece. Un toque los trae de vuelta */
+const Solas = { t: 0,
+  pon(si) { const n = $('#now'); if (si === n.classList.contains('sola')) return; if (si) n.style.setProperty('--hctl', $('#ctl').offsetHeight + 'px'); n.classList.toggle('sola', si); if (Now.cur >= 0) { const e = Now.lin[Now.cur]?.e, b = $('#lyScroll'); setTimeout(() => e && Date.now() - Now.userScroll > 3000 && b.scrollTo({ top: e.offsetTop - b.clientHeight * 0.26, behavior: 'smooth' }), 380); } },
+  cuenta() { clearTimeout(this.t); this.pon(false); this.t = setTimeout(() => { if (Now.abierta && !Now.on && Now.doc?.synced && !audio.paused && !hojaOn && !hayModal()) this.pon(true); }, 5000); } };
+$('#now').addEventListener('pointerdown', e => { if (!$('#now').classList.contains('sola') || !e.target.closest('#lyScroll')) Solas.cuenta(); }, true);
+audio.addEventListener('pause', () => Solas.cuenta());
+// mantener pulsado un verso: una imagen para compartirlo
+(() => { let t = 0, x = 0, y = 0; const l = $('#lyScroll'); l.addEventListener('touchstart', e => { const v = e.target.closest('.ly[data-l]'); clearTimeout(t); if (!v || !Now.doc?.synced) return; x = e.touches[0].clientX; y = e.touches[0].clientY; t = setTimeout(() => { largo = Date.now(); toque(); Postal.verso(+v.dataset.l); }, 520); }, { passive: true });
+  l.addEventListener('touchmove', e => { if (Math.hypot(e.touches[0].clientX - x, e.touches[0].clientY - y) > 9) clearTimeout(t); }, { passive: true }); for (const k of ['touchend', 'touchcancel']) l.addEventListener(k, () => clearTimeout(t)); })();
 $('#lyScroll').addEventListener('click', e => {
+  if (Date.now() - largo < 700) return; if ($('#now').classList.contains('sola')) return Solas.cuenta();
   const a = e.target.closest('[data-aj]'); if (a) { Now.aj = +(Now.aj + +a.dataset.aj).toFixed(1); const o = surco.ls.get('letraaj', {}); o[claveDe(P.cur)] = Now.aj; surco.ls.set('letraaj', o); return toast(Now.aj ? `La letra va ${String(Math.abs(Now.aj)).replace('.', ',')} s ${Now.aj < 0 ? 'antes' : 'después'}` : 'La letra va como venía'); }
   const l = e.target.closest('.ly[data-l]'); if (l && Now.doc?.synced) { Now.userScroll = 0; seek(Now.doc.lines[+l.dataset.l].start + Now.aj); }
 });
-function ponLetra(on) { $('#now').classList.toggle('conLetra', on); $('#bLyrics').classList.toggle('on', on); $('#bLyrics').firstElementChild.innerHTML = `<use href="#i-letra${on ? '-f' : ''}"/>`; $('#bChords').classList.toggle('on', on && Now.on); Now.userScroll = 0; if (on) Now.songChanged(true); }
+function ponLetra(on) { $('#now').classList.toggle('conLetra', on); $('#bLyrics').classList.toggle('on', on); $('#bLyrics').firstElementChild.innerHTML = `<use href="#i-letra${on ? '-f' : ''}"/>`; $('#bChords').classList.toggle('on', on && Now.on); Now.userScroll = 0; Solas.cuenta(); if (on) Now.songChanged(true); }
 $('#bLyrics').onclick = () => { toque(); ponLetra(!$('#now').classList.contains('conLetra')); };
 $('#bChords').onclick = () => {
   toque(); const abierta = $('#now').classList.contains('conLetra'), on = abierta ? !Now.on : true; surco.ls.set('acordes', on);

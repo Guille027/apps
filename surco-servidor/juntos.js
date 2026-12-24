@@ -74,11 +74,17 @@ function hazFusion(f) {
   for (let v = 0; v < 400 && out.length < N; v++) { const i = v % us.length, c = colas[i].shift(); if (c && !pon(c[0], c[1], [us[i]])) v--; if (colas.every(x => !x.length)) break; }
   for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
   const ps = []; for (let i = 0; i < us.length; i++) for (let j = i + 1; j < us.length; j++) ps.push([us[i], us[j], parecido(g[i], g[j])]);
-  f.canciones = out; f.hecha = hoy(); f.une = co[0] ? co[0][1].c : null; f.parejas = ps.map(([a, b, x]) => ({ a, b, n: x.n, comun: x.comun })); f.n = Math.round(ps.reduce((s, x) => s + x[2].n, 0) / ps.length); f.v = (f.v || 0) + 1;
+  f.canciones = out; f.hecha = hoy(); f.mirada = Date.now(); f.tam = tamano(f); f.une = co[0] ? co[0][1].c : null; f.parejas = ps.map(([a, b, x]) => ({ a, b, n: x.n, comun: x.comun })); f.n = Math.round(ps.reduce((s, x) => s + x[2].n, 0) / ps.length); f.v = (f.v || 0) + 1;
 }
 const fDentro = (f, u) => tiene(f.miembros, u) && f.miembros[u] > 0;
 function verFusion(f) { return { id: f.id, de: f.de, v: f.v || 0, miembros: Object.keys(f.miembros).filter(u => f.miembros[u]).map(quien), esperan: Object.keys(f.miembros).filter(u => !f.miembros[u]).map(quien), hecha: f.hecha || 0, n: f.n || 0, une: f.une || null, parejas: f.parejas || [], canciones: f.canciones || [] }; }
-function alDia(f) { if (Object.values(f.miembros).filter(Boolean).length > 1 && f.hecha !== hoy()) { hazFusion(f); return true; } return false; }
+/** Cuántas canciones tiene cada uno: si alguien acaba de llegar y se trae las suyas, la fusión no puede esperar a mañana */
+const tamano = f => Object.keys(f.miembros).filter(u => f.miembros[u]).reduce((s, u) => s + Object.values(D.bib(u).st.songs || {}).filter(x => !x.del).length, 0);
+function alDia(f) {
+  if (Object.values(f.miembros).filter(Boolean).length < 2) return false;
+  if (f.hecha === hoy()) { if (Date.now() - (f.mirada || 0) < 10 * 60000) return false; f.mirada = Date.now(); const n = tamano(f), a = f.tam || 0; if (Math.abs(n - a) < Math.max(12, a * 0.25)) return false; }
+  hazFusion(f); return true;
+}
 function fusionNueva(yo, ids) {
   const con = [...new Set((Array.isArray(ids) ? ids : []).map(String))].filter(u => u !== yo && social.amigos(yo, u) && D.existe(u)).slice(0, 9); if (!con.length) throw D.error(400, 'Elige al menos a un amigo');
   const igual = Object.values(S.fusiones).find(f => { const m = Object.keys(f.miembros); return m.length === con.length + 1 && m.includes(yo) && con.every(u => m.includes(u)); }); if (igual) return verFusion(igual);

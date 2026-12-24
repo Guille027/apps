@@ -72,6 +72,8 @@ const DJ = {
 
   // ============================================================ los bloques
   k: s => norm(Lyrics.cleanArtist(s.artist)) + '|' + norm(Lyrics.cleanTitle(s.song)),
+  /** Cómo se dice una canción en voz alta: sin invitados, remasterizaciones ni corchetes */
+  di: s => (partes(s).t.replace(/\s*[([][^)\]]*[)\]]\s*$/g, '').trim() || s.song),
   libre(s) { return !this.usadas.has(this.k(s)); },
   /** Coge unas cuantas sin repetir y con como mucho «max» por artista */
   elige(l, n, max = 1) { const por = new Map(), out = []; for (const s of l) { if (out.length >= n) break; const a = norm(Lyrics.cleanArtist(s.artist)); if (!this.libre(s) || (por.get(a) || 0) >= max || out.some(x => this.k(x) === this.k(s))) continue; por.set(a, (por.get(a) || 0) + 1); out.push(s); } return out; },
@@ -84,7 +86,7 @@ const DJ = {
   arma(tipo, { l, titulo, ctx = {} }, texto) {
     const id = this.n0 = ++this.n; this.tipos.push(tipo); for (const s of l) this.usadas.add(this.k(s)); surco.ls.set('djusadas', [...this.usadas].slice(-120));
     const songs = l.map((s, i) => { const it = s.id && BY.has(s.id) ? s : mia(s); return { ...(it ? qFromItem(it) : qFromSong(s)), key: 'dj' + id + '.' + i + (it ? it.id : ''), bl: id, ini: i === 0 }; }), p = l[0];
-    const t = texto || this.frase(tipo, { ...ctx, c: p.song, a: Lyrics.cleanArtist(p.artist) || p.artist, n: p.id ? plays(p) : 0 }); songs[0].dj = t; this.bloques.set(id, { titulo, tipo }); return { id, songs, texto: t, titulo, tipo };
+    const t = texto || this.frase(tipo, { ...ctx, c: this.di(p), a: Lyrics.cleanArtist(p.artist) || p.artist, n: p.id ? plays(p) : 0 }); songs[0].dj = t; this.bloques.set(id, { titulo, tipo }); return { id, songs, texto: t, titulo, tipo };
   },
   FUENTES: {
     ahora() { const h = Date.now(), pun = i => plays(i) * Math.pow(0.5, (h - ultima(i)) / (21 * DIA)) * (0.75 + Math.random() * 0.5); return { l: this.elige(orden(LIB.items.filter(i => plays(i) > 1 && h - ultima(i) < 60 * DIA), pun), 5, 2), titulo: 'Lo que no paras de poner' }; },
@@ -109,7 +111,7 @@ const DJ = {
 
   // ============================================================ entender lo que le pides
   async pedido(t) {
-    const n = ' ' + norm(t) + ' ', dice = (tipo, r, x) => r && r.l.length ? this.arma(tipo, r, x) : null, uno = a => a[Math.floor(Math.random() * a.length)], abre = uno(['Marchando', 'Venga', 'Hecho', 'Vale']), con = l => `Empiezo con «${l[0].song}», de «${Lyrics.cleanArtist(l[0].artist) || l[0].artist}».`;
+    const n = ' ' + norm(t) + ' ', dice = (tipo, r, x) => r && r.l.length ? this.arma(tipo, r, x) : null, uno = a => a[Math.floor(Math.random() * a.length)], abre = uno(['Marchando', 'Venga', 'Hecho', 'Vale']), con = l => `Empiezo con «${this.di(l[0])}», de «${Lyrics.cleanArtist(l[0].artist) || l[0].artist}».`;
     const am = Soc.amigos.find(a => n.includes(' ' + norm(a.nombre) + ' ') && a.ult?.length); if (am) return dice('amigos', { l: this.elige(am.ult, 6), titulo: 'Lo que escucha ' + am.nombre }, `${abre}, a ver qué anda poniendo ${am.nombre}.`);
     const li = LIB.lists.filter(l => norm(l.name).length > 2 && n.includes(' ' + norm(l.name) + ' ') && l.ids.length > 2).sort((a, b) => b.name.length - a.name.length)[0]; if (li) return dice('lista', { l: this.elige(barajar(itemsOf(li.ids), Math.random), 6, 2), titulo: 'De tu lista ' + li.name }, `${abre}, tiro de «${li.name}» y te la mezclo.`);
     if (/ (sorprende|sorprendeme|descubr\w*|no conozc\w*|cosas nuevas|algo nuevo) /.test(n)) return dice('descubre', await this.FUENTES.descubre.call(this) || await this.FUENTES.parecidas.call(this), 'Me gusta la actitud. Van unas que no has oído nunca, y si alguna te entra, guárdatela.');
@@ -123,7 +125,7 @@ const DJ = {
     if (art?.id) {
       const top = ((await dz(`artist/${art.id}/top?limit=40`))?.data || []).map(dzSong);
       if (como_) { const r = this.elige((await Similar.radio(art.id, 50)).filter(s => norm(s.artist) !== norm(art.n)), 6); return dice('parecidas', { l: r, titulo: 'En la onda de ' + art.n }, `${abre}, gente que suena parecido a «${art.n}». ${con(r)}`); }
-      const l = this.elige([...barajar(mio ? mio.its : [], Math.random).slice(0, 3), ...barajar(top.slice(0, 12), Math.random)], 6, 9); return dice('artista', { l, titulo: 'Un rato con ' + art.n }, l.length ? `${abre}, un rato con «${art.n}». Empiezo con «${l[0].song}».` : '');
+      const l = this.elige([...barajar(mio ? mio.its : [], Math.random).slice(0, 3), ...barajar(top.slice(0, 12), Math.random)], 6, 9); return dice('artista', { l, titulo: 'Un rato con ' + art.n }, l.length ? `${abre}, un rato con «${art.n}». Empiezo con «${this.di(l[0])}».` : '');
     }
     // género, ánimo, época: de las listas públicas de Deezer, con preferencia por los artistas que ya escuchas
     // cada lista suelta es del gusto de quien la hizo; las canciones que se repiten en varias son las que de verdad pegan
@@ -138,7 +140,7 @@ const DJ = {
   // ============================================================ lo que dice
   saludo(b) {
     const y = surco.yo()?.nombre || '', d = new Date(), h = d.getHours(), dia = d.getDate() + '/' + (d.getMonth() + 1), fiesta = { '24/12': 'Es Nochebuena, así que hoy se cena con buena música.', '25/12': 'Feliz Navidad, por cierto.', '31/12': 'Última sesión del año, hay que cerrarlo bien.', '1/1': 'Feliz año. Empezamos con buen pie.', '5/1': 'Noche de Reyes. Espero que te hayas portado bien.', '6/1': 'Feliz día de Reyes.', '14/2': 'San Valentín. No digo nada.', '31/10': 'Noche de Halloween, pero no te voy a asustar.' }[dia], hola = `${saludo(h)}${y ? ', ' + y : ''}.`, vez = surco.ls.get('djveces', 0); surco.ls.set('djveces', vez + 1);
-    const p = b.songs[0], c = `«${p.song}», de «${Lyrics.cleanArtist(p.artist) || p.artist}»`;
+    const p = b.songs[0], c = `«${this.di(p)}», de «${Lyrics.cleanArtist(p.artist) || p.artist}»`;
     if (!vez) return `${hola} Soy tu DJ. Voy mezclando lo que más pones, lo que tienes olvidado y algo que no conozcas. Si no te cuadra, dale a otro rollo, y si quieres algo concreto, pídemelo. Empezamos con ${c}.`;
     const v = [`Otra vez por aquí. Me gusta.`, `¿Qué tal va el ${['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getDay()]}?`, 'Ponte cómodo, que de la música me encargo yo.', 'A ver qué te tengo preparado hoy.', 'Vamos a ello.'][Math.floor(Math.random() * 5)];
     return `${hola} ${fiesta || v} Abro con ${c}.`;

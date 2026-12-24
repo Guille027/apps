@@ -34,19 +34,62 @@ const Arte = (() => {
   const ESQ = [
     ([a, b, c]) => C(140, 40, 56, c) + aros(140, 40, [50, 44, 38, 32], a, 1.6) + C(140, 40, 23, b) + C(140, 40, 4, a),
     ([a, b, c]) => aros(170, 0, [22, 37, 52, 67, 82], b, 7.500) + C(170, 0, 14, c),
-    ([a, b, c, d]) => C(120, 32, 31, b) + C(153, 32, 31, c) + `<path d="M136.500 5.750a31 31 0 0 1 0 52.500a31 31 0 0 1 0-52.500z" fill="${d}"/>`,
-    ([a, b, c]) => [26, 54, 72, 40, 60, 22].map((h, i) => `<rect x="${90 + i * 14}" y="${42 - h / 2}" width="9" height="${h}" rx="4.500" fill="${i === 2 ? c : b}"/>`).join(''),
+    ([a, b, c, d]) => C(116, 26, 38, b) + C(158, 26, 38, c) + `<path d="M137 -5.700a38 38 0 0 1 0 63.400a38 38 0 0 1 0-63.400z" fill="${d}"/>`,
+    ([a, b, c]) => [22, 46, 64, 34, 52, 20].map((h, i) => `<rect x="${76 + i * 14}" y="${46 - h / 2}" width="9" height="${h}" rx="4.500" fill="${i === 2 ? c : b}"/>`).join(''),
     ([a, b, c, d]) => `<path d="M86 0a42 42 0 0 0 84 0z" fill="${b}"/><path d="M107 0a21 21 0 0 0 42 0z" fill="${d}"/><path d="M170 46v58h-29a29 29 0 0 1 29-58z" fill="${c}"/>`,
     ([a, b, c]) => { let s = ''; for (let i = 0; i < 6; i++) for (let j = 0; j < 5; j++) { const q = Math.hypot(i - 4.4, j - 0.8); s += C(90 + i * 16, 9 + j * 16, Math.max(1.3, 7.4 - q * 1.65).toFixed(1), q < 1.3 ? c : b); } return s; },
   ];
+  /** Funda de papel de un sencillo, con su agujero en medio: por él se ve la galleta. Es la de cada lista tuya */
+  const SOB = [
+    ([a, b]) => Array.from({ length: 10 }, (_, i) => { const x = t => (50 + 90 * Math.cos(t * Math.PI / 180)).toFixed(1) + ' ' + (50 + 90 * Math.sin(t * Math.PI / 180)).toFixed(1); return `<path d="M50 50L${x(i * 36 - 9)}L${x(i * 36 + 9)}z" fill="${b}"/>`; }).join(''),   // rayos
+    ([a, b, c]) => C(50, 50, 72, b) + C(50, 50, 60, a) + C(50, 50, 48, c),   // anillos
+    ([a, b]) => [0, 1, 2, 3, 4, 5].map(i => `<rect x="0" y="${i * 18 - 4}" width="100" height="9" fill="${b}"/>`).join(''),   // rayas
+    ([a, b, c]) => `<path d="M0 0h100L0 100z" fill="${b}"/><path d="M0 0h34L0 34z" fill="${c}"/>`,   // en diagonal
+    ([a, b, c]) => C(0, 0, 40, b) + C(100, 0, 40, c) + C(100, 100, 40, b) + C(0, 100, 40, c),   // esquinas
+    ([a, b, c]) => `<rect y="50" width="100" height="50" fill="${b}"/><rect y="46" width="100" height="8" fill="${c}"/>`,   // mitades
+    ([a, b]) => [0, 1, 2, 3, 4].map(i => `<path d="M-5 ${i * 22 + 2}q13.750 -13 27.500 0t27.500 0t27.500 0t27.500 0" fill="none" stroke="${b}" stroke-width="7"/>`).join(''),   // olas
+    ([a, b]) => Array.from({ length: 36 }, (_, i) => C(8.500 + i % 6 * 16.600, 8.500 + Math.floor(i / 6) * 16.600, 4.200, b)).join(''),   // lunares
+    ([a, b, c]) => `<path d="M50 -14L114 50L50 114L-14 50z" fill="${b}"/><path d="M50 4L96 50L50 96L4 50z" fill="${c}"/>`,   // rombos
+    ([a, b, c]) => `<rect x="38" width="24" height="100" fill="${b}"/><rect y="38" width="100" height="24" fill="${c}"/>`,   // cruz
+  ];
+  const sobre = (semilla, o = {}) => { const h = num(semilla), p = pal(semilla, o); return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${SOB[(o.fig ?? (h >>> 9)) % SOB.length](p)}</svg>`; };
+  /** Retrato de quien no ha puesto foto: cuatro formas y unos cascos */
+  const PELO = [
+    c => `<path d="M27.500 45A22.500 22.500 0 0 1 72.500 45z" fill="${c}"/>`,   // corto
+    c => `<rect x="25" y="24" width="50" height="52" rx="25" fill="${c}"/>`,   // melena
+    c => C(50, 19, 10, c) + `<path d="M28 43A22 22 0 0 1 72 43z" fill="${c}"/>`,   // moño
+    c => C(50, 40, 29, c),   // rizos
+    c => `<path d="M28 47C28 30 38 22 52 22C64 22 72 30 72 45C62 45 52 40 46 32C42 40 36 45 28 47z" fill="${c}"/>`,   // flequillo
+    c => `<path d="M28 41A22 22 0 0 1 72 41z" fill="${c}"/><rect x="24" y="37" width="52" height="8" rx="4" fill="${c}"/>`,   // gorro
+  ];
+  const luz = c => { const n = parseInt(c.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255); };
+  function cara(semilla) {
+    const h = num(semilla), p = pal(semilla), a = p[0], [b, d, c] = p.slice(1).sort((x, y) => luz(y) - luz(x)), n = (h >>> 7) % PELO.length, pe = PELO[n], detras = n === 1 || n === 3;
+    return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="100" fill="${a}"/>${detras ? pe(c) : ''}${C(50, 113, 41, c)}<rect x="42" y="58" width="16" height="23" rx="8" fill="${b}"/>${C(50, 48, 20, b)}${detras ? `<path d="M30 44A20 20 0 0 1 70 44C60 41 40 41 30 44z" fill="${c}"/>` : pe(c)}<path d="M39.500 51q3.200 3.200 6.400 0M54.100 51q3.200 3.200 6.400 0M46 59.500q4 2.800 8 0" fill="none" stroke="${c}" stroke-width="1.900" stroke-linecap="round"/><path d="M27.500 51V46a22.500 22.500 0 0 1 45 0v5" fill="none" stroke="${d}" stroke-width="4.500"/><rect x="22" y="44" width="10" height="17" rx="5" fill="${d}"/><rect x="68" y="44" width="10" height="17" rx="5" fill="${d}"/></svg>`;
+  }
+  /** Galletas de los cuatro atajos de Buscar: todo gira alrededor del agujero */
+  const SELLO = [
+    () => `<rect width="100" height="100" fill="#EE5530"/><path d="M0 50h100v50H0z" fill="#1F2A44"/>` + C(50, 50, 32, '#F7E7CE') + `<path d="M18 50a32 32 0 0 0 64 0z" fill="#EE5530"/>`,   // sale el sol: lo nuevo
+    () => `<rect width="100" height="100" fill="#2B3FA8"/>` + Array.from({ length: 8 }, (_, i) => `<path d="M50 50L43 14L50 4L57 14z" fill="${i % 2 ? '#F9C5D1' : '#F3B23C'}" transform="rotate(${i * 45} 50 50)"/>`).join('') + C(50, 50, 15, '#F7EFE0'),   // rosa de los vientos: por descubrir
+    () => `<rect width="100" height="100" fill="#F3B23C"/><path d="M50 14a36 36 0 0 0 0 72z" fill="#1E3D59"/><path d="M50 14a36 36 0 0 1 0 72z" fill="#E4572E"/><path d="M50 32a18 18 0 0 0 0 36z" fill="#F7EFE0"/><path d="M50 32a18 18 0 0 1 0 36z" fill="#1E3D59"/>`,   // dos mitades casi iguales: parecidos
+    () => `<rect width="100" height="100" fill="#0F6B6E"/><path d="${Array.from({ length: 10 }, (_, i) => { const r = i % 2 ? 19 : 42, t = (i * 36 - 90) * Math.PI / 180; return (i ? 'L' : 'M') + (50 + r * Math.cos(t)).toFixed(1) + ' ' + (51 + r * Math.sin(t)).toFixed(1); }).join('')}z" fill="#F4D58D"/>`,   // estrella: éxitos
+  ];
+  const sello = i => `<svg viewBox="0 0 100 100" aria-hidden="true">${SELLO[i]()}</svg>`;
+  /** La funda de las novedades: el día en que salieron, a lo grande */
+  const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+  const fecha = (d, k) => { const p = PAL[k % PAL.length]; return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${C(82, 16, 40, p[2])}${C(82, 16, 26, p[3])}${C(82, 16, 3, p[0])}<text x="5" y="78" font-size="80" letter-spacing="-3" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="7" y="93" font-size="13.500" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></svg>`; };
   const esquina = (i, vb) => `<svg viewBox="${vb}" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">${ESQ[(i + Math.floor(i / 6)) % ESQ.length](PAL[i % 12])}</svg>`;
   const losa = i => esquina(i, '0 0 170 104'), cartel = i => esquina(i, '62 0 108 108');
-  return { svg, losa, cartel, PAL, FIG, num, pal };
+  return { svg, losa, cartel, sobre, cara, sello, fecha, PAL, FIG, SOB, num, pal };
 })();
 
 /** Color de una portada: tono (h) y viveza (k, de 0 a 1). Con eso salen todos los colores de la página (style.css). */
 const Tinte = (() => {
-  const memo = new Map(), BASE = { h: 38, k: 1 };
+  const memo = new Map(), BASE = { h: 38, k: 1 }; let guardados = null;
+  const todos = () => guardados || (guardados = surco.ls.get('tintes', {}));
+  function guarda(url, t) { if (url.startsWith('data:') || url.startsWith('blob:')) return; const g = todos(); g[url] = [t.h, t.k]; const ks = Object.keys(g); if (ks.length > 900) for (const k of ks.slice(0, 300)) delete g[k]; clearTimeout(guarda.t); guarda.t = setTimeout(() => surco.ls.set('tintes', g), 1200); }
+  /** El color de una portada, si ya se ha mirado alguna vez */
+  const sabe = url => { const t = url && todos()[url]; return t ? { h: t[0], k: t[1] } : null; };
   const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
   function oklch(r, g, b) {
     r = lin(r); g = lin(g); b = lin(b);
@@ -74,11 +117,11 @@ const Tinte = (() => {
     return { h: Math.round(h), k: +k.toFixed(2) };
   }
   function deUrl(url) {
-    if (!url) return Promise.resolve(null);
+    if (!url) return Promise.resolve(null); const ya = sabe(url); if (ya) return Promise.resolve(ya);
     if (!memo.has(url)) memo.set(url, new Promise(res => {
       const im = new Image(); if (!url.startsWith('data:')) im.crossOrigin = 'anonymous';
       im.onerror = () => { memo.delete(url); res(null); };
-      im.onload = () => { try { res(deImagen(im)); } catch { res(null); } };
+      im.onload = () => { try { const t = deImagen(im); guarda(url, t); res(t); } catch { res(null); } };
       im.src = url;
     }));
     return memo.get(url);
@@ -92,5 +135,5 @@ const Tinte = (() => {
     const y = ((h % 360) + 360) % 360, luz = Math.max(0, 1 - Math.abs(y - 74) / 34) * 0.115 * Math.min(1, t.k);
     el.style.setProperty('--h', h); el.style.setProperty('--k', t.k); el.style.setProperty('--dl', luz.toFixed(3));
   }
-  return { deUrl, hex, pon, BASE, oklch };
+  return { deUrl, sabe, hex, pon, BASE, oklch };
 })();

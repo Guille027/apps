@@ -387,3 +387,4 @@ input.f, textarea.f { width: 100%; height: 54px; padding: 0 18px; border: 0; bor
 #gComo { margin: 12px 0 2px; text-align: center; font-size: 15px; color: var(--t2); } #gate.sinS #gComo { display: none; }
 .cifra { letter-spacing: 0; } .barras { margin-top: 10px; }
 @media (max-width: 350px) { .escucha .acc1 .cir { display: none; } .partida .mandos { gap: 4px; } .partida .mandos .bt.pri { width: 48px; height: 48px; } .partida .mandos .cir { width: 40px; height: 40px; } .cartel1 > p, .cartel1 > b { max-width: 176px; } .cartel1 > .vin { right: -104px; } .atajos { gap: 4px; } }
+.nuevaC .cv { border: 1.500px dashed var(--s3); background: none; }

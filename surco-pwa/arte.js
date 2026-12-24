@@ -84,12 +84,15 @@ const Arte = (() => {
   /** Las losas de los géneros: un dibujo que dice algo de cada uno. Entra por la derecha; el nombre va abajo a la izquierda */
   const T = (d, col, w = 6, x = '') => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`, G = (t, x) => `<g transform="${t}">${x}</g>`;
   const GENERO = {
-    Pop: ([a, b, c, d]) => T('M128 44L96 112', b, 6) + C(132, 36, 33, c) + T('M132 36a5 5 0 0 1 9 4a12 12 0 0 1-22 2a18 18 0 0 1 24-24a24 24 0 0 1 14 34', b, 5),   // una piruleta
+    Pop: ([a, b, c, d]) => G('translate(-8 8)', T('M128 44L98 112', b, 6) + C(132, 36, 31, c) + T('M132 36a5 5 0 0 1 9 4a12 12 0 0 1-22 2a18 18 0 0 1 24-24a24 24 0 0 1 12 32', b, 4.800)),   // una piruleta
     Rap: ([a, b, c, d]) => G('rotate(38 128 40)', `<path d="M118 58h20l-4 62h-12z" fill="${b}"/>` + C(128, 34, 23, c) + `<rect x="104" y="52" width="48" height="9" rx="4.500" fill="${d}"/>` + T('M112 22h32M107 33h42M111 44h34', a, 2.4)),   // un micro
-    Reguetón: ([a, b, c, d]) => `<rect x="100" y="-14" width="54" height="104" rx="7" fill="${b}"/>` + C(127, 12, 11, a) + C(127, 12, 4, c) + C(127, 54, 22, a) + C(127, 54, 14, c) + C(127, 54, 5, a),   // un altavoz
+    Reguetón: ([a, b, c, d]) => G('translate(20 0)', `<rect x="98" y="-14" width="58" height="104" rx="7" fill="${b}"/>` + C(127, 12, 11, a) + C(127, 12, 4, c) + C(127, 54, 22, a) + C(127, 54, 14, c) + C(127, 54, 5, a)),   // un altavoz
     Rock: ([a, b, c, d]) => `<path d="M136 -8L98 54h22l-12 50l48-64h-24l22-48z" fill="${b}"/><path d="M168 10l-14 24h9l-5 22" fill="none"/>`,   // un rayo
-    Dance: ([a, b, c, d]) => T('M132 -4v12', b, 3) + C(132, 42, 35, c) + `<g fill="none" stroke="${a}" stroke-width="2.200"><ellipse cx="132" cy="42" rx="13" ry="35"/><ellipse cx="132" cy="42" rx="26" ry="35"/><path d="M132 7v70M97 42h70M101 26h62M101 58h62"/></g><path d="M120 27h11v14h-11zM146 43h10v14h-10zM107 43h11v14h-11z" fill="${b}"/>`,   // una bola de discoteca
-    'R&B': ([a, b, c, d]) => G('rotate(-14 130 40)', `<path d="M130 82C96 58 96 34 96 28a18 18 0 0 1 34-8a18 18 0 0 1 34 8c0 6 0 30-34 54z" fill="${b}"/>` + T('M107 30a8 8 0 0 1 8-8', a, 4)),   // un corazón
+    Dance: ([a, b, c, d]) => { // una bola de espejitos: filas de losetas de tres tonos, más estrechas hacia los lados
+      const X = 122, Y = 46, R = 32, n = 7; let o = T(`M${X} -4V${Y - R}`, b, 2.600) + C(X, Y, R, b);
+      for (let j = 0; j < n; j++) { const y0 = Y - R + j * 2 * R / n, ym = y0 + R / n, w = Math.sqrt(Math.max(0, R * R - (ym - Y) ** 2)), m = 8; for (let i = 0; i < m; i++) { const x = t => X - w * Math.cos(t * Math.PI / m), x0 = x(i), x1 = x(i + 1); o += `<rect x="${(x0 + 0.7).toFixed(1)}" y="${(y0 + 0.7).toFixed(1)}" width="${Math.max(0.4, x1 - x0 - 1.4).toFixed(1)}" height="${(2 * R / n - 1.4).toFixed(1)}" fill="${[c, a, d, c, b, c, a][(i * 3 + j * 5) % 7]}"/>`; } }
+      return o; },
+    'R&B': ([a, b, c, d]) => G('translate(-6 9) rotate(-14 130 40)', `<path d="M130 82C96 58 96 34 96 28a18 18 0 0 1 34-8a18 18 0 0 1 34 8c0 6 0 30-34 54z" fill="${b}"/>` + T('M107 30a8 8 0 0 1 8-8', a, 4)),   // un corazón
     Alternativa: ([a, b, c, d]) => [0, 1, 2].map(i => T(`M${84 + i * 10} ${8 + i * 22}l14 14 14-14 14 14 14-14 14 14 14-14 14 14`, [b, c, d][i], 7)).join(''),   // zigzag
     Cristiana: ([a, b, c, d]) => Array.from({ length: 12 }, (_, i) => G(`rotate(${i * 30} 142 32)`, `<path d="M142 32l-5-52h10z" fill="${b}"/>`)).join('') + C(142, 32, 21, c),   // luz
     Electrónica: ([a, b, c, d]) => C(130, 40, 32, b) + C(130, 40, 22, a) + T('M130 40l13-14', c, 5) + [0, 1, 2, 3, 4, 5, 6].map(i => { const t = (135 + i * 45) * Math.PI / 180; return C((130 + 41 * Math.cos(t)).toFixed(1), (40 + 41 * Math.sin(t)).toFixed(1), 3, i < 5 ? c : b); }).join(''),   // una rueda de sintetizador
@@ -175,7 +178,8 @@ const Tinte = (() => {
   }
   /** Pinta un elemento (y todo lo que cuelga de él). El tono viaja por el camino corto del círculo de color. */
   function pon(el, t) {
-    t = t || BASE; for (const [k, v] of [['--campo', t.campo], ['--cl', t.claro], ['--co', t.claro && t.campo]]) v ? el.style.setProperty(k, v) : el.style.removeProperty(k); const a = parseFloat(el.style.getPropertyValue('--h')); let h = t.h;
+    t = t || BASE; if (t.k < 0.16 && !t.campo) t = { h: 36, k: 0.5, campo: '#4a3429' };
+    for (const [k, v] of [['--campo', t.campo], ['--cl', t.claro], ['--co', t.claro && t.campo]]) v ? el.style.setProperty(k, v) : el.style.removeProperty(k); const a = parseFloat(el.style.getPropertyValue('--h')); let h = t.h;
     if (!isNaN(a)) { while (h - a > 180) h -= 360; while (a - h > 180) h += 360; }
     // un amarillo a media luz parece barro: mejor un chocolate, y que el amarillo lo pongan las letras
     const y = ((h % 360) + 360) % 360, luz = Math.max(0, 1 - Math.abs(y - 74) / 34) * -0.085 * Math.min(1, t.k);

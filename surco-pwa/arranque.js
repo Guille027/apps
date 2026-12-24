@@ -6,30 +6,29 @@ async function puerta(aviso) {
   const g = $('#gate'); g.classList.remove('hidden'); $('#gateArte').innerHTML = gateArte;
   // dirección de prueba con invitación incluida (https://…#CÓDIGO)
   const inv = surco.invitacion(); let nueva = !!inv; if (inv) $('#gInv').value = inv;
-  const llena = () => { $('#gateGo').disabled = !$('#gNom').value.trim() || !$('#gPas').value || (nueva && !$('#gInv').value.trim()); }; for (const i of ['#gNom', '#gPas', '#gInv']) $(i).oninput = llena;
   el('gOjo', () => { const p = $('#gPas'), v = p.type === 'password'; p.type = v ? 'text' : 'password'; $('#gOjo').classList.toggle('on', v); $('#gOjo').setAttribute('aria-pressed', v); });
   el('gOlv', () => { $('#gateErr').textContent = 'Pídele a quien te invitó que te ponga otra: está en sus Ajustes, en Administrar.'; });
   const pinta = () => {
-    $('#gInvC').classList.toggle('hidden', !nueva); $('#gInv').required = nueva; $('#gateGo').textContent = nueva ? 'Crear cuenta' : 'Entrar'; $('#gNomL').textContent = nueva ? 'Elige un nombre' : 'Nombre'; $('#gPasL').textContent = nueva ? 'Elige una contraseña (8 letras o más)' : 'Contraseña'; $('#gOlv').classList.toggle('hidden', nueva); llena();
+    $('#gInvC').classList.toggle('hidden', !nueva); $('#gateGo').textContent = nueva ? 'Crear cuenta' : 'Entrar'; $('#gNomL').textContent = nueva ? 'Elige un nombre de usuario' : 'Usuario'; $('#gPasL').textContent = nueva ? 'Elige una contraseña (8 letras o más)' : 'Contraseña'; $('#gOlv').classList.toggle('hidden', nueva);
     $('#gCam').textContent = nueva ? 'Ya tengo cuenta' : 'Tengo una invitación'; $('#gPas').autocomplete = nueva ? 'new-password' : 'current-password';
   };
   pinta(); $('#gateErr').textContent = aviso || '';
   // sin servidor no se puede entrar: entonces lo primero es usarla con lo que tengas
-  const estado = () => { const s = surco.srv(), no = !s.hay && !nueva; g.classList.toggle('sinS', no); $('#gSolo').className = no ? 'bt pri ancho' : 'bt borde ancho'; $('#gSolo').textContent = no ? 'Usar con mi música' : 'Usar sin cuenta'; $('#gEst').textContent = s.base || no ? '' : 'Ahora mismo no hay conexión con el servidor. Puedes probar otra vez en un rato.'; }; estado();
+  const estado = () => { const s = surco.srv(), no = !s.hay && !nueva; g.classList.toggle('sinS', no); $('#gSolo').className = no ? 'bt pri ancho' : 'lnk'; $('#gSolo').textContent = no ? 'Usar con mi música' : 'Usar sin cuenta'; $('#gEst').textContent = s.base || no ? '' : 'Ahora mismo no hay conexión con el servidor. Puedes probar otra vez en un rato.'; }; estado();
   surco.conecta().then(estado);
   await new Promise(fin => {
     const sale = () => { g.classList.add('hidden'); fin(); };
     $('#gCam').onclick = () => { nueva = !nueva; pinta(); estado(); };
     $('#gSolo').onclick = () => { surco.setSolo(true); sale(); };
     $('#gForm').onsubmit = async e => {
-      e.preventDefault(); const b = $('#gateGo'); if (b.disabled) return; b.disabled = true; $('#gateErr').textContent = '';
+      e.preventDefault(); const b = $('#gateGo'); if (b.disabled) return; const f0 = ['#gNom', '#gPas', ...(nueva ? ['#gInv'] : [])].map(x => $(x)).find(i => !i.value.trim()); if (f0) { $('#gateErr').textContent = f0.id === 'gNom' ? 'Falta tu nombre de usuario' : f0.id === 'gPas' ? 'Falta la contraseña' : 'Falta la invitación'; return f0.focus(); } b.disabled = true; $('#gateErr').textContent = '';
       try {
         // la invitación puede traer también la dirección del servidor: dirección#CÓDIGO
         let cod = $('#gInv').value.trim(); const m = /^(\S+)#([\w-]+)$/.exec(cod.replace(/\s+/g, ''));
         if (nueva && m) { if (!await surco.setServidor(m[1])) throw new Error('Ese servidor no responde. Comprueba que está encendido'); cod = m[2]; }
         await surco.entra({ nombre: $('#gNom').value, pass: $('#gPas').value, ...(nueva ? { invitacion: cod } : {}) }, nueva); document.activeElement && document.activeElement.blur(); sale(); }
       catch (x) { $('#gateErr').textContent = x.message; const f = $('#gForm'); f.classList.remove('tiembla'); void f.offsetWidth; f.classList.add('tiembla'); }
-      finally { b.disabled = false; llena(); }
+      finally { b.disabled = false; }
     };
   });
 }
@@ -50,7 +49,8 @@ function ajustaAlto() {
 }
 ajustaAlto(); for (const e of ['resize', 'pageshow', 'orientationchange']) addEventListener(e, () => { ajustaAlto(); setTimeout(ajustaAlto, 350); });
 // al cerrar el teclado iOS deja la página corrida
-const enSuSitio = () => { if (scrollY || scrollX) scrollTo(0, 0); };
+const enSuSitio = () => { if (scrollY || scrollX) scrollTo(0, 0); for (const e of [document.body, $('#main'), $('#now')]) if (e.scrollTop || e.scrollLeft) e.scrollTop = e.scrollLeft = 0; };
+addEventListener('scroll', e => { if (e.target === document.body || e.target.id === 'main' || e.target.id === 'now') enSuSitio(); }, true);
 document.addEventListener('focusout', () => setTimeout(enSuSitio, 60)); addEventListener('scroll', () => { if (!/INPUT|TEXTAREA/.test(document.activeElement?.tagName || '')) enSuSitio(); });
 
 // lo que lleva una caja de escribir (los mensajes y las ventanas) se queda justo encima del teclado

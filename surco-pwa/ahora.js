@@ -3,12 +3,12 @@
 /** La misma portada, más grande */
 const hd = u => u ? u.replace(/\/(?:250x250|56x56)-/, '/500x500-').replace(/\/300x300bb/, '/600x600bb') : u;
 Disco.monta($('#giradiscos'));
-$('#bPlay').innerHTML = $('#mPlay').innerHTML = pp();
+$('#bPlay').innerHTML = $('#mPlay').innerHTML = $('#npPlay').innerHTML = pp();
 
 const Ahora = {
   k: null,
   disco(q) {
-    const h = cover(hd(q.cover), q.song); if (this.k !== q.key || this.c !== q.cover) { $('#funda').innerHTML = h; $('#sacaF').innerHTML = cover(q.cover, q.song) + disquito(q.cover, q.song); }
+    const h = cover(hd(q.cover), q.song); if (this.k !== q.key || this.c !== q.cover) $('#funda').innerHTML = h;
     if (this.k !== q.key) { Disco.cambia(h, this.k && !$('#now').classList.contains('off') && !$('#now').classList.contains('conLetra') ? P.dir : 0); this.k = q.key; this.c = q.cover; }
     else if (this.c !== q.cover) { Disco.etiqueta(h); this.c = q.cover; }
     $('#nowMini').innerHTML = disquito(q.cover, q.song, true); P.dir = 0;
@@ -20,7 +20,7 @@ function openNow(on) {
   if (on) { updateTime(); Now.songChanged(true); }
 }
 $('#np').onclick = () => openNow(true); $('#nowClose').onclick = () => openNow(false);
-$('#mPlay').onclick = $('#bPlay').onclick = () => { toque(); toggle(); };
+$('#mPlay').onclick = $('#npPlay').onclick = $('#bPlay').onclick = () => { toque(); toggle(); };
 $('#mNext').onclick = $('#bNext').onclick = () => { toque(); next(false); };
 $('#bPrev').onclick = () => { toque(); prev(); };
 $('#npFav').onclick = () => P.cur && !P.cur.voz && alternaFav(P.cur);
@@ -96,7 +96,7 @@ function renderQueue() {
   const c = $('#qList'); if (!$('#queue').classList.contains('on')) return;
   if (P.jam && P.jam.cola(c)) return;
   const cur = P.cur, up = P.order.slice(P.pos + 1).map(i => P.queue[i]);
-  const qi = (q, s, p) => `<div class="qi ${s ? 'cur' : ''}" data-p="${p}">${cover(q.cover, q.song)}<span class="txt"><b>${esc(partes(q).t)}</b><small>${esc(partes(q).a)}</small></span>${s ? '' : `<span class="asa">${ic('asa')}</span>`}</div>`;
+  const qi = (q, s, p) => `<div class="qi ${s ? 'cur playing' : ''}" data-p="${p}">${cover(q.cover, q.song, '', s ? '<span class="ondas"><i></i><i></i><i></i></span>' : '')}<span class="txt"><b>${esc(partes(q).t)}</b><small>${esc(partes(q).a)}</small></span>${s ? '' : `<span class="asa">${ic('asa')}</span>`}</div>`;
   if (!cur) { c.innerHTML = vacio('cola', 'No hay nada sonando', 'Pon una canción y aquí verás lo que viene después.'); return; }
   c.innerHTML = `<div class="rotulito"><span>Sonando</span>${P.order.length > 1 ? `<span>${P.pos + 1} de ${P.order.length}</span>` : ''}</div>${qi(cur, true, P.pos)}${up.length ? `<div class="rotulito"><span class="una">${P.label ? 'Siguiente en ' + esc(P.label) : 'Siguiente'}</span><button id="qVacia">Vaciar</button></div><div id="qUp">${up.slice(0, 200).map((q, k) => qi(q, false, P.pos + 1 + k)).join('')}</div>` : ''}${P.radio ? `<p class="nota" style="padding:14px 0">Al terminar seguirán sonando canciones parecidas.</p>` : ''}`;
   if ($('#qUp')) ordenable($('#qUp'), (a, b) => { const [x] = P.order.splice(P.pos + 1 + a, 1); P.order.splice(P.pos + 1 + b, 0, x); renderQueue(); warmNext(); });

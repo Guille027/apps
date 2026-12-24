@@ -23,6 +23,7 @@ const PROPIOS = {
   'letra-f': `<path d="${BOCADILLO}" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${COMILLAS} fill="#1b0f0e" stroke="none"/>`,
   sinbajar: `<path d="M10 3.500v10.200M5.900 9.700l4.100 4.100 4.100-4.100M3.800 19.800h8.700M16 15l5.300 5.300M21.300 15L16 20.300" ${T}/>`,
   pause: `<rect x="5" y="3.600" width="4.900" height="16.800" rx="1.500" fill="currentColor" stroke="none"/><rect x="14.100" y="3.600" width="4.900" height="16.800" rx="1.500" fill="currentColor" stroke="none"/>`,
+  portada: `<rect x="3.600" y="3.600" width="16.800" height="16.800" rx="2.200" ${T}/><path d="M4 16.500l4.700-4.700 3.700 3.700 2.600-2.600 5 5" ${T}/><circle cx="15.300" cy="8.700" r="1.600" fill="currentColor"/>`,
   tengo: `<g ${T}><circle cx="12" cy="12" r="9"/><path d="M8 12.300l2.900 2.900 5.300-5.600"/></g>`,
   // los de fábrica llevan una raya muy fina para lo gordo que es el triángulo
   next: `<path d="M5.300 5.700v12.600L14.300 12z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><rect x="17.500" y="4" width="4" height="16" rx="1.700" fill="currentColor" stroke="none"/>`,

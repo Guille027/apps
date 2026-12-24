@@ -362,8 +362,8 @@ let cargando = false;
 function setPlayIcon(state) {
   cargando = state === 'loading';
   const mudo = P.jam && !P.jam.oye, e = cargando ? 'carga' : (mudo ? !P.jam.s.suena : audio.paused) ? 'play' : 'pause';
-  $('#bPlay').dataset.e = $('#mPlay').dataset.e = e;
-  raiz.classList.toggle('suena', e === 'pause');
+  $('#bPlay').dataset.e = $('#mPlay').dataset.e = $('#npPlay').dataset.e = e;
+  if (raiz.classList.contains('suena') !== (e === 'pause')) { raiz.classList.toggle('suena', e === 'pause'); marcaSuena(); }
   updateTime(); pintaMandos();
   if ('mediaSession' in navigator) navigator.mediaSession.playbackState = audio.paused && !cargando ? 'paused' : 'playing';
 }
@@ -396,7 +396,10 @@ function pintaFav() {
 }
 /** Marca la fila de lo que suena */
 const esLaQueSuena = r => { const q = P.cur; if (!q) return false; return r.it ? q.id === r.it.id : q.song === r.s.song && q.artist === r.s.artist; };
-function marcaSuena() { $$('.tr[data-i]').forEach(f => { const t = filaDe(f); if (t) f.classList.toggle('playing', esLaQueSuena(t.r)); }); }
+function marcaSuena() {
+  $$('.tr[data-i]').forEach(f => { const t = filaDe(f); if (t) f.classList.toggle('playing', esLaQueSuena(t.r)); });
+  for (const b of $$('[data-suena], [data-ponal]')) { const si = !!P.cur && raiz.classList.contains('suena') && P.source === (b.dataset.suena != null ? 'list:' + b.dataset.suena : 'album:' + b.dataset.ponal); if (b.classList.contains('sono') !== si) { b.classList.toggle('sono', si); b.innerHTML = ic(si ? 'pause' : 'play'); } }
+}
 
 let arrastra = false;
 function updateTime() {
@@ -542,7 +545,7 @@ function fila(r, i, ctx) {
   const it = r.it, s = r.s || it, ya = !it && !ctx.boton && mia(s), { t, a } = partes(s);
   return `<div class="tr ${esLaQueSuena(r) ? 'playing' : ''} ${ctx.sel ? 'elige ' + (ctx.sel.has(it.id) ? 'si' : '') : ''}" data-i="${i}"${it ? ` data-id="${esc(it.id)}"` : ''}>${ctx.sel ? `<span class="marca">${ic('check')}</span>` : ''}${ctx.puesto || ctx.num ? `<span class="puesto">${i + 1}</span>` : ''}
     <button class="tt">${ctx.num ? '' : cover(s.cover, s.song, '', '<span class="ondas"><i></i><i></i><i></i></span>')}<span class="txt"><b>${esc(t)}</b>${ctx.num && norm(a) === norm(ctx.num) && !s.secs ? '' : `<small>${r.nueva ? '<span class="nva">Nueva</span>' : ''}${it && it.local ? ic('bajada') : ''}<span>${ctx.num && norm(a) === norm(ctx.num) ? fmt(s.secs) : esc((ctx.album && s.album) || a || 'Desconocido')}</span></small>`}</span></button>
-    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ctx.sinMas ? '' : `<button class="ib ${ya ? 'ya' : ''}" data-a="save" aria-label="${ya ? 'Ya la tienes: añadir a otra lista' : 'Guardar'}">${ic(ya ? 'check' : 'guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
+    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ctx.sinMas ? '' : `<button class="ib ${ya ? 'ya' : ''}" data-a="save" aria-label="${ya ? 'Ya la tienes: añadir a otra lista' : 'Guardar'}">${ic(ya ? 'tengo' : 'guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
 }
 const filaDe = f => { const c = f.closest('.tracks'), t = c && TT.get(c.id); return t && t.rows[+f.dataset.i] ? { ...t, i: +f.dataset.i, r: t.rows[+f.dataset.i] } : null; };
 /** Al acercarse al final se pintan más */
@@ -582,7 +585,7 @@ function songMenu(e, r, ctx = {}) {
     { label: fav ? 'Quitar de Favoritas' : 'Añadir a Favoritas', icon: 'heart', lleno: fav, run: () => alternaFav(it ? qFromItem(it) : s) },
     { label: 'Añadir a una lista', icon: 'alista', run: () => it ? pickList(`Añadir «${s.song}»`, async l => { await surco.listAdd(l, [it.id]); toast(`Añadida a ${l}`); reload(); }, [it.id]) : saveSong(s) },
     ...(ctx.sinCola ? [] : [{ label: 'Poner a continuación', icon: 'next', run: () => { addNext(q()); toast('Sonará a continuación'); } }, { label: 'Añadir a la cola', icon: 'cola', run: () => { addCola([q()]); toast('Añadida a la cola'); } }]),
-    { label: 'Poner parecidas', icon: 'radio', run: () => playRadio({ song: s.song, artist: s.artist, cover: s.cover, video: it?.video || s.video }) },
+    { label: 'Poner su radio', nota: 'Suena y siguen otras parecidas', icon: 'radio', run: () => playRadio({ song: s.song, artist: s.artist, cover: s.cover, video: it?.video || s.video }) },
     { label: 'Enviar a un amigo', icon: 'avion', run: () => mandaCancion({ ...s, video: it?.video || s.video }) },
     '-',
     { label: 'Ver el artista', icon: 'persona', run: () => { cierraTodo(); router.go('artistName', artistas1(s.artist)[0] || s.artist); } },
@@ -639,7 +642,7 @@ const router = {
     const k = this.token, pon = x => { if (k === this.token) { this.tinte = x; pintaTinte(); } };
     if (out.tinte instanceof Promise) { let ya = false; out.tinte.then(x => { ya = true; pon(x); }); if (!quieta) setTimeout(() => { if (!ya && k === this.token) pintaTinte(); }, 300); } else pon(out.tinte || null);
     out.bind && out.bind(v); ponSeg(v);
-    v.scrollTop = quieta ? y : 0; masFilas(); ponTitulo();
+    v.scrollTop = quieta ? y : 0; masFilas(); ponTitulo(); marcaSuena();
     if (mov && !quieto.matches && v.animate) { const x = { entra: 28, sale: -28 }[mov] || 0; v.animate([{ opacity: 0, transform: `translateX(${x}px)` }, { opacity: 1, transform: 'none' }], { duration: x ? 280 : 170, easing: 'cubic-bezier(.2,.85,.25,1)' }); }
   },
 };
@@ -705,7 +708,7 @@ Pages.searchQ = async (q, token) => {
     else if (verDe === 1) { const rows = songs.map(s => ({ s })); h += mio(20) + (rows.length ? bloque('En internet', trackTable(rows, { play: i => playRadio(rows[i].s) }).html) : '') + deYt(20); }
     else {
       if (topA) h += `<button class="fila red mejor" data-ar="${esc(topA.name)}">${cover(topA.picture_medium, topA.name)}<span class="txt"><b class="rotulo">${esc(topA.name)}</b><small>Artista, ${mil(topA.nb_fan || 0)} fans</small></span>${ic('right')}</button>`;
-      h += mio(3, true); const rows = songs.slice(0, 6).map(s => ({ s })); if (rows.length) h += bloque('Canciones', trackTable(rows, { play: i => playRadio(rows[i].s) }).html, songs.length > 6 ? { b: '<button data-ver="1">Ver todas</button>' } : {});
+      h += mio(2, true); const ya = new Set(mios.slice(0, 2).map(i => norm(i.song))), rows = songs.filter(s => !ya.has(norm(s.song))).slice(0, 6).map(s => ({ s })); if (rows.length) h += bloque('Canciones', trackTable(rows, { play: i => playRadio(rows[i].s) }).html, songs.length > 6 ? { b: '<button data-ver="1">Ver todas</button>' } : {});
       if (albums.length) h += bloque('Discos', tira(albums.slice(0, 10).map(a => fichaAlbum(a, a.artist?.name || '')).join('')), { b: '<button data-ver="2">Ver todos</button>' });
       if (otrosA.length) h += bloque(topA ? 'Más artistas' : 'Artistas', tira(otrosA.slice(0, 9).map(a => fichaArtista(a.name, a.picture_medium)).join(''), 'chica')); h += deYt(8);
     }
@@ -748,7 +751,7 @@ Pages.artist = async id => {
   busco('ar', { song: a.name, cover: a.picture_medium, id: a.id });
   const songs = (top?.data || []).map(dzSong), als = albums?.data || [], full = als.filter(x => x.record_type === 'album'), singles = als.filter(x => x.record_type !== 'album'), ano = x => String(x.release_date || '').slice(0, 4), src = 'artist:' + id;
   const mine = LIB.items.filter(i => Lyrics.same(Lyrics.cleanArtist(i.artist), a.name)), rows = songs.slice(0, 5).map(s => ({ s })), nuevo = [...als].sort((x, y) => String(y.release_date).localeCompare(String(x.release_date)))[0], foto = a.picture_big || a.picture_medium;
-  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}<div><h1 class="${a.name.length > 13 ? 'largo' : ''}">${esc(a.name)}</h1><p>${mil(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p></div></div>${mandos([['arRad', 'radio', 'Parecidos', false, true]])}`;
+  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}<div><h1 class="${a.name.length > 13 ? 'largo' : ''}">${esc(a.name)}</h1><p>${mil(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p></div></div>${mandos([['arRad', 'radio', 'Radio', false, true]])}`;
   if (rows.length) html += bloque('Lo más escuchado', trackTable(rows, { puesto: true, album: true, play: i => play(songs.map(qFromSong), i, a.name, src) }).html);
   if (nuevo) html += bloque('Lo último', `<button class="grande" data-al="${nuevo.id}">${conDisco(cover(nuevo.cover_medium, nuevo.title))}<span class="txt"><b class="rotulo">${esc(nuevo.title)}</b><small>${nuevo.record_type === 'album' ? 'Disco' : 'Sencillo'} de ${ano(nuevo)}</small></span></button>`);
   if (mine.length) { const m = mine.slice(0, 4).map(it => ({ it })); html += bloque('En tu biblioteca', trackTable(m, { play: i => play(mine.map(qFromItem), i, a.name) }).html, mine.length > 4 ? { b: `<button id="arMias">Las ${mine.length}</button>` } : {}); }

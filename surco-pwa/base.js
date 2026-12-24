@@ -143,7 +143,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') { cierraHoja
 
 function ask(titulo, valor, ok, { pista = '', si = 'Aceptar', max = 120 } = {}) {
   modal(`<h3>${esc(titulo)}</h3><input class="f" id="askIn" value="${esc(valor || '')}" placeholder="${esc(pista)}" maxlength="${max}" autocomplete="off" spellcheck="false" enterkeyhint="done"><div class="row2"><button class="bt sec" id="askNo">Cancelar</button><button class="bt pri" id="askOk">${esc(si)}</button></div>`, m => {
-    const i = $('#askIn', m); i.focus(); i.select();
+    const i = $('#askIn', m); i.focus({ preventScroll: true }); i.select();
     const go = () => { const v = i.value.trim(); if (v) { closeModal(); ok(v); } else i.focus(); };
     el('askOk', go); el('askNo', closeModal);
     i.onkeydown = e => { if (e.key === 'Enter') go(); };
@@ -198,6 +198,8 @@ function morfa(a, b) {
 
 /** Botón que pasa de reproducir a pausa; con «carga» le gira un arco alrededor */
 const pp = () => `<span class="pp">${ic('play')}${ic('pause')}</span><svg class="aro" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47"/></svg>`;
+/** Losetas de arriba: a qué hora, siempre igual escrita */
+const hora = t => new Date(t).toLocaleTimeString('es-ES', { hour: 'numeric', minute: '2-digit' });
 const vacio = (semilla, t, s = '', botones = '') => `<div class="vacio">${cover(null, semilla)}<p class="rotulo">${esc(t)}</p>${s ? `<p>${s}</p>` : ''}${botones}</div>`;
 /** La pastilla de los interruptores se ajusta al botón marcado, que cada uno mide lo suyo */
 function ponSeg(v) { for (const s of $$('.seg', v)) { const b = $('.on', s); if (!b) continue; if (!s.style.getPropertyValue('--w')) { s.classList.add('fija1'); requestAnimationFrame(() => requestAnimationFrame(() => s.classList.remove('fija1'))); } s.style.setProperty('--x', b.offsetLeft + 'px'); s.style.setProperty('--w', b.offsetWidth + 'px'); } }

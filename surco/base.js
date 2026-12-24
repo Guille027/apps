@@ -8,6 +8,8 @@ const ic = (n, f) => `<svg class="i" aria-hidden="true"><use href="#i-${n}${f ? 
 const norm = Lyrics.norm;
 const fmt = s => { if (!isFinite(s) || s <= 0) return '0:00'; s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const larga = s => { s = Math.round(s / 60); return (s < 60 ? s + ' min' : Math.floor(s / 60) + ' h' + (s % 60 ? ' ' + (s % 60) + ' min' : '')).replace(/ /g, '\u00a0'); };
+/** 1.768.501 → 1,8 M de */
+const gente = n => n >= 1e6 ? (n / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' M de' : n >= 1e4 ? mil(Math.round(n / 1e3)) + ' mil' : mil(n);
 const mil = n => Number(n).toLocaleString('es-ES', { useGrouping: 'always' });
 const nc = n => mil(n) + (n === 1 ? '\u00a0canción' : '\u00a0canciones');
 /** Un nombre que no se parte entre dos líneas */
@@ -40,7 +42,7 @@ document.addEventListener('load', e => { const i = e.target; if (i.tagName === '
 document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.nom) setTimeout(() => i.isConnected && cambiaFoto(i)); }, true);
 
 /** Funda cuadrada: la foto y, si no hay, un dibujo que sale del nombre */
-const fundaDJ = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#EE5530"/><circle cx="50" cy="50" r="44" fill="none" stroke="#1A0F0D" stroke-width="1.500"/><path d="M50 22v20M50 58v20" stroke="#1A0F0D" stroke-width="0"/><text x="50" y="39" text-anchor="middle" font-size="25" fill="#1A0F0D" style="font-weight:880;font-stretch:75%">MODO</text><text x="50" y="82" text-anchor="middle" font-size="31" fill="#F7E7CE" style="font-weight:880;font-stretch:75%">DJ</text></svg>`;
+const fundaDJ = `<svg viewBox="12 4 120 120"><rect x="12" y="4" width="120" height="120" fill="#EE5530"/>${Arte.gato}</svg>`, fundaDJ0 = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#EE5530"/><circle cx="50" cy="50" r="44" fill="none" stroke="#1A0F0D" stroke-width="1.500"/><path d="M50 22v20M50 58v20" stroke="#1A0F0D" stroke-width="0"/><text x="50" y="39" text-anchor="middle" font-size="25" fill="#1A0F0D" style="font-weight:880;font-stretch:75%">MODO</text><text x="50" y="82" text-anchor="middle" font-size="31" fill="#F7E7CE" style="font-weight:880;font-stretch:75%">DJ</text></svg>`;
 const cover = (url, nombre, cls = '', dentro = '') => `<span class="cv ${cls}">${url ? foto(url, nombre || '?') : nombre === 'Modo DJ' ? fundaDJ : Arte.svg(nombre || '?')}${dentro}</span>`;
 const cuadro = (ico, cls = '') => `<span class="cv icono ${cls}">${ic(ico)}</span>`;
 function mosaic(urls, nombre, cls = '') {
@@ -49,7 +51,7 @@ function mosaic(urls, nombre, cls = '') {
 }
 /** Funda de papel de una lista: por el agujero se ve la galleta, con la portada de una de sus canciones */
 const galleta = (url, nombre) => url ? cover(url, nombre, 'gal') : `<span class="cv gal" style="background:${Arte.pal(nombre)[1]}"></span>`;
-const sobre = (nombre, url, cls = '') => `<span class="cv sobre ${cls}">${Arte.sobre(nombre)}<i></i>${galleta(url, nombre)}</span>`;
+const sobre = (nombre, url, cls = '') => `<span class="cv sobre ${cls}" style="--dos:${Tinte.pareja(Arte.pal(nombre)).osc};--dcl:${Tinte.pareja(Arte.pal(nombre)).claro}">${Arte.sobre(nombre)}<i></i>${galleta(url, nombre)}</span>`;
 const portadaDe = l => l.ids.slice(0, 40).map(i => BY.get(i)?.cover).find(Boolean);
 /** «Canción (feat. Fulano)»: el título, limpio, y los invitados, con el artista */
 const FEAT = /\s*[([]\s*(?:feat\.?|ft\.?|featuring|with|con)\s+([^)\]]+)[)\]]|\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$/i, BANDA = /\s*[([]\s*(?:music\s+)?(?:from|de la película|original (?:motion|score|sound))\b[^)\]]*[)\]]\s*$/i, REMASTER = /\s*[-–([]\s*(?:\d{4}\s+)?(?:digital\s+)?remaster(?:ed|izad[oa])?(?:\s+\d{4})?(?:\s+version)?\s*[)\]]?\s*$/i;
@@ -72,6 +74,17 @@ function lcv(l, cls = '') {
 const conDisco = (cv, gal = '') => `<span class="conDisco"><span class="vin"><i>${gal}</i></span>${cv}</span>`;
 /** Lo mismo con una lista: su nombre va impreso en la galleta */
 const conFunda = l => conDisco(lcv(l), Arte.etiqueta(l.name, l.album ? deQuien(l) : nc(l.ids.length)));
+/** El cuerpo más grande con el que un título cabe en ese ancho sin partir palabras */
+const reparte = (() => { let x = null; return (t, ancho, max, lineas = 3) => {
+  x = x || document.createElement('canvas').getContext('2d'); x.font = '850 100px SurcoE'; const ps = String(t).trim().split(/\s+/), w = ps.map(p => x.measureText(p).width / 100), sp = 0.27;
+  for (let s = max; ; s--) { const l = [[]]; let a = 0, cabe = true; ps.forEach((p, i) => { const q = w[i] * s; if (q > ancho) cabe = false; if (a && a + sp * s + q > ancho) { l.push([p]); a = q; } else { l[l.length - 1].push(p); a += (a ? sp * s : 0) + q; } }); if ((cabe && l.length <= lineas) || s <= 22) return { s, l: l.map(y => y.join(' ')) }; } }; })();
+const cuerpo = (...a) => reparte(...a).s;
+/** Cabecera de listas, mixes y fusiones: a un lado el título y lo que se hace con ella; al otro, el dibujo hasta el borde */
+function partida({ t, art, datos = '', antes = '', debajo = '', acc = '', id, max = 44, pal }) {
+  const an = Math.min(innerWidth, 560), ar = Math.min(an * 0.47, 220), s = cuerpo(t, an - 20 - ar - 16, max); art = art.replace(/<svg(?![^>]*preserveAspectRatio)(?![^>]*class="i)/g, '<svg preserveAspectRatio="xMidYMid slice"');
+  if (pal) { const c = Tinte.pareja(pal); art = art.replace(new RegExp(c.osc, 'gi'), c.campo); }   // el mismo color a los dos lados de la junta
+  return `<div class="campo partida" style="--ar:${Math.round(ar)}px"><div class="izq">${antes}<h1 style="font-size:${s}px">${esc(t)}</h1><p class="datos">${datos}</p>${debajo}${acc}</div>${id ? `<button class="art" id="${id}" aria-label="Cambiar el nombre o la portada">${art}</button>` : `<div class="art">${art}</div>`}</div>`;
+}
 /** Funda dibujada con el título escrito encima */
 const cartel = (t, i, gen) => { const p = Arte.PAL[i % 12]; return `<span class="cv cartel" style="background:${p[0]};color:${p[1]}">${gen ? Arte.genero(t, i).replace('viewBox="0 0 170 104"', 'viewBox="66 0 104 104"') : Arte.cartel(i)}<b>${esc(t)}</b></span>`; };
 const disquito = (url, nombre, gira) => `<span class="disquito ${gira ? 'gira' : ''}">${cover(url, nombre)}</span>`;
@@ -118,18 +131,20 @@ $('#velo').onclick = () => cierraHoja();
 function menu(ev, items, cab) {
   if (ev && ev.preventDefault) { ev.preventDefault(); ev.stopPropagation(); }
   const m = $('#menu'), ops = items.filter(Boolean);
-  const c = !cab ? '' : typeof cab === 'string' ? `<div class="hojaCab"><h2>${esc(cab)}</h2></div>` : `<div class="hojaCab">${cab.cv || ''}<div class="txt"><b>${esc(cab.t)}</b>${cab.s ? `<small class="una">${esc(cab.s)}</small>` : ''}</div></div>`;
+  const equis = `<button class="ib" data-cierra="1" aria-label="Cerrar">${ic('x')}</button>`, c = !cab ? '' : typeof cab === 'string' ? `<div class="hojaCab"><h2>${esc(cab)}</h2>${equis}</div>` : `<div class="hojaCab">${cab.cv || ''}<div class="txt"><b>${esc(cab.t)}</b>${cab.s ? `<small class="una">${esc(cab.s)}</small>` : ''}</div>${equis}</div>`;
   m.innerHTML = `<div class="asidero"></div>${c}<div class="cuerpo">${ops.map((it, i) => it === '-' ? '<hr>' : `<button class="op ${it.rojo ? 'rojo' : ''}" role="menuitem" data-i="${i}">${it.cv || (it.icon ? ic(it.icon, it.lleno) : '')}<span class="txt">${esc(it.label)}${it.nota ? `<small>${esc(it.nota)}</small>` : ''}</span>${it.on ? '<svg class="i si"><use href="#i-check"/></svg>' : ''}</button>`).join('')}</div>`;
-  m.onclick = e => { const b = e.target.closest('button[data-i]'); if (!b) return; cierraHoja(); ops[+b.dataset.i].run(e); };
+  m.onclick = e => { if (e.target.closest('[data-cierra]')) return cierraHoja(); const b = e.target.closest('button[data-i]'); if (!b) return; cierraHoja(); ops[+b.dataset.i].run(e); };
   abreHoja(m); $('.cuerpo', m).scrollTop = 0;
 }
 const cierraMenu = cierraHoja;
 
+/** El título de un panel, con su equis para cerrarlo (si no trae ya un «Cancelar») */
+const conEquis = html => />Cancelar</.test(html) ? html : html.replace(/^<h3>(.*?)<\/h3>/, `<div class="mCab"><h3>$1</h3><button class="ib" data-cierra="1" aria-label="Cerrar">${ic('x')}</button></div>`);
 /** Ventana con una pregunta o un formulario */
 function modal(html, monta) {
   const m = $('#modal'); clearTimeout(modal.t);
-  m.className = 'tinte'; tine(m, tinteAqui()); m.innerHTML = `<div class="box"><div class="asidero"></div>${html}</div>`;
-  m.onclick = e => { if (e.target === m) closeModal(); };
+  m.className = 'tinte'; tine(m, tinteAqui()); m.innerHTML = `<div class="box"><div class="asidero"></div>${conEquis(html)}</div>`;
+  m.onclick = e => { if (e.target === m || e.target.closest('[data-cierra]')) closeModal(); };
   const b = m.firstChild; tirable(b, closeModal, t => arriba(t) && b.scrollTop <= 0);
   monta && monta(m);
 }

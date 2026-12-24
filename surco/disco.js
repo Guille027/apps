@@ -1,9 +1,9 @@
 // Surco web — el tocadiscos. La aguja es la barra de tiempo: avanza hacia el centro según suena, y se puede coger con el dedo.
 'use strict';
 const Disco = (() => {
-  // medidas en un cuadro de 390 × 404: centro y radio del disco, eje del brazo y punta de la aguja (respecto al eje)
-  const CX = 195, CY = 206, RD = 160, PX = 355, PY = 50, AX = -27.1, AY = 236;
-  const FUERA = 0.955, DENTRO = 0.55, LARGO = Math.hypot(AX, AY), DIS = Math.hypot(PX - CX, PY - CY), G = 180 / Math.PI;
+  // medidas en un cuadro de 390 × 396: centro y radio del disco, eje del brazo y punta de la aguja (respecto al eje)
+  const CX = 195, CY = 206, RD = 174, PX = 350, PY = 46, AX = -27.1, AY = 236;
+  const FUERA = 0.955, DENTRO = 0.6, LARGO = Math.hypot(AX, AY), DIS = Math.hypot(PX - CX, PY - CY), G = 180 / Math.PI;
   const haciaCentro = Math.atan2(PX - CX, CY - PY) * G, desvio = Math.atan2(-AX, AY) * G;
   /** Giro del brazo para que la aguja caiga a esa distancia del centro */
   const giroPara = r => haciaCentro - Math.acos(Math.max(-1, Math.min(1, (DIS * DIS + LARGO * LARGO - r * r) / (2 * DIS * LARGO)))) * G - desvio;
@@ -20,8 +20,8 @@ const Disco = (() => {
 
   function monta(donde) {
     donde.innerHTML = `<div class="gd"><div class="gd-plato"><svg viewBox="0 0 352 352"><circle cx="176" cy="176" r="171" fill="none" stroke="#f7e7ce" stroke-opacity=".62" stroke-width="3" stroke-linecap="round" stroke-dasharray=".1 8.8535"/></svg></div>
-      <div class="gd-disco"><div class="gd-vin"><div class="gd-gal"></div></div><div class="gd-luz"></div></div><div class="gd-eje"></div>
-      <svg class="gd-brazo" viewBox="0 0 390 404">
+      <div class="gd-disco"><div class="gd-vin"><div class="gd-gal"></div></div><div class="gd-luz"></div><div class="gd-quieto"></div></div><div class="gd-eje"></div>
+      <svg class="gd-brazo" viewBox="0 0 390 396">
         <circle class="gd-base" cx="${PX}" cy="${PY}" r="30"/>
         <g class="gd-som"><g class="gd-g" transform-origin="${PX} ${PY}"><g transform="translate(${PX} ${PY})">${pieza('negra')}</g></g></g>
         <g class="gd-lev"><g class="gd-g"><g transform="translate(${PX} ${PY})"><rect class="gd-azul" x="-11.500" y="-46" width="23" height="24" rx="5"/><rect class="gd-hueso" x="-11.500" y="-37" width="23" height="5"/>
@@ -51,7 +51,8 @@ const Disco = (() => {
     pos = f; gira(hay ? giroDe(Math.max(0, Math.min(1, f || 0))) : REPOSO); mano();
   }
   function mano() { const a = (ahora + desvio) / G, m = caja && caja.querySelector('.gd-mano'); if (m) { m.setAttribute('cx', PX - Math.sin(a) * (LARGO - 8)); m.setAttribute('cy', PY + Math.cos(a) * (LARGO - 8)); } }
-  const etiqueta = html => { gal.innerHTML = html; };
+  // el gato del DJ no da vueltas: el disco gira y él se queda derecho
+  const etiqueta = html => { const g = html.includes('class="ojo"'); gal.innerHTML = g ? '' : html; caja.querySelectorAll('.gd-quieto').forEach((q, i, t) => { if (i === 0 || t.length === 1) q.innerHTML = g ? html : ''; }); };
   /** Cambia el disco: el que hay sale por un lado y el nuevo entra por el otro */
   function cambia(html, dir) {
     if (!caja || !dir || !disco.animate || matchMedia('(prefers-reduced-motion: reduce)').matches || caja.getBoundingClientRect().width < 10) return etiqueta(html);

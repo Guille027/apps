@@ -34,7 +34,7 @@ async function puerta(aviso) {
 }
 
 /** El dibujo de la entrada: medio disco enorme con la aguja puesta */
-const gateArte = `<svg viewBox="0 0 390 300" preserveAspectRatio="xMidYMax slice"><rect width="390" height="300" fill="#E9512E"/><circle cx="150" cy="320" r="262" fill="#141110"/><g fill="none" stroke="#2e2927" stroke-width="2"><circle cx="150" cy="320" r="248"/><circle cx="150" cy="320" r="234"/><circle cx="150" cy="320" r="220"/><circle cx="150" cy="320" r="206"/><circle cx="150" cy="320" r="192"/><circle cx="150" cy="320" r="178"/><circle cx="150" cy="320" r="164"/><circle cx="150" cy="320" r="150"/><circle cx="150" cy="320" r="136"/></g><circle cx="150" cy="320" r="112" fill="#F6E7CE"/><circle cx="150" cy="320" r="72" fill="#F3B23C"/><circle cx="150" cy="320" r="9" fill="#141110"/><path d="M330 92v62c0 26-8 40-24 58l-32 34" fill="none" stroke="#F6E7CE" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M282 224l22 20-34 38-24-22z" fill="#1F2A44"/><circle cx="330" cy="96" r="31" fill="#1F2A44"/><circle cx="330" cy="96" r="12" fill="#F6E7CE"/></svg>`;
+const gateArte = `<svg viewBox="0 0 390 300" preserveAspectRatio="xMidYMax slice"><rect width="390" height="300" fill="#E9512E"/><circle cx="150" cy="320" r="262" fill="#141110"/><g fill="none" stroke="#2e2927" stroke-width="2"><circle cx="150" cy="320" r="248"/><circle cx="150" cy="320" r="234"/><circle cx="150" cy="320" r="220"/><circle cx="150" cy="320" r="206"/><circle cx="150" cy="320" r="192"/><circle cx="150" cy="320" r="178"/><circle cx="150" cy="320" r="164"/><circle cx="150" cy="320" r="150"/><circle cx="150" cy="320" r="136"/></g><circle cx="150" cy="320" r="112" fill="#F6E7CE"/><circle cx="150" cy="320" r="72" fill="#F3B23C"/><circle cx="150" cy="320" r="9" fill="#141110"/><path d="M330 92v32c0 26-8 38-24 56l-32 34" fill="none" stroke="#F6E7CE" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/><path d="M282 190l22 20-34 38-24-22z" fill="#1F2A44"/><path d="M262 218l10 9-11 12-10-9z" fill="#E9512E"/><circle cx="330" cy="96" r="31" fill="#1F2A44"/><circle cx="330" cy="96" r="12" fill="#F6E7CE"/></svg>`;
 
 /** Instalada en el iPhone: iOS a veces da una altura sin contar la barra de estado, y todo queda subido.
  *  Se coge la mayor altura fiable: la de la ventana, la de 100vh o la de la pantalla entera. */
@@ -59,6 +59,14 @@ if (window.visualViewport) { const vv = visualViewport, tec = () => { const k = 
 // nada de zoom
 document.addEventListener('gesturestart', e => e.preventDefault());
 document.addEventListener('dblclick', e => e.preventDefault());
+
+// en Android (y en el ordenador) el navegador deja instalarla con un botón
+let instala = null;
+const pintaInstala = () => { $('#gInsB').classList.toggle('hidden', !instala); if (router.cur?.page === 'settings' && !hayModal()) router.render(true); };
+const instalaYa = async () => { const p = instala; if (!p) return; instala = null; p.prompt(); await p.userChoice.catch(() => {}); pintaInstala(); };
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); instala = e; pintaInstala(); });
+addEventListener('appinstalled', () => { instala = null; pintaInstala(); toast('Instalada. Ábrela desde su icono'); });
+$('#gInsB').onclick = instalaYa;
 
 (async function start() {
   if ('serviceWorker' in navigator) {

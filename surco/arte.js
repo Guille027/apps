@@ -80,19 +80,19 @@ const Arte = (() => {
   const sello = i => `<svg viewBox="0 0 100 100" aria-hidden="true">${SELLO[i]()}</svg>`;
   /** La funda de las novedades: el día en que salieron, a lo grande */
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const fecha = (d, k) => { const p = PAL[k % PAL.length]; return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${C(82, 16, 40, p[2])}${C(82, 16, 26, p[3])}${C(82, 16, 3, p[0])}<text x="5" y="78" font-size="80" letter-spacing="-3" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="7" y="93" font-size="13.500" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></svg>`; };
+  const fecha = (d, k) => { const p = PAL[k % PAL.length]; return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" overflow="visible" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${C(88, 2, 26, p[2])}${C(88, 2, 15, p[3])}${C(88, 2, 2.600, p[0])}<g transform="translate(8 0)"><text x="-3" y="76" font-size="74" letter-spacing="-2.600" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="0" y="90.500" font-size="12" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></g></svg>`; };
   /** Las losas de los géneros: un dibujo que dice algo de cada uno. Entra por la derecha; el nombre va abajo a la izquierda */
   const T = (d, col, w = 6, x = '') => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`, G = (t, x) => `<g transform="${t}">${x}</g>`;
   const GENERO = {
     Pop: ([a, b, c, d]) => G('translate(-8 8)', T('M128 44L98 112', b, 6) + C(132, 36, 31, c) + T('M132 36a5 5 0 0 1 9 4a12 12 0 0 1-22 2a18 18 0 0 1 24-24a24 24 0 0 1 12 32', b, 4.800)),   // una piruleta
     Rap: ([a, b, c, d]) => G('rotate(38 128 40)', `<path d="M118 58h20l-4 62h-12z" fill="${b}"/>` + C(128, 34, 23, c) + `<rect x="104" y="52" width="48" height="9" rx="4.500" fill="${d}"/>` + T('M112 22h32M107 33h42M111 44h34', a, 2.4)),   // un micro
-    Reguetón: ([a, b, c, d]) => G('translate(20 0)', `<rect x="98" y="-14" width="58" height="104" rx="7" fill="${b}"/>` + C(127, 12, 11, a) + C(127, 12, 4, c) + C(127, 54, 22, a) + C(127, 54, 14, c) + C(127, 54, 5, a)),   // un altavoz
+    Reguetón: ([a, b, c, d]) => `<rect x="103" y="14" width="56" height="110" rx="6" fill="${b}"/>` + C(131, 32, 9.500, a) + C(131, 32, 3.400, c) + C(131, 70, 21, a) + C(131, 70, 13.500, c) + C(131, 70, 5, a),   // un altavoz
     Rock: ([a, b, c, d]) => `<path d="M136 -8L98 54h22l-12 50l48-64h-24l22-48z" fill="${b}"/><path d="M168 10l-14 24h9l-5 22" fill="none"/>`,   // un rayo
     Dance: ([a, b, c, d]) => { // una bola de espejitos: filas de losetas de tres tonos, más estrechas hacia los lados
       const X = 122, Y = 46, R = 32, n = 7; let o = T(`M${X} -4V${Y - R}`, b, 2.600) + C(X, Y, R, b);
       for (let j = 0; j < n; j++) { const y0 = Y - R + j * 2 * R / n, ym = y0 + R / n, w = Math.sqrt(Math.max(0, R * R - (ym - Y) ** 2)), m = 8; for (let i = 0; i < m; i++) { const x = t => X - w * Math.cos(t * Math.PI / m), x0 = x(i), x1 = x(i + 1); o += `<rect x="${(x0 + 0.7).toFixed(1)}" y="${(y0 + 0.7).toFixed(1)}" width="${Math.max(0.4, x1 - x0 - 1.4).toFixed(1)}" height="${(2 * R / n - 1.4).toFixed(1)}" fill="${[c, a, d, c, b, c, a][(i * 3 + j * 5) % 7]}"/>`; } }
       return o; },
-    'R&B': ([a, b, c, d]) => G('translate(-6 9) rotate(-14 130 40)', `<path d="M130 82C96 58 96 34 96 28a18 18 0 0 1 34-8a18 18 0 0 1 34 8c0 6 0 30-34 54z" fill="${b}"/>` + T('M107 30a8 8 0 0 1 8-8', a, 4)),   // un corazón
+    'R&B': ([a, b, c, d]) => G('rotate(12 128 46)', T('M104 6h11a9 9 0 0 1 9 9v44', b, 7) + `<path d="M118.500 40h11l3 38c1 10 13 10 15 0l1.500-14-6.500-9 27-5-5 13-5 19c-5 24-37 24-39 0z" fill="${b}"/>` + C(124, 50, 3.400, a) + C(125, 61, 3.400, a) + C(126.500, 72, 3.400, a) + `<rect x="96" y="2.500" width="10" height="7" rx="2" fill="${c}"/>`),   // un saxofón
     Alternativa: ([a, b, c, d]) => [0, 1, 2].map(i => T(`M${84 + i * 10} ${8 + i * 22}l14 14 14-14 14 14 14-14 14 14 14-14 14 14`, [b, c, d][i], 7)).join(''),   // zigzag
     Cristiana: ([a, b, c, d]) => Array.from({ length: 12 }, (_, i) => G(`rotate(${i * 30} 142 32)`, `<path d="M142 32l-5-52h10z" fill="${b}"/>`)).join('') + C(142, 32, 21, c),   // luz
     Electrónica: ([a, b, c, d]) => C(130, 40, 32, b) + C(130, 40, 22, a) + T('M130 40l13-14', c, 5) + [0, 1, 2, 3, 4, 5, 6].map(i => { const t = (135 + i * 45) * Math.PI / 180; return C((130 + 41 * Math.cos(t)).toFixed(1), (40 + 41 * Math.sin(t)).toFixed(1), 3, i < 5 ? c : b); }).join(''),   // una rueda de sintetizador
@@ -123,14 +123,25 @@ const Arte = (() => {
   const etiqueta = (t, a) => { const r = parte(t, 13), e = x => x.replace(/&/g, '&amp;').replace(/</g, '&lt;'), f = r.length > 1 ? 11.500 : 13.500; return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="var(--cl, var(--p))"/><path d="M0 50h100v50H0z" fill="#f7e7ce"/><g text-anchor="middle" fill="#1b0f0e">${r.map((x, i) => `<text x="50" y="${(r.length > 1 ? 23 : 30) + i * 12}" font-size="${f}" style="font-weight:850;font-stretch:75%">${e(x)}</text>`).join('')}<text x="50" y="69" font-size="8.500" style="font-weight:620;font-stretch:85%">${e(parte(a || '', 20)[0] || '')}</text></g><circle cx="50" cy="50" r="46" fill="none" stroke="#1b0f0e" stroke-opacity=".35" stroke-width=".8"/><circle cx="50" cy="50" r="3.400" fill="#17110f"/></svg>`; };
   const esquina = (i, vb) => `<svg viewBox="${vb}" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">${ESQ[(i + Math.floor(i / 6)) % ESQ.length](PAL[i % 12])}</svg>`;
   const losa = i => esquina(i, '0 0 170 104'), cartel = i => esquina(i, '62 0 108 108');
-  return { svg, losa, cartel, genero, etiqueta, GENERO, sobre, cara, sello, fecha, PAL, FIG, SOB, num, pal };
+  /** El DJ de la casa: un gato con cascos que habla por un micro */
+  const gato = (() => { const N = '#141110', H = '#F7E7CE', o = x => `<path class="ojo" d="M${x - 8.500} 57h17a8.500 8.500 0 0 1-17 0z" fill="${H}"/><path d="M${x - 2.200} 57h4.400v3.600a2.200 2.200 0 0 1-4.400 0z" fill="${N}"/>`;
+    return `<path d="M14 140c0-34 20-52 58-52s58 18 58 52z" fill="${N}"/><path d="M41 48L37 12l27 20zM103 48l4-36-27 20z" fill="${N}"/><path d="M44.500 36L42.500 21l12 9zM99.500 36l2-15-12 9z" fill="var(--g2, #EE5530)"/><path d="M34 62c0-22 16-33 38-33s38 11 38 33-16 31-38 31-38-9-38-31z" fill="${N}"/>${o(57)}${o(87)}<path d="M68.500 68.500h7l-3.500 4.200z" fill="#F2A2A8"/><path d="M72 73c-.6 4.600-7.200 5-8.600 1.400M72 73c.6 4.600 7.200 5 8.600 1.400" fill="none" stroke="${H}" stroke-width="1.800" stroke-linecap="round"/><path d="M33 58C33 14 111 14 111 58" fill="none" stroke="${H}" stroke-width="6"/><rect x="25" y="50" width="15" height="27" rx="7" fill="var(--g1, #F3B23C)"/><rect x="104" y="50" width="15" height="27" rx="7" fill="var(--g1, #F3B23C)"/><g transform="rotate(-38 92 88)"><rect x="87" y="92" width="10" height="46" rx="4" fill="#1C2743"/><circle cx="92" cy="86" r="11" fill="${H}"/><path d="M82 82.500h20M81.400 88h21.200M92 75.500v21" stroke="${N}" stroke-opacity=".34" stroke-width="1.500"/><rect x="84" y="94.500" width="16" height="4.500" rx="2" fill="var(--g1, #F3B23C)"/></g>`; })();
+  /** Dibujos grandes de las tarjetas (170 × 104, recortados por la derecha) */
+  const TARJETA = {
+    disco: () => `<circle cx="158" cy="38" r="58" fill="#141110"/><g fill="none" stroke="#fff" stroke-opacity=".16"><circle cx="158" cy="38" r="50"/><circle cx="158" cy="38" r="42"/><circle cx="158" cy="38" r="34"/></g><circle cx="158" cy="38" r="25" fill="#F7E7CE"/><path d="M133 38a25 25 0 0 1 50 0z" fill="#F3B23C"/><circle cx="158" cy="38" r="3.600" fill="#141110"/>`,
+    corazon: () => `<path d="M144 92C108 68 104 45 104 38a20.500 20.500 0 0 1 40-7a20.500 20.500 0 0 1 40 7c0 7-4 30-40 54z" fill="#7A1E33" transform="translate(11 -5) rotate(-12 144 56)"/>`,
+    cascos: () => `<g transform="translate(2 -9) scale(.96)"><path d="M107 58V44c0-44 62-44 62 0v14" fill="none" stroke="#141110" stroke-width="8"/><rect x="98" y="38" width="18" height="32" rx="8.500" fill="#F7E7CE"/><rect x="160" y="38" width="18" height="32" rx="8.500" fill="#F7E7CE"/></g>`,
+    fusion: () => `<circle cx="126" cy="36" r="27" fill="#1C2743"/><circle cx="157" cy="36" r="27" fill="#EE5530"/><path d="M141.500 13.900a27 27 0 0 1 0 44.200a27 27 0 0 1 0-44.200z" fill="#7A1E33"/>`,
+  };
+  const tarjeta = k => `<svg viewBox="0 0 170 104" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${TARJETA[k]()}</svg>`;
+  return { svg, gato, tarjeta, losa, cartel, genero, etiqueta, GENERO, sobre, cara, sello, fecha, PAL, FIG, SOB, num, pal };
 })();
 
 /** Color de una portada: tono (h) y viveza (k, de 0 a 1). Con eso salen todos los colores de la página (style.css). */
 const Tinte = (() => {
   const memo = new Map(), BASE = { h: 38, k: 1 }; let guardados = null;
-  const todos = () => guardados || (guardados = surco.ls.get('tintes', {}));
-  function guarda(url, t) { if (url.startsWith('data:') || url.startsWith('blob:')) return; const g = todos(); g[url] = [t.h, t.k]; const ks = Object.keys(g); if (ks.length > 900) for (const k of ks.slice(0, 300)) delete g[k]; clearTimeout(guarda.t); guarda.t = setTimeout(() => surco.ls.set('tintes', g), 1200); }
+  const todos = () => guardados || (guardados = surco.ls.get('tintes2', {}));
+  function guarda(url, t) { if (url.startsWith('data:') || url.startsWith('blob:')) return; const g = todos(); g[url] = [t.h, t.k]; const ks = Object.keys(g); if (ks.length > 900) for (const k of ks.slice(0, 300)) delete g[k]; clearTimeout(guarda.t); guarda.t = setTimeout(() => surco.ls.set('tintes2', g), 1200); }
   /** El color de una portada, si ya se ha mirado alguna vez */
   const sabe = url => { const t = url && todos()[url]; return t ? { h: t[0], k: t[1] } : null; };
   const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
@@ -153,6 +164,8 @@ const Tinte = (() => {
       peso[b] += w; cuantos[b]++; cro[b] += C; vx[b] += w * Math.cos(h * Math.PI / 180); vy[b] += w * Math.sin(h * Math.PI / 180);
     }
     let mejor = 0, mv = -1; for (let b = 0; b < H; b++) { const v = peso[b] + 0.6 * (peso[(b + 1) % H] + peso[(b + H - 1) % H]); if (v > mv) { mv = v; mejor = b; } }
+    const marron = b => b * 360 / H >= 32 && b * 360 / H < 106;
+    if (marron(mejor)) { let o = -1, ov = mv * 0.2; for (let b = 0; b < H; b++) if (!marron(b) && !marron((b + 1) % H) && cuantos[b] > n * n * 0.03 && peso[b] + 0.6 * (peso[(b + 1) % H] + peso[(b + H - 1) % H]) > ov) { ov = peso[b] + 0.6 * (peso[(b + 1) % H] + peso[(b + H - 1) % H]); o = b; } if (o >= 0) mejor = o; }
     const g = [mejor, (mejor + 1) % H, (mejor + H - 1) % H], suma = a => g.reduce((s, b) => s + a[b], 0), N = suma(cuantos);
     if (!N) return { h: BASE.h, k: 0 };
     const h = arregla((Math.atan2(suma(vy), suma(vx)) * 180 / Math.PI + 360) % 360), C = suma(cro) / N, parte = N / (n * n);
@@ -174,7 +187,7 @@ const Tinte = (() => {
   /** Los dos colores de una funda dibujada: el oscuro para el fondo y el claro para lo que va escrito encima */
   function pareja(p) {
     const lum = c => { const n = parseInt(c.slice(1), 16); return oklch(n >> 16, n >> 8 & 255, n & 255)[0]; }, [osc, cla] = [p[0], p[1]].sort((a, b) => lum(a) - lum(b)), n = parseInt(osc.slice(1), 16), L = lum(osc), f = L > 0.5 ? 0.7 : L > 0.36 ? 0.86 : 1;
-    return { ...hex(osc), campo: aHex((n >> 16) * f, (n >> 8 & 255) * f, (n & 255) * f), claro: cla };
+    return { ...hex(osc), campo: aHex((n >> 16) * f, (n >> 8 & 255) * f, (n & 255) * f), claro: cla, osc };
   }
   /** Pinta un elemento (y todo lo que cuelga de él). El tono viaja por el camino corto del círculo de color. */
   function pon(el, t) {

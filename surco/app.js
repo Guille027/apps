@@ -393,6 +393,7 @@ function pintaFav() {
   const q = P.cur, f = $('#npFav'), ya = q.id ? BY.get(q.id) : mia(q), fav = !!ya && isFav(ya.id), antes = f.classList.contains('on');
   f.innerHTML = ic('heart', fav); f.classList.toggle('on', fav); f.setAttribute('aria-label', fav ? 'Quitar de Favoritas' : 'Añadir a Favoritas');
   if (fav && !antes && pintaFav.k === q.key) f.firstChild.classList.add('salta'); pintaFav.k = q.key;
+  const g = $('#npAdd'); g.innerHTML = ic('guardar'); g.classList.toggle('hidden', !!ya);
 }
 /** Marca la fila de lo que suena */
 const esLaQueSuena = r => { const q = P.cur; if (!q) return false; return r.it ? q.id === r.it.id : q.song === r.s.song && q.artist === r.s.artist; };
@@ -520,6 +521,19 @@ function pickList(titulo, done, ids = []) {
     };
   });
 }
+/** En qué listas está una canción: se marcan y se quitan al momento */
+function enListas(it) {
+  const ls = () => [listOf('Favoritas') || { name: 'Favoritas', ids: [] }, ...ordena(LIB.lists.filter(l => l.name !== 'Favoritas' && !l.album))];
+  const fila = l => { const si = l.ids.includes(it.id); return `<button class="fila ${si ? 'si' : ''}" data-l="${esc(l.name)}" aria-pressed="${si}">${lcv(l)}<span class="txt"><b>${esc(l.name)}</b><small>${nc(l.ids.length)}</small></span><span class="marca" style="margin:0">${ic('check')}</span></button>`; };
+  modal(`<h3>Guardada en</h3><div class="opts"><button class="fila" data-new="1">${cuadro('plus')}<span class="txt"><b>Nueva lista</b></span></button>${orden(ls(), l => l.ids.includes(it.id) ? 1 : 0).map(fila).join('')}</div><button class="bt pri ancho" id="lHe">Hecho</button>`, m => {
+    el('lHe', closeModal);
+    $('.opts', m).onclick = async e => {
+      const b = e.target.closest('button'); if (!b) return; toque();
+      if (b.dataset.new) return ask('Nueva lista', '', async n => { const l = await surco.listCreate(n); await surco.listAdd(l, [it.id]); await reload(); toast(`Guardada en ${l}`); }, { pista: 'Ponle un nombre', si: 'Crear' });
+      const n = b.dataset.l, si = !b.classList.contains('si'); b.classList.toggle('si', si); b.setAttribute('aria-pressed', si); si ? await surco.listAdd(n, [it.id]) : await surco.listRemove(n, it.id); await reload();
+    };
+  });
+}
 async function alternaFav(q) {
   toque(); let it = q.id ? BY.get(q.id) : mia(q);
   if (!it) { await surco.cloudAdd({ song: q.song, artist: q.artist, cover: q.cover, video: q.video, secs: q.secs }, 'Favoritas'); toast('En Favoritas'); return reload(); }
@@ -543,9 +557,9 @@ function trackTable(rows, ctx) {
 }
 function fila(r, i, ctx) {
   const it = r.it, s = r.s || it, ya = !it && !ctx.boton && mia(s), { t, a } = partes(s);
-  return `<div class="tr ${esLaQueSuena(r) ? 'playing' : ''} ${ctx.sel ? 'elige ' + (ctx.sel.has(it.id) ? 'si' : '') : ''}" data-i="${i}"${it ? ` data-id="${esc(it.id)}"` : ''}>${ctx.sel ? `<span class="marca">${ic('check')}</span>` : ''}${ctx.puesto || ctx.num ? `<span class="puesto">${i + 1}</span>` : ''}
+  return `<div class="tr ${esLaQueSuena(r) ? 'playing' : ''} ${ctx.sel ? 'elige ' + (ctx.sel.has(it.id) ? 'si' : '') : ''}" data-i="${i}"${it ? ` data-id="${esc(it.id)}"` : ''}>${ctx.sel ? `<span class="marca">${ic('check')}</span>` : ''}${ctx.puesto || ctx.num ? `<span class="puesto">${i + (ctx.desde || 1)}</span>` : ''}
     <button class="tt">${ctx.num ? '' : cover(s.cover, s.song, '', '<span class="ondas"><i></i><i></i><i></i></span>')}<span class="txt"><b>${esc(t)}</b>${ctx.num && norm(a) === norm(ctx.num) && !s.secs ? '' : `<small>${r.nueva ? '<span class="nva">Nueva</span>' : ''}${it && it.local ? ic('bajada') : ''}<span>${ctx.num && norm(a) === norm(ctx.num) ? fmt(s.secs) : esc((ctx.album && s.album) || a || 'Desconocido')}</span></small>`}</span></button>
-    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ctx.sinMas ? '' : `<button class="ib ${ya ? 'ya' : ''}" data-a="save" aria-label="${ya ? 'Ya la tienes: añadir a otra lista' : 'Guardar'}">${ic(ya ? 'tengo' : 'guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
+    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ctx.sinMas || (ya && Date.now() - (ya.added || 0) > 4000) ? '' : ya ? `<span class="ib ya">${ic('tengo')}</span>` : `<button class="ib" data-a="save" aria-label="Guardar">${ic('guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
 }
 const filaDe = f => { const c = f.closest('.tracks'), t = c && TT.get(c.id); return t && t.rows[+f.dataset.i] ? { ...t, i: +f.dataset.i, r: t.rows[+f.dataset.i] } : null; };
 /** Al acercarse al final se pintan más */
@@ -554,7 +568,7 @@ let largo = 0;   // cuándo se ha mantenido pulsado algo (para que al soltar no 
 document.addEventListener('click', e => {
   const f = e.target.closest('.tr[data-i]'), t = f && filaDe(f); if (!t || Date.now() - largo < 700) return;
   const { r, ctx, i } = t, a = e.target.closest('[data-a]')?.dataset.a;
-  if (a === 'save') { const ya = mia(r.s); return ya ? pickList(`Añadir «${ya.song}»`, async l => { await surco.listAdd(l, [ya.id]); toast(`Añadida a ${l}`); reload(); }, [ya.id]) : saveSong(r.s); } if (a === 'more') return songMenu(e, r, ctx); if (a === 'boton') return ctx.boton.f(r, i);
+  if (a === 'save') { const ya = mia(r.s); return ya ? enListas(ya) : saveSong(r.s); } if (a === 'more') return songMenu(e, r, ctx); if (a === 'boton') return ctx.boton.f(r, i);
   if (ctx.sel) return ctx.elige(r.it, f);
   if (!r.it) busco('s', r.s);
   if (esLaQueSuena(r) && P.puesta === P.cur?.key) return openNow(true);
@@ -581,9 +595,9 @@ document.addEventListener('click', e => {
 const cabDe = s => { const { t, a } = partes(s); return { cv: cover(s.cover, s.song), t, s: a || 'Desconocido' }; };
 function songMenu(e, r, ctx = {}) {
   const it = r.it || (r.s && mia(r.s)), s = r.s || it, q = () => it ? qFromItem(it) : qFromSong(s), fav = it && isFav(it.id), propia = ctx.list && listOf(ctx.list);
-  menu(e, [
+  menu(e, [ctx.extra,
     { label: fav ? 'Quitar de Favoritas' : 'Añadir a Favoritas', icon: 'heart', lleno: fav, run: () => alternaFav(it ? qFromItem(it) : s) },
-    { label: 'Añadir a una lista', icon: 'alista', run: () => it ? pickList(`Añadir «${s.song}»`, async l => { await surco.listAdd(l, [it.id]); toast(`Añadida a ${l}`); reload(); }, [it.id]) : saveSong(s) },
+    { label: 'Añadir a una lista', icon: 'alista', run: () => it ? enListas(it) : saveSong(s) },
     ...(ctx.sinCola ? [] : [{ label: 'Poner a continuación', icon: 'next', run: () => { addNext(q()); toast('Sonará a continuación'); } }, { label: 'Añadir a la cola', icon: 'cola', run: () => { addCola([q()]); toast('Añadida a la cola'); } }]),
     { label: 'Poner su radio', nota: 'Suena y siguen otras parecidas', icon: 'radio', run: () => playRadio({ song: s.song, artist: s.artist, cover: s.cover, video: it?.video || s.video }) },
     { label: 'Enviar a un amigo', icon: 'avion', run: () => mandaCancion({ ...s, video: it?.video || s.video }) },
@@ -638,7 +652,7 @@ const router = {
     const v = $('#view'), t = document.createElement('div'), y = v.scrollTop; t.innerHTML = out.html;
     v.onclick = v.ontouchstart = v.ontouchmove = v.ontouchend = null; $('#chF')?.remove();
     if (quieta) morfa(v, t); else v.replaceChildren(...t.childNodes);
-    cabecera(out); raiz.classList.toggle('raizP', !!$('.barra', v)); raiz.classList.toggle('conCampo', !!out.campo || !!out.foto); raiz.classList.toggle('conFoto', !!out.foto); raiz.classList.toggle('conLado', !!$('.campo.lado, .campo.red', v)); v.classList.toggle('enInicio', router.cur.page === 'home'); this.tinte = null;
+    cabecera(out); raiz.classList.toggle('raizP', !!$('.barra', v)); raiz.classList.toggle('conCampo', !!out.campo || !!out.foto); raiz.classList.toggle('conFoto', !!out.foto); raiz.classList.toggle('conArte', !!$('.partida', v)); raiz.classList.toggle('conLado', !!$('.campo.lado, .campo.red', v)); v.classList.toggle('enInicio', router.cur.page === 'home'); this.tinte = null;
     const k = this.token, pon = x => { if (k === this.token) { this.tinte = x; pintaTinte(); } };
     if (out.tinte instanceof Promise) { let ya = false; out.tinte.then(x => { ya = true; pon(x); }); if (!quieta) setTimeout(() => { if (!ya && k === this.token) pintaTinte(); }, 300); } else pon(out.tinte || null);
     out.bind && out.bind(v); ponSeg(v);
@@ -686,7 +700,7 @@ $('#qx').onclick = e => { e.preventDefault(); $('#q').value = ''; $('#q').dispat
 const enMiMusica = q => { const n = norm(q), ps = n.split(' '); return n ? LIB.items.filter(i => { const x = norm(i.song + ' ' + i.artist); return x.includes(n) || ps.every(w => x.includes(w)); }) : []; };
 const fichaAlbum = (x, sub) => `<button class="ficha" data-al="${x.id}">${cover(x.cover_medium, x.title)}<b>${esc(x.title)}</b><small>${esc(sub)}</small></button>`;
 const fichaArtista = (n, pic, sub = '') => `<button class="ficha red" data-ar="${esc(n)}">${cover(pic, n)}<b>${esc(n)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
-const bloque = (t, html, { ir = '', b = '', sub = '' } = {}) => `<section class="bl"><header><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${ir ? `<button class="mas1" data-go="${ir}">Ver todo${ic('right')}</button>` : b}</header>${html}</section>`;
+const bloque = (t, html, { ir = '', b = '', sub = '' } = {}) => `<section class="bl"><header><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${ir ? `<button class="mas1" data-go="${ir}">Ver todo${ic('right')}</button>` : b.replace('<button ', '<button class="mas1" ').replace('</button>', ic('right') + '</button>')}</header>${html}</section>`;
 const tira = (h, cls = '') => `<div class="tira ${cls}">${h}</div>`;
 
 let verDe = 0;   // Todo, Canciones, Discos, Artistas
@@ -702,7 +716,7 @@ Pages.searchQ = async (q, token) => {
   const monta = () => {
     ttN = 100; let h = `<div class="filtros">${['Todo', 'Canciones', 'Discos', 'Artistas'].map((t, i) => `<button data-ver="${i}" class="${verDe === i ? 'on' : ''}" aria-pressed="${verDe === i}">${t}</button>`).join('')}</div>`; const sin = h.length;
     const deYt = n => { const r = (ys || []).slice(0, n).map(v => ({ s: { song: v.song, artist: v.artist, cover: v.thumb, video: v.id, secs: v.secs } })); return r.length ? bloque('Más versiones', trackTable(r, { play: i => playRadio(r[i].s) }).html, { sub: 'Directos, remezclas y lo que no está en los discos' }) : ''; };
-    const mio = (n, m) => { const rows = mios.slice(0, n).map(it => ({ it })); return rows.length || (m && listas.length) ? bloque('En tu biblioteca', (m ? listas.slice(0, 2).map(filaLista).join('') : '') + (rows.length ? trackTable(rows, { play: i => play(mios.map(qFromItem), i, 'Tu biblioteca') }).html : '')) : ''; };
+    const mio = (n, m) => { const rows = mios.slice(0, n).map(it => ({ it })); return rows.length || (m && listas.length) ? bloque('En tu biblioteca', (m ? listas.slice(0, 2).map(filaLista).join('') : '') + (rows.length ? trackTable(rows, { play: i => play(mios.map(qFromItem), i, 'Tu biblioteca') }).html : ''), mios.length > n ? { b: '<button data-mias="1">Ver todas</button>' } : {}) : ''; };
     if (verDe === 3) h += [...(topA ? [topA] : []), ...otrosA].map(filaA).join('');
     else if (verDe === 2) h += albums.map(filaD).join('');
     else if (verDe === 1) { const rows = songs.map(s => ({ s })); h += mio(20) + (rows.length ? bloque('En internet', trackTable(rows, { play: i => playRadio(rows[i].s) }).html) : '') + deYt(20); }
@@ -714,7 +728,7 @@ Pages.searchQ = async (q, token) => {
     }
     return h.length > sin ? h : h + (navigator.onLine ? vacio(q, 'Nada con ese nombre', 'Prueba con otras palabras o con el nombre del artista.') : vacio('sinred', 'Sin internet', 'Puedes buscar en lo que ya tienes guardado.'));
   };
-  const enlaza = v => { bindCards(v); const o = v.onclick; v.onclick = e => { const b = e.target.closest('[data-ver]'); if (!b) return o(e); toque(); verDe = +b.dataset.ver; router.pinta({ html: monta(), bind: enlaza }, true); v.scrollTop = 0; }; };
+  const enlaza = v => { bindCards(v); const o = v.onclick; v.onclick = e => { const b = e.target.closest('[data-ver]'); if (e.target.closest('[data-mias]')) { busca = { n: 'mia', t: q }; return router.go('mia'); } if (!b) return o(e); toque(); verDe = +b.dataset.ver; router.pinta({ html: monta(), bind: enlaza }, true); v.scrollTop = 0; }; };
   yt.then(r => { if (r && r.length) { ys = r; if (token === router.token) router.pinta({ html: monta(), bind: enlaza }, true); } });
   return { html: monta(), bind: enlaza };
 };
@@ -751,7 +765,8 @@ Pages.artist = async id => {
   busco('ar', { song: a.name, cover: a.picture_medium, id: a.id });
   const songs = (top?.data || []).map(dzSong), als = albums?.data || [], full = als.filter(x => x.record_type === 'album'), singles = als.filter(x => x.record_type !== 'album'), ano = x => String(x.release_date || '').slice(0, 4), src = 'artist:' + id;
   const mine = LIB.items.filter(i => Lyrics.same(Lyrics.cleanArtist(i.artist), a.name)), rows = songs.slice(0, 5).map(s => ({ s })), nuevo = [...als].sort((x, y) => String(y.release_date).localeCompare(String(x.release_date)))[0], foto = a.picture_big || a.picture_medium;
-  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}<div><h1 class="${a.name.length > 13 ? 'largo' : ''}">${esc(a.name)}</h1><p>${mil(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p></div></div>${mandos([['arRad', 'radio', 'Radio', false, true]])}`;
+  const tira1 = reparte(a.name, Math.min(innerWidth, 560) - 72, 66, 2);
+  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}</div><div class="campo artista"><h1 aria-label="${esc(a.name)}" style="font-size:${tira1.s}px">${tira1.l.map(x => `<span>${esc(x)}</span>`).join('')}</h1><p class="datos">${gente(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p>${mandos([['arRad', 'radio', 'Radio', false, true]])}</div>`;
   if (rows.length) html += bloque('Lo más escuchado', trackTable(rows, { puesto: true, album: true, play: i => play(songs.map(qFromSong), i, a.name, src) }).html);
   if (nuevo) html += bloque('Lo último', `<button class="grande" data-al="${nuevo.id}">${conDisco(cover(nuevo.cover_medium, nuevo.title))}<span class="txt"><b class="rotulo">${esc(nuevo.title)}</b><small>${nuevo.record_type === 'album' ? 'Disco' : 'Sencillo'} de ${ano(nuevo)}</small></span></button>`);
   if (mine.length) { const m = mine.slice(0, 4).map(it => ({ it })); html += bloque('En tu biblioteca', trackTable(m, { play: i => play(mine.map(qFromItem), i, a.name) }).html, mine.length > 4 ? { b: `<button id="arMias">Las ${mine.length}</button>` } : {}); }

@@ -121,9 +121,14 @@ const P = {
   queue: [], order: [], pos: -1, shuffle: false, repeat: 0, label: '', source: null, ir: null,
   radio: false, radioSeen: new Set(), radioPool: [], radioBusy: false, radioWaiting: false,
   tries: 0, logged: false, loadingKey: null, dir: 0, nota: '', tinte: null,
+  tramo: null,   // en el modo DJ, un solo audio lleva varias canciones mezcladas: cuál es y por cuál va
   jam: null,   // con una jam en marcha, los mandos van a todos (juntos.js)
   get cur() { return this.pos >= 0 ? this.queue[this.order[this.pos]] : null; },
 };
+const marcaYa = () => P.tramo && P.cur && P.puesta === P.cur.key ? P.tramo.set.marcas[P.tramo.i] : null;
+/** Segundo de la canción que suena (no del audio, que en una mezcla del DJ lleva varias) y dónde acaba */
+const tAhora = () => { const m = marcaYa(); return m ? Math.max(0, m.off + audio.currentTime - m.t) : audio.currentTime; };
+const durAudio = () => { const m = marcaYa(); return m ? m.fin : audio.duration; };
 const qFromItem = it => ({ key: it.id, id: it.id, song: it.song, artist: it.artist, cover: it.cover, path: it.path || null, video: it.video || null, secs: it.secs || 0, cloud: !!it.cloud });
 const qFromSong = s => ({ key: 'dz:' + norm(s.artist) + '|' + norm(s.song) + ':' + Math.random().toString(36).slice(2, 7), song: s.song, artist: s.artist, cover: s.cover, video: s.video || null, secs: s.secs || 0, temp: true, artistId: s.artistId });
 const qDe = r => r.it ? qFromItem(r.it) : qFromSong(r.s);
@@ -152,9 +157,9 @@ document.addEventListener('click', () => { if (estrenado) return; estrenado = tr
 /** La canción siguiente se deja entera en memoria: con la pantalla bloqueada iOS duerme la web en cuanto
  *  hay silencio, así que al acabar una hay que poder arrancar la otra al instante, sin pedir nada a nadie. */
 const Lista = {
-  key: null, url: null, vieja: null, haciendo: null,
-  pon(key, blob) { if (this.url && this.url !== audio.src) URL.revokeObjectURL(this.url); this.key = key; this.url = URL.createObjectURL(blob); },
-  usa(q) { if (this.key !== q.key || !this.url) return null; const u = this.url; this.key = this.url = null; this.suena(u); return u; },
+  key: null, url: null, vieja: null, haciendo: null, set: null,
+  pon(key, blob, set = null) { this.set = set; if (this.url && this.url !== audio.src) URL.revokeObjectURL(this.url); this.key = key; this.url = URL.createObjectURL(blob); },
+  usa(q, set = null) { if ((!set && this.key !== q.key) || !this.url || this.set !== set) return null; const u = this.url; this.key = this.url = null; this.suena(u); return u; },
   suena(u) { const v = this.vieja; this.vieja = u; if (v && v !== u) setTimeout(() => URL.revokeObjectURL(v), 5000); },
 };
 const claveDe = q => norm(q.artist) + '|' + norm(q.song);
@@ -241,7 +246,7 @@ async function load(autoplay) {
   const q = P.cur; if (!q) return;
   cierraEscucha(); P.t0 = performance.now(); guardaCola();
   P.tries = 0; P.logged = false; nota('');
-  const key = q.key; P.loadingKey = key;
+  const key = q.key; P.loadingKey = key; const st = DJ.tanda(q); if (st) return ponTramo(q, st, autoplay); P.tramo = null;
   const ya = Lista.usa(q); P.puesta = null;   // qué canción tiene puesta de verdad el reproductor
   if (ya) { P.modo = 'Precargada'; P.puesta = key; audio.src = ya; if (autoplay) audio.play().catch(() => {}); }   // sin esperar a nada
   else { audio.pause(); setPlayIcon('loading'); vigila(key); }
@@ -260,6 +265,30 @@ async function load(autoplay) {
     if (P.modo === 'Al vuelo') setTimeout(() => { if (P.puesta === key && P.t0 && P.modo === 'Al vuelo' && audio.currentTime < 0.1 && cargando) { P.modo = 'Del servidor'; audio.src = surco.audioUrl(q.video); audio.play().catch(() => {}); } }, 7000);
   }
   warmNext();
+}
+/** Una canción que va dentro de una mezcla del DJ: si ya suena esa mezcla se salta dentro de ella; si no, se pone */
+function ponTramo(q, { set, i }, autoplay) {
+  const m = set.marcas[i], ya = P.tramo && P.tramo.set === set && P.tramo.suena === audio.src; P.puesta = q.key; P.modo = 'Mezcla';
+  if (ya) { P.tramo.i = i; audio.currentTime = m.limpio; if (autoplay) audio.play().catch(() => {}); }
+  else { setPlayIcon('loading'); vigila(q.key); abreTramo(q, set, i, i ? m.limpio : 0, autoplay); }
+  updateNow(); DJ.sigue(); warmNext();
+}
+function abreTramo(q, set, i, en, suena, url) {
+  P.sigue = en; audio.src = (!url && Lista.usa(q, set)) || set.url; const T = P.tramo = { set, i, suena: audio.src, en }; if (suena) audio.play().catch(e => { if (e.name === 'NotAllowedError') setPlayIcon(); });
+  if (T.suena !== set.url) setTimeout(() => { if (P.tramo === T && suena && !audio.paused && audio.src === T.suena && audio.currentTime < en + 0.05) abreTramo(q, set, i, en, true, true); }, 2500);   // si la copia bajada no arranca, directa del servidor
+}
+/** Mientras suena una mezcla: cuando ya manda la siguiente, pasa a ser la de ahora sin tocar el audio */
+function sigueTramo() {
+  const T = P.tramo, m = marcaYa(), n = m && T.set.marcas[T.i + 1]; if (!n) return; const t = audio.currentTime, va = P.repeat !== 2 && P.queue[P.order[P.pos + 1]]?.key === n.k;
+  if (!va) { if (t >= m.sale) next(true); return; }   // has cambiado la cola: se sale antes de que entre la otra
+  if (t < n.t) { if (t >= m.sale + 0.5 && n.t - t > 1) nota(`Entra «${partes(P.queue[P.order[P.pos + 1]]).t}»`); return; }
+  cierraEscucha(); P.pos++; T.i++; P.dir = 1; P.puesta = P.loadingKey = n.k; P.logged = false; P.tries = 0; P.nota = ''; $('#nowN').textContent = ''; updateNow(); posicion(); renderQueue(); guardaCola(); DJ.sigue(); warmNext();
+}
+/** La primera canción empieza sola para no hacerte esperar; cuando le toca enlazar con la segunda, se sigue ya desde la mezcla */
+function entraTramo() {
+  const q = P.cur, st = q && !P.repeat && P.puesta === q.key && !audio.paused ? DJ.tanda(q) : null; if (!st) return; const { set, i } = st, m = set.marcas[i], n = set.marcas[i + 1], t = audio.currentTime;
+  if (!n || (Lista.set !== set && surco.ls.get('djcopia', true)) || P.queue[P.order[P.pos + 1]]?.key !== n.k) return; const s = m.t + t - m.off; if (s < Math.min(m.sale, n.t - 4) || s > n.t - 1) return;
+  P.modo = 'Mezcla'; abreTramo(q, set, i, s + 0.12, true); warmNext();
 }
 /** Mientras tarda se dice qué está pasando; y si no arranca, no se queda dando vueltas para siempre */
 function vigila(key) {
@@ -289,11 +318,13 @@ function para() { P.loadingKey = null; clearInterval(vigila.t); audio.pause(); s
 
 const siguiente = () => P.repeat === 2 ? null : P.queue[P.order[P.pos + 1]] || (P.repeat === 1 ? P.queue[P.order[0]] : null);
 async function warmNext() {
-  if (P.jam) return; const n = siguiente();
-  if (!n || Lista.key === n.key || Lista.haciendo === n.key) return;
+  if (P.jam) return; let n = siguiente(); if (P.tramo && P.repeat !== 2) { let k = P.pos + 1; const q = () => P.queue[P.order[k]]; while (q() && DJ.tanda(q())?.set === P.tramo.set) { Lyrics.fetch(q().artist, q().song, q().secs).catch(() => {}); k++; } n = q(); }
+  if (!n || (Lista.key === n.key && Lista.set === (DJ.tanda(n)?.set || null)) || Lista.haciendo === n.key) return;
   Lista.haciendo = n.key;
   if (!n.voz) Lyrics.fetch(n.artist, n.song, n.secs).catch(() => {});   // la letra también se deja lista
+  const st = DJ.tanda(n);
   try {
+    if (st) { if (!surco.ls.get('djcopia', true)) return; const r = await fetch(st.set.url); if (r.ok) { const x = new Blob([await r.arrayBuffer()], { type: 'audio/mp4' }); if (Lista.haciendo === n.key) Lista.pon(n.key, x, st.set); } return; }
     const dj = n.voz || n.dj ? await DJ.audio(n).catch(() => null) : null; if (dj) { const r = await fetch(dj); if (r.ok) { const x = await r.blob(); if (Lista.haciendo === n.key) Lista.pon(n.key, x); } return; }
     let b = n.path ? await surco.blob(n.path) : null;
     if (!b && videoSabido(n)) b = await surco.cacheLee(n.video);
@@ -308,7 +339,7 @@ async function warmNext() {
     }
     if (Lista.haciendo === n.key) Lista.pon(n.key, b);
     if (!n.path && n.video && !surco.enCache(n.video)) surco.cacheGuarda(n.video, b);
-  } catch {} finally { if (Lista.haciendo === n.key) Lista.haciendo = null; }
+  } catch {} finally { if (Lista.haciendo === n.key) { Lista.haciendo = null; if (!st && DJ.tanda(n)) warmNext(); } }
 }
 
 function next(auto) {
@@ -316,16 +347,16 @@ function next(auto) {
   if (P.jam && P.jam.pasa(1, auto)) return;
   P.dir = 1;
   if (!auto && P.cur && P.puesta === P.cur.key && !P.logged && audio.currentTime > 2) { P.salta = true; DJ.saltos++; }
-  if (auto && P.repeat === 2) { audio.currentTime = 0; audio.play(); return; }
+  if (auto && P.repeat === 2) { audio.currentTime = marcaYa()?.limpio || 0; audio.play(); return; }
   if (P.pos + 1 < P.order.length) { P.pos++; load(true); }
   else if (P.radio && P.repeat !== 1) { P.radioWaiting = true; radioTopUp(); }
   else if (P.repeat === 1 || !auto) { P.pos = 0; load(true); }
   else para();
   renderQueue();
 }
-function prev() {
+function prev(ya) {
   if (!P.queue.length || (P.jam && P.jam.pasa(-1))) return;
-  if (audio.currentTime > 3 || P.pos === 0) { audio.currentTime = 0; return updateTime(); }
+  const m = marcaYa(); if ((ya !== true && audio.currentTime - (m ? m.limpio : 0) > 3) || P.pos === 0) { audio.currentTime = m ? m.limpio : 0; return updateTime(); }
   P.dir = -1; P.pos--; load(true); renderQueue();
 }
 function toggle() {
@@ -333,8 +364,8 @@ function toggle() {
   if (P.puesta !== P.cur.key) { if (cargando) return para(); fallos = 0; return load(true); }
   if (audio.paused) audio.play().catch(() => {}); else audio.pause();
 }
-function seek(t) { if (!isFinite(t) || (P.jam && P.jam.salta(t))) return; audio.currentTime = t; updateTime(); }
-const duracion = () => P.cur && P.puesta === P.cur.key && !(P.jam && !P.jam.oye) && isFinite(audio.duration) && audio.duration > 0 ? audio.duration : P.cur?.secs || 0;
+function seek(t) { if (!isFinite(t) || (P.jam && P.jam.salta(t))) return; const m = marcaYa(); audio.currentTime = m ? Math.max(m.t, Math.min(m.sale, m.t + t - m.off)) : t; updateTime(); }
+const duracion = () => P.cur && P.puesta === P.cur.key && !(P.jam && !P.jam.oye) && isFinite(audio.duration) && audio.duration > 0 ? durAudio() : P.cur?.secs || 0;
 
 audio.addEventListener('play', () => setPlayIcon());
 audio.addEventListener('pause', () => setPlayIcon());
@@ -348,7 +379,7 @@ audio.addEventListener('waiting', () => { if (audio.src === SILENCIO || audio.pa
 audio.addEventListener('ended', () => { if (P.cur && P.puesta === P.cur.key) next(true); });
 audio.addEventListener('loadedmetadata', () => {
   if (P.sigue && P.cur && P.puesta === P.cur.key) { if (P.sigue < audio.duration - 5) audio.currentTime = P.sigue; } P.sigue = 0;
-  const q = P.cur;
+  const q = P.cur; if (P.tramo) return;
   if (q && P.puesta === q.key && isFinite(audio.duration) && audio.duration > 1 && !q.secs) { q.secs = audio.duration; if (q.id) surco.metaSet(q.id, { secs: Math.round(audio.duration) }); }
 });
 /** Al dejar una canción se apunta cuánto se ha oído y si se ha saltado */
@@ -361,14 +392,16 @@ audio.addEventListener('timeupdate', () => {
     const t = audio.currentTime, d = t - (Esc.t ?? t); if (Esc.id !== idDe(P.cur)) { Esc.id = idDe(P.cur); Esc.ms = 0; } else if (d > 0 && d < 3) Esc.ms += d * 1000; Esc.t = t;
   }
   if (cargando && !audio.paused && audio.src !== SILENCIO && audio.readyState > 2) setPlayIcon();
-  updateTime(); DJ.subtitula();
+  if (P.tramo) sigueTramo(); else if (P.source === 'dj') entraTramo(); updateTime(); DJ.subtitula();
   const q = P.cur;
-  if (q && !q.voz && !P.logged && P.puesta === q.key && audio.currentTime > 30) { P.logged = true; surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now(); if (!q.path && q.video && !CFG.ahorro && !surco.enCache(q.video)) surco.baja(q.video).then(b => surco.cacheGuarda(q.video, b)).catch(() => {}); }
+  if (q && !q.voz && !P.logged && P.puesta === q.key && audio.currentTime - (marcaYa()?.t || 0) > 30) { P.logged = true; surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now(); if (!q.path && q.video && !CFG.ahorro && !surco.enCache(q.video)) surco.baja(q.video).then(b => surco.cacheGuarda(q.video, b)).catch(() => {}); }
   if (P.cur && !Lista.key && !Lista.haciendo && Math.floor(audio.currentTime) % 20 === 10) warmNext();
 });
 audio.addEventListener('error', async () => {
   const q = P.cur; if (!q || !audio.src || audio.src === SILENCIO || !audio.getAttribute('src')) return;
-  if (P.jam) return void setTimeout(() => { if (P.jam) { P.jam.listo = false; P.puesta = null; P.jam.toma({ ...P.jam.s }); } }, 2500);
+  if (P.jam) { const k = P.jam.k; return void setTimeout(() => { if (P.jam && P.jam.k === k) P.jam.repon(); }, 400); }
+  if (P.tramo && P.tramo.suena !== P.tramo.set.url) { const T = P.tramo; return abreTramo(q, T.set, T.i, Math.max(audio.currentTime, T.en), true, true); }
+  if (P.tramo) { P.tramo.set.malo = true; P.tramo = null; P.sigue = 0; return load(true); }
   if (q.voz) return next(true); if (q.djOk) { q.dj = q.djOk = q.djP = null; P.tries--; }
   const key = q.key, t = audio.currentTime;
   P.tries++;
@@ -384,7 +417,7 @@ audio.addEventListener('error', async () => {
   audio.play().then(() => { if (t > 1) audio.currentTime = t; }).catch(() => {});
 });
 /** Barra de tiempo de la pantalla bloqueada */
-function posicion() { try { if (isFinite(audio.duration) && audio.duration > 0) navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration), playbackRate: 1 }); } catch {} }
+function posicion() { try { if (isFinite(audio.duration) && audio.duration > 0) navigator.mediaSession.setPositionState({ duration: durAudio(), position: Math.min(tAhora(), durAudio()), playbackRate: 1 }); } catch {} }
 
 let cargando = false;
 function setPlayIcon(state) {
@@ -433,7 +466,7 @@ function marcaSuena() {
 let arrastra = false;
 function updateTime() {
   if (arrastra || Disco.cogida) return;
-  const q = P.cur, puesta = q && P.puesta === q.key, d = duracion(), mudo = P.jam && !P.jam.oye, t = mudo ? Math.max(0, P.jam.donde()) : puesta ? audio.currentTime : P.sigue || 0, f = d > 0 ? Math.min(1, t / d) : 0;
+  const q = P.cur, puesta = q && P.puesta === q.key, d = duracion(), mudo = P.jam && !P.jam.oye, t = mudo ? Math.max(0, P.jam.donde())  : puesta ? tAhora() : P.sigue || 0, f = d > 0 ? Math.min(1, t / d) : 0;
   $('#tNow').textContent = fmt(t); $('#tDur').textContent = d ? '-' + fmt(Math.max(0, d - t)) : '';
   $('#nowN').textContent = P.nota; $('#anillo')?.style.setProperty('--f', f.toFixed(4));
   $('#seek .fl').style.transform = `scaleX(${f.toFixed(4)})`; $('#seek .kn').style.left = (f * 100).toFixed(2) + '%';
@@ -496,7 +529,7 @@ function playRadio(s) { play([qFromSong(s)], 0, 'Parecidas a ' + s.song, null, {
 function guardaCola() {
   if (!P.cur || P.jam) return;
   const d = Math.max(0, P.pos - 20), o = P.order.slice(d, d + 200).filter((i, k) => !P.queue[i].voz || d + k === P.pos); if (P.cur.voz) return;
-  surco.ls.set('cola', { q: o.map(i => { const { song, artist, cover, video, secs, id, temp } = P.queue[i]; return { song, artist, cover, video, secs, id, temp }; }), pos: P.pos - d, t: P.puesta === P.cur.key ? audio.currentTime : P.sigue || 0, label: P.label, source: P.source, ir: P.ir, radio: P.radio, repeat: P.repeat });
+  surco.ls.set('cola', { q: o.map(i => { const { song, artist, cover, video, secs, id, temp } = P.queue[i]; return { song, artist, cover, video, secs, id, temp }; }), pos: P.pos - d, t: P.puesta === P.cur.key ? tAhora() : P.sigue || 0, label: P.label, source: P.source, ir: P.ir, radio: P.radio, repeat: P.repeat });
 }
 function recuperaCola() {
   const c = surco.ls.get('cola', null); if (!c || !c.q || !c.q[c.pos]) return;

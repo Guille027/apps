@@ -75,7 +75,7 @@ async function rutas(req, res) {
     res.setHeader('Access-Control-Max-Age', '86400');
   }
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam', 'dj'], t: Date.now() });
+  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam', 'jam2', 'dj', 'djmezcla'], t: Date.now() });
 
   const ip = ipDe(req);
   if (p.startsWith('/api/audio/') && ['GET', 'HEAD'].includes(req.method)) {
@@ -144,7 +144,7 @@ async function rutas(req, res) {
 
   if (yo.id && /^\/api\/(juntos|jam)/.test(p)) { const r = await juntos.rutas(p, post, q, yo.id, max => cuerpo(req, max), frena); if (r) return json(res, r); }
 
-  if (yo.id && p.startsWith('/api/dj')) { const r = await dj.rutas(p, post, yo, max => cuerpo(req, max), frena); if (r) return json(res, r); }
+  if (yo.id && p.startsWith('/api/dj')) { const r = await dj.rutas(p, post, yo, max => cuerpo(req, max), frena, q); if (r) return json(res, r); }
 
   if (p.startsWith('/api/admin/')) {
     if (!yo.admin) throw D.error(403, 'Solo para el administrador');

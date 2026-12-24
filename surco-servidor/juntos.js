@@ -97,24 +97,35 @@ const miJam = u => [...jams.values()].find(j => tiene(j.gente, u));
 const ABC = 'ACDEFGHJKLMNPQRTUVWXY3479';   // sin letras y números que se confundan (S y 5, B y 8, O y 0…)
 const cambia = j => { j.v++; j.t = Date.now(); const e = j.esperan; j.esperan = []; e.forEach(f => f()); };
 const donde = (j, t = Date.now()) => j.suena && !j.prepara ? Math.max(0, j.p0 + (t - j.t0) / 1000) : j.p0;
-const verJam = (j, yo) => ({ id: j.id, v: j.v, de: j.de, codigo: j.codigo, solo: j.solo, manda: j.de === yo || !j.solo, gente: Object.entries(j.gente).map(([u, g]) => ({ ...quien(u), oye: g.oye })), cola: j.cola, pos: j.pos, suena: j.suena, prepara: j.prepara, p0: j.p0, t0: j.t0, ahora: Date.now() });
+const verJam = (j, yo) => ({ id: j.id, v: j.v, de: j.de, codigo: j.codigo, solo: j.solo, manda: j.de === yo || !j.solo, gente: Object.entries(j.gente).map(([u, g]) => ({ ...quien(u), oye: g.oye })), cola: j.cola.map(({ listos, ...c }) => c), pos: j.pos, suena: j.suena, prepara: j.prepara, p0: j.p0, t0: j.t0, ahora: Date.now() });
 /** Se busca el mismo vídeo para todos y se deja preparado; hasta entonces no arranca nadie */
 async function prepara(j) {
   const c = j.cola[j.pos]; clearTimeout(j.fin); if (!c) { j.suena = false; j.prepara = false; return cambia(j); }
   j.prepara = true; j.agotada = false; j.p0 = 0; cambia(j);
-  const listo = async x => { if (!x.video) x.video = await yt.find(x.song, x.artist); if (!x.video) throw new Error('no está'); await audio.archivo(x.video, true); };
+  const listo = async x => { if (!x.video) x.video = await yt.find(x.song, x.artist); if (!x.video) throw new Error('no está'); await audio.archivo(x.video, true); x.hecha = true; };
+  if (c.video && c.hecha && todosListos(j, c)) return arranca(j, c, 350);   // la tienen ya en el móvil: casi sin hueco entre una y otra
   try { await Promise.race([listo(c), new Promise((_, n) => setTimeout(() => n(new Error('tarda')), 45000))]); }
   catch { if (jams.get(j.id) !== j || j.cola[j.pos] !== c) return; c.mal = true; if (j.pos + 1 < j.cola.length) { j.pos++; return prepara(j); } j.suena = false; j.prepara = false; return cambia(j); }
   if (jams.get(j.id) !== j || j.cola[j.pos] !== c) return;
-  j.prepara = false; j.p0 = 0; j.t0 = Date.now() + HUECO; if (c.secs && j.suena) j.fin = setTimeout(() => acaba(j, c.i), (c.secs + 12) * 1000 + HUECO); cambia(j);
-  for (const x of j.cola.slice(j.pos + 1, j.pos + 3)) listo(x).catch(() => {});
+  // cada móvil se la baja entera y avisa; se arranca cuando la tienen todos los que la oyen (o, si alguno va muy lento, sin esperarle más)
+  cambia(j);
+  if (esperados(j).length) { const t = Date.now(); while (!todosListos(j, c) && Date.now() - t < 9000) { await new Promise(r => { const x = setTimeout(r, 1000); (j.avisan = j.avisan || []).push(() => { clearTimeout(x); r(); }); }); if (jams.get(j.id) !== j || j.cola[j.pos] !== c) return; } arranca(j, c, 900); }
+  else arranca(j, c, HUECO);
+}
+const despierta = v => { const x = v.avisan || []; v.avisan = []; x.forEach(f => f()); };
+/** Los que están oyendo con una versión que avisa cuando tiene la canción */
+const esperados = j => Object.entries(j.gente).filter(([, g]) => g.oye && g.avisa && Date.now() - g.t < 45000).map(([u]) => u);
+const todosListos = (j, c) => { const q = esperados(j); return q.length > 0 && q.every(u => c.listos?.has(u)); };
+function arranca(j, c, hueco) {
+  clearTimeout(j.fin); j.prepara = false; j.p0 = 0; j.t0 = Date.now() + hueco; if (c.secs && j.suena) j.fin = setTimeout(() => acaba(j, c.i), (c.secs + 12) * 1000 + hueco); cambia(j);
+  for (const x of j.cola.slice(j.pos + 1, j.pos + 3)) (async () => { const tenia = x.video; if (!x.video) x.video = await yt.find(x.song, x.artist); if (!x.video) return; await audio.archivo(x.video, true); x.hecha = true; if (!tenia && jams.get(j.id) === j) cambia(j); })().catch(() => {});
 }
 function acaba(j, i) { const c = j.cola[j.pos]; if (jams.get(j.id) !== j || !c || c.i !== i) return; if (j.pos + 1 < j.cola.length) { j.pos++; prepara(j); } else { j.suena = false; j.p0 = 0; j.agotada = true; clearTimeout(j.fin); cambia(j); } }
 let nc = 0;
 const aCola = (cs, yo) => (Array.isArray(cs) ? cs : []).slice(0, 300).map(cancion).filter(Boolean).map(c => ({ ...c, i: ++nc, de: yo }));
 function jamNueva(yo, b) {
   const v = miJam(yo); if (v) sale(v, yo);
-  const j = { id: rid(), v: 1, de: yo, codigo: Array.from({ length: 5 }, () => ABC[crypto.randomInt(ABC.length)]).join(''), solo: false, gente: { [yo]: { t: Date.now(), oye: true } }, cola: aCola(b.canciones, yo), pos: 0, suena: true, prepara: false, p0: 0, t0: Date.now(), esperan: [], t: Date.now(), inv: new Set((Array.isArray(b.con) ? b.con : []).map(String).filter(u => social.amigos(yo, u))) };
+  const j = { id: rid(), v: 1, de: yo, codigo: Array.from({ length: 5 }, () => ABC[crypto.randomInt(ABC.length)]).join(''), solo: false, gente: { [yo]: { t: Date.now(), oye: true, avisa: !!b.avisa } }, cola: aCola(b.canciones, yo), pos: 0, suena: true, prepara: false, p0: 0, t0: Date.now(), esperan: [], t: Date.now(), inv: new Set((Array.isArray(b.con) ? b.con : []).map(String).filter(u => social.amigos(yo, u))) };
   jams.set(j.id, j); prepara(j); return verJam(j, yo);
 }
 function sale(j, u) { delete j.gente[u]; const q = Object.keys(j.gente); if (!q.length || j.de === u) { jams.delete(j.id); clearTimeout(j.fin); j.acabada = true; } cambia(j); }
@@ -122,7 +133,7 @@ function jamEntra(yo, b) {
   const j = b.codigo ? [...jams.values()].find(x => x.codigo === String(b.codigo).toUpperCase().replace(/[^A-Z0-9]/g, '')) : jams.get(String(b.id)); if (!j) throw D.error(404, 'Esa jam ya no está');
   if (!b.codigo && !j.inv.has(yo) && !social.amigos(yo, j.de) && !tiene(j.gente, yo)) throw D.error(403, 'Hace falta el código para entrar');
   if (!tiene(j.gente, yo) && Object.keys(j.gente).length >= 32) throw D.error(400, 'La jam está llena');
-  const v = miJam(yo); if (v && v !== j) sale(v, yo); j.gente[yo] = { t: Date.now(), oye: b.oye !== false }; cambia(j); return verJam(j, yo);
+  const v = miJam(yo); if (v && v !== j) sale(v, yo); j.gente[yo] = { t: Date.now(), oye: b.oye !== false, avisa: !!b.avisa }; cambia(j); return verJam(j, yo);
 }
 function jamOrden(yo, b) {
   const j = jams.get(String(b.id)); if (!j || !tiene(j.gente, yo)) throw D.error(404, 'Esa jam ya ha terminado');
@@ -135,6 +146,7 @@ function jamOrden(yo, b) {
     return verJam(j, yo);
   }
   if (a === 'oye') { j.gente[yo].oye = !!b.oye; cambia(j); return verJam(j, yo); }
+  if (a === 'listo') { const c = j.cola.find(c => c.i === +b.i); if (c) { (c.listos = c.listos || new Set()).add(yo); despierta(j); } return { ok: true }; }
   if (a === 'acaba') { acaba(j, +b.i); return verJam(j, yo); }
   if (a === 'quita') { const k = j.cola.findIndex(c => c.i === +b.i); if (k < 0 || k === j.pos) return verJam(j, yo); if (!puede && j.cola[k].de !== yo) throw D.error(403, 'Ahora mismo solo manda quien ha empezado la jam'); j.cola.splice(k, 1); if (k < j.pos) j.pos--; cambia(j); return verJam(j, yo); }
   if (!puede) throw D.error(403, 'Ahora mismo solo manda quien ha empezado la jam');

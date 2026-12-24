@@ -2,7 +2,7 @@
 // así que suena igual con la pantalla bloqueada.
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { execFile } = require('child_process');
-const D = require('./datos'), audio = require('./audio'), V = require('./voz').crea(D.DIR);
+const D = require('./datos'), audio = require('./audio'), yt = require('./yt'), X = require('./djmezcla'), V = require('./voz').crea(D.DIR);
 const CAJA = path.join(D.DIR, 'dj'); fs.rmSync(CAJA, { recursive: true, force: true }); fs.mkdirSync(CAJA, { recursive: true });
 const ffmpeg = a => new Promise((s, x) => execFile('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...a], { timeout: 120000, windowsHide: true }, (e, _o, err) => e ? x(new Error('ffmpeg: ' + String(err).slice(0, 200))) : s()));
 const hechos = new Map(), VIDEO = /^[\w-]{11}$/;
@@ -30,15 +30,32 @@ function prepara(b) {
   if (!h) { h = { t: Date.now(), p: hacer({ texto, video, quien }, id) }; hechos.set(id, h); h.p.catch(e => { console.error('DJ: ' + e.message); hechos.delete(id); }); }
   h.t = Date.now(); return h.p.catch(() => { throw D.error(502, 'No se ha podido preparar la voz'); });
 }
+// ---------- una tanda entera ya mezclada: se encarga, se pregunta de vez en cuando y, cuando está, es un audio más
+function tanda(b) {
+  const cs = (Array.isArray(b.canciones) ? b.canciones : []).slice(0, 7).map(c => ({ k: String(c.k || '').slice(0, 80), video: VIDEO.test(c.video || '') ? c.video : null, song: String(c.song || '').slice(0, 200), artist: String(c.artist || '').slice(0, 200) })).filter(c => c.k); if (cs.length < 2) throw D.error(400, 'Hacen falta al menos dos canciones');
+  const texto = String(b.texto || '').replace(/[\u0000-\u001f<>{}\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 420), quien = +b.quien === 0 ? 0 : 1, id = crypto.createHash('sha256').update(JSON.stringify([cs.map(c => c.video || c.artist + '|' + c.song), texto, quien, !!b.sinOrden])).digest('hex').slice(0, 24); let h = hechos.get(id);
+  if (!h) {
+    h = { t: Date.now(), set: true, k: cs.map(c => c.k) }; hechos.set(id, h); const wav = path.join(CAJA, id + '.wav'), tmp = path.join(CAJA, id + '.tmp');
+    h.p = (async () => {
+      const [voz] = await Promise.all([texto && V.hay() ? V.habla(texto, quien).then(v => { fs.writeFileSync(wav, v.wav); return { file: wav, filtro: LIMPIA }; }).catch(() => null) : null,
+        ...cs.map(async c => { try { c.video = c.video || await yt.find(c.song, c.artist); c.file = await audio.archivo(c.video, true); if (fs.statSync(c.file).size > 16e6) c.file = null; } catch { c.file = null; } })]);
+      const r = await X.mezcla({ canciones: cs.filter(c => c.file).map(c => ({ k: c.k, file: c.file })), voz: cs[0].file ? voz : null, sinOrden: !!b.sinOrden, sale: tmp }); fs.renameSync(tmp, path.join(CAJA, id + '.m4a')); h.r = { id, secs: r.secs, marcas: r.marcas, habla: r.habla, desde: r.desde, videos: Object.fromEntries(cs.filter(c => c.video).map(c => [c.k, c.video])) };
+    })().catch(e => { console.error('DJ, tanda: ' + e.message); h.mal = true; setTimeout(() => { if (hechos.get(id) === h) hechos.delete(id); }, 60000).unref(); }).finally(() => { fs.rmSync(wav, { force: true }); fs.rmSync(tmp, { force: true }); });
+  }
+  h.t = Date.now(); return h.r || { id, falta: true };
+}
+async function mira(id) { const h = hechos.get(id); if (!h || !h.set) throw D.error(404, 'Eso ya no está'); if (!h.r && !h.mal) await Promise.race([h.p, new Promise(r => setTimeout(r, 20000))]); h.t = Date.now(); if (h.mal) throw D.error(502, 'No se ha podido mezclar'); return h.r || { id, falta: true }; }
 // lo que tiene más de seis horas se tira
 setInterval(() => { for (const [id, h] of hechos) if (Date.now() - h.t > 6 * 3600e3) { hechos.delete(id); fs.rm(path.join(CAJA, id + '.m4a'), { force: true }, () => {}); } }, 30 * 60000).unref();
 const archivo = id => { const f = path.join(CAJA, id + '.m4a'); if (!/^[0-9a-f]{24}$/.test(id) || !hechos.has(id) || !fs.existsSync(f)) throw D.error(404, 'Eso ya no está'); return f; };
 
-async function rutas(p, post, yo, cuerpo, frena) {
+async function rutas(p, post, yo, cuerpo, frena, q) {
+  if (p === '/api/dj/set' && !post) return mira(String((q && q.get('id')) || ''));
   if (p === '/api/dj' && !post) return V.estado();
   if (!post) return null;
   if (p === '/api/dj/instala') { if (!yo.admin) throw D.error(403, 'Solo el administrador puede bajar la voz al servidor'); V.instala(); return { ok: true }; }
+  if (p === '/api/dj/set') { frena('djs:' + yo.id, 40, 10 * 60000); return tanda(await cuerpo(20000)); }
   if (p === '/api/dj/prepara') { frena('dj:' + yo.id, 60, 10 * 60000); return prepara(await cuerpo(4000)); }
   return null;
 }
-module.exports = { rutas, archivo, cierra: V.cierra };
+module.exports = { rutas, archivo, cierra: () => { X.cierra(); return V.cierra(); } };

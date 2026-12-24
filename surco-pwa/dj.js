@@ -33,10 +33,10 @@ const DJ = {
   },
   pide() {
     const ideas = this.ideas();
-    modal(`<h3>¿Qué te pongo?</h3><form id="djF" class="linea" style="margin:0"><input class="f" id="djT" placeholder="Algo tranquilo para el bus" maxlength="120" autocomplete="off" enterkeyhint="go"><button class="ib env" aria-label="Pedir">${ic('enviar')}</button></form><div class="ideas">${ideas.map(i => `<button data-idea="${esc(i)}">${esc(i)}</button>`).join('')}</div><button class="aj ${surco.ls.get('djvoz', true) ? 'on' : ''}" id="djV" role="switch" aria-checked="${surco.ls.get('djvoz', true)}"><span class="txt"><b>Que hable</b><small>${this.voz === 'lista' ? 'Presenta cada bloque por encima de la música' : this.voz === 'bajando' ? 'El servidor se está bajando la voz' : 'Presenta cada bloque por escrito'}</small></span><i class="llave"></i></button>`, m => {
+    modal(`<h3>¿Qué te pongo?</h3><form id="djF" class="linea" style="margin:0"><input class="f" id="djT" placeholder="Algo tranquilo para el bus" maxlength="120" autocomplete="off" enterkeyhint="go"><button class="ib env" aria-label="Pedir" disabled>${ic('enviar')}</button></form><div class="ideas">${ideas.map(i => `<button data-idea="${esc(i)}">${esc(i)}</button>`).join('')}</div><button class="aj ${surco.ls.get('djvoz', true) ? 'on' : ''}" id="djV" role="switch" aria-checked="${surco.ls.get('djvoz', true)}"><span class="txt"><b>Que hable</b><small>${this.voz === 'lista' ? 'Presenta cada bloque por encima de la música' : this.voz === 'bajando' ? 'El servidor se está bajando la voz' : 'Presenta cada bloque por escrito'}</small></span><i class="llave"></i></button>`, m => {
       const va = async t => { t = t.trim(); if (!t) return; closeModal(); if (!this.on) return this.empieza(t); toast('Voy a ello…'); const s = this.sesion, b = await this.pedido(t); if (s !== this.sesion || !this.on) return; if (!b) return toast('De eso no encuentro nada. Pídemelo de otra manera');
         let voz = null; if (this.conVoz) { try { voz = await this.clip(b.texto, 9000); } catch {} } if (s !== this.sesion || !this.on) return; if (voz) b.songs.unshift(voz); else b.songs[0].dice = b.texto; delete b.songs[voz ? 1 : 0].dj; b.songs.forEach((q, i) => { q.ini = !i; }); P.order = P.order.slice(0, P.pos + 1); this.mete(b); P.dir = 1; P.pos++; load(true); renderQueue(); };
-      $('#djF').onsubmit = e => { e.preventDefault(); $('#djT').blur(); va($('#djT').value); }; $$('[data-idea]', m).forEach(b => b.onclick = () => va(b.dataset.idea));
+      $('#djT').oninput = () => { $('#djF .env').disabled = !$('#djT').value.trim(); }; $('#djF').onsubmit = e => { e.preventDefault(); $('#djT').blur(); va($('#djT').value); }; $$('[data-idea]', m).forEach(b => b.onclick = () => va(b.dataset.idea));
       el('djV', () => { const v = !surco.ls.get('djvoz', true); surco.ls.set('djvoz', v); $('#djV').classList.toggle('on', v); toque(); if (v && this.voz === 'falta') this.ofreceVoz(); });
     });
   },
@@ -45,11 +45,16 @@ const DJ = {
     return [h < 6 ? 'Algo tranquilo para dormir' : h < 12 ? 'Algo para espabilar' : h < 19 ? 'Algo para estudiar' : 'Algo para venirse arriba', a && 'Más de ' + a, 'Lo que hace tiempo que no pongo', l && 'Tira de ' + l, 'Sorpréndeme'].filter(Boolean).slice(0, 5);
   },
   pinta() { raiz.classList.toggle('enDJ', this.on); if (this.on) { const b = this.bloques.get(P.cur?.bl); $('#nowFrom').textContent = b ? b.titulo : 'Modo DJ'; } },
-  /** Lo que está diciendo, escrito mientras lo dice */
+  /** Lo que está diciendo, escrito como la letra: se enciende palabra a palabra según lo dice */
   subtitula() {
-    const q = P.cur, t = q && (q.voz?.texto || q.dice || (q.djOk && q.dj)), hasta = q && (q.voz ? 1e9 : q.djOk ? q.djOk.habla + 0.6 : q.dice ? 9 : 0), si = !!t && this.on && P.puesta === q.key && audio.currentTime < hasta; const n = $('#now');
-    if (n.classList.contains('habla') !== si) n.classList.toggle('habla', si); if (si && $('#djDice').textContent !== limpiaDJ(t)) $('#djDice').textContent = limpiaDJ(t);
+    const q = P.cur, t = q && (q.voz?.texto || q.dice || (q.djOk && q.dj)), hasta = q && (q.voz ? 1e9 : q.djOk ? q.djOk.habla + 0.6 : q.dice ? 9 : 0), si = !!t && this.on && P.puesta === q.key && audio.currentTime < hasta, n = $('#now'), c = $('#djDice');
+    if (n.classList.contains('habla') !== si) n.classList.toggle('habla', si); if (!si) return;
+    if (c._t !== t) { c._t = t; c.innerHTML = limpiaDJ(t).split(' ').map(w => `<span>${esc(w)}</span>`).join(' '); c.scrollTop = 0; c._n = -1; this.pesos(c); }
+    // sin voz se enseña entero, sin prisas; con voz, al ritmo al que habla (las comas y los puntos son pausas)
+    const de = q.voz ? 0.15 : q.djOk?.desde || 0, a = q.voz ? q.voz.habla : q.djOk?.habla, f = a ? (audio.currentTime - de) / Math.max(1, a - de) : (audio.currentTime + 0.6) / 7, k = c._p.findIndex(x => x > f), m = k < 0 ? c.children.length : k;
+    if (m === c._n) return; c._n = m; [...c.children].forEach((e, i) => e.classList.toggle('ya', i <= m)); const e = c.children[Math.min(m, c.children.length - 1)]; if (e) c.scrollTop = Math.max(0, Math.round((e.offsetTop - c.firstElementChild.offsetTop) / 34) - 1) * 34;
   },
+  pesos(c) { let s = 0; const p = [...c.children].map(e => { const w = e.textContent; s += w.length + 1 + (/[.!?]»?$/.test(w) ? 9 : /[,;:]$/.test(w) ? 4 : 0); return s; }); c._p = p.map(x => x / s); },
 
   // ============================================================ la voz
   async miraVoz() { if (!surco.conectado() || !surco.sabe('dj')) { this.voz = null; return; } try { const r = await surco.pide('/api/dj', null, 6000); this.voz = r.voz; this.p = r.p; } catch { this.voz = null; } },
@@ -62,7 +67,7 @@ const DJ = {
     });
   },
   /** Una frase suelta, como una pista más de la cola */
-  async clip(texto, ms = 15000) { const r = await surco.pide('/api/dj/prepara', { texto, quien: surco.ls.get('djquien', 1) }, ms); return { key: 'voz' + r.id + ++this.n, voz: { id: r.id, texto }, song: 'Modo DJ', artist: 'Tu DJ', cover: null, secs: r.habla + 1, temp: true, enBib: null, ini: true, bl: this.n0 }; },
+  async clip(texto, ms = 15000) { const r = await surco.pide('/api/dj/prepara', { texto, quien: surco.ls.get('djquien', 1) }, ms); return { key: 'voz' + r.id + ++this.n, voz: { id: r.id, texto, habla: r.habla }, song: 'Modo DJ', artist: 'Tu DJ', cover: null, secs: r.habla + 1, temp: true, enBib: null, ini: true, bl: this.n0 }; },
   /** El audio de una pista del DJ: la frase sola o la canción con la presentación encima */
   async audio(q) {
     if (q.voz) return surco.djUrl(q.voz.id); if (!q.dj || !this.conVoz) return null;

@@ -4,16 +4,25 @@ import fs from 'fs';
 const F = JSON.parse(fs.readFileSync(process.argv[2])).icons, HTML = new URL('../surco-pwa/index.html', import.meta.url);
 const r = n => n + '-24-regular', f = n => n + '-24-filled';
 const L = {
-  home: r('home'), 'home-f': f('home'), search: r('search'), 'search-f': f('search'), lib: r('library'), 'lib-f': f('library'), amigos: r('people'), 'amigos-f': f('people'),
+  home: r('home'), 'home-f': f('home'), search: r('search'), 'search-f': f('search'), lib: r('library'), 'lib-f': f('library'),
   plus: r('add'), left: r('chevron-left'), right: r('chevron-right'), down2: r('chevron-down'), play: f('play'), pause: f('pause'),
-  shuffle: r('arrow-shuffle'), repeat: r('arrow-repeat-all'), repeat1: r('arrow-repeat-1'), letra: r('comment-quote'), 'letra-f': f('comment-quote'), guitar: r('guitar'), 'guitar-f': f('guitar'),
+  shuffle: r('arrow-shuffle'), repeat: r('arrow-repeat-all'), repeat1: r('arrow-repeat-1'), guitar: r('guitar'), 'guitar-f': f('guitar'),
   heart: r('heart'), 'heart-f': f('heart'), more: f('more-horizontal'), x: r('dismiss'), check: f('checkmark'), cloud: r('cloud'), down: r('arrow-download'), bajada: f('arrow-circle-down'),
-  viernes: r('calendar-star'), brujula: r('compass-northwest'), sube: r('arrow-trending'), jam: r('headphones-sound-wave'), avion: r('send'), arte: r('shapes'), guardar: r('add-circle'), guardada: f('checkmark-circle'), alista: r('text-bullet-list-add'), folder: r('folder'), edit: r('edit'), trash: r('delete'), radio: r('live'), mensaje: r('chat'), enviar: f('arrow-up'), stats: r('data-bar-vertical'), reloj: r('history'),
-  aviso: r('alert'), share: r('share-ios'), asa: r('re-order'), orden: r('arrow-sort'), rejilla: r('grid'), filas: r('apps-list'), gear: r('settings'), link: r('link'), 'mas-amigo': r('person-add'),
+  viernes: r('calendar-star'), brujula: r('compass-northwest'), sube: r('arrow-trending'), jam: r('headphones-sound-wave'), avion: r('send'), arte: r('shapes'), guardar: r('add-circle'), guardada: f('checkmark-circle'), folder: r('folder'), edit: r('edit'), trash: r('delete'), radio: r('live'), mensaje: r('chat'), enviar: f('arrow-up'), stats: r('data-bar-vertical'), reloj: r('history'),
+  aviso: r('alert'), share: r('share-ios'), asa: r('re-order'), orden: r('arrow-sort'), rejilla: r('grid'), filas: r('apps-list'), gear: r('settings'), link: r('link'),
   persona: r('person'), qr: r('qr-code'), altavoz: r('speaker-2'), cascos: r('headphones'), mic: r('mic'), velocidad: r('top-speed'), archivo: r('document'), llave: r('key'), servidor: r('server'), salir: r('sign-out'), color: r('color'), luna: r('weather-moon'), camara: r('camera'), ojo: r('eye'), equipo: r('people-team'), deshacer: r('arrow-undo'),
 };
-const T = 'fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
+const T = 'fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"';
+const COMILLAS = '<path d="M8.100 12.900c1.700-.5 2.900-1.900 2.900-3.800A1.750 1.750 0 1 0 9.200 10.900M13.600 12.900c1.700-.5 2.900-1.900 2.900-3.800a1.750 1.750 0 1 0-1.800 1.800"', BOCADILLO = 'M5.600 3.800h12.800A2.700 2.700 0 0 1 21.100 6.500v8.100a2.700 2.700 0 0 1-2.700 2.700H12.300L7.700 20.900v-3.600H5.600A2.700 2.700 0 0 1 2.900 14.600V6.500A2.700 2.700 0 0 1 5.600 3.800z';
 const PROPIOS = {
+  amigos: `<g ${T}><circle cx="9" cy="8.200" r="3.500"/><path d="M2.700 19.800c.4-3.800 2.900-5.800 6.300-5.800s5.900 2 6.300 5.800M15.700 4.900a3.500 3.500 0 0 1 0 6.600M18.300 14.700c1.700.9 2.800 2.700 3 5.100"/></g>`,
+  'amigos-f': `<circle cx="9" cy="8.200" r="4.300" fill="currentColor"/><path d="M1.700 19.900c.4-4.500 3.300-6.900 7.300-6.900s6.900 2.400 7.300 6.900a.9.9 0 0 1-.9 1H2.600a.9.9 0 0 1-.9-1z" fill="currentColor"/><path d="M15.900 4.300a4 4 0 0 1 0 7.800M18.600 14.200c2 1 3.300 3 3.500 5.700" ${T}/>`,
+  'mas-amigo': `<g ${T}><circle cx="9.700" cy="8.200" r="3.700"/><path d="M3 20c.4-3.900 3-6 6.700-6 1.400 0 2.700.3 3.700.9M18.300 14.300v6.400M15.100 17.500h6.400"/></g>`,
+  alista: `<path d="M3.300 6h13.400M3.300 12h13.400M3.300 18h6.400M17.600 14.600v6.800M14.200 18H21" ${T}/>`,
+  letra: `<path d="${BOCADILLO}" ${T}/>${COMILLAS} fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round"/>`,
+  'letra-f': `<path d="${BOCADILLO}" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>${COMILLAS} fill="none" stroke="#1b0f0e" stroke-width="1.700" stroke-linecap="round"/>`,
+  sinbajar: `<path d="M12 9.500v5.200M8.300 11.300l3.700 3.700 1.400-1.400M5 20h14M12 3.500v2M4 3.500l16 16" ${T}/>`,
+  tengo: `<g ${T}><circle cx="12" cy="12" r="9"/><path d="M8 12.300l2.900 2.900 5.300-5.600"/></g>`,
   // los de fábrica llevan una raya muy fina para lo gordo que es el triángulo
   next: `<path d="M5.300 5.700v12.600L14.300 12z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><rect x="17.500" y="4" width="4" height="16" rx="1.700" fill="currentColor" stroke="none"/>`,
   prev: `<path d="M18.700 5.700v12.600L9.700 12z" fill="currentColor" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/><rect x="2.500" y="4" width="4" height="16" rx="1.700" fill="currentColor" stroke="none"/>`,

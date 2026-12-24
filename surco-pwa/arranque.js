@@ -6,8 +6,11 @@ async function puerta(aviso) {
   const g = $('#gate'); g.classList.remove('hidden'); $('#gateArte').innerHTML = gateArte;
   // dirección de prueba con invitación incluida (https://…#CÓDIGO)
   const inv = surco.invitacion(); let nueva = !!inv; if (inv) $('#gInv').value = inv;
+  const llena = () => { $('#gateGo').disabled = !$('#gNom').value.trim() || !$('#gPas').value || (nueva && !$('#gInv').value.trim()); }; for (const i of ['#gNom', '#gPas', '#gInv']) $(i).oninput = llena;
+  el('gOjo', () => { const p = $('#gPas'), v = p.type === 'password'; p.type = v ? 'text' : 'password'; $('#gOjo').classList.toggle('on', v); $('#gOjo').setAttribute('aria-pressed', v); });
+  el('gOlv', () => { $('#gateErr').textContent = 'Pídele a quien te invitó que te ponga otra: está en sus Ajustes, en Administrar.'; });
   const pinta = () => {
-    $('#gInv').classList.toggle('hidden', !nueva); $('#gInv').required = nueva; $('#gateGo').textContent = nueva ? 'Crear cuenta' : 'Entrar'; $('#gNom').placeholder = nueva ? 'Elige un nombre' : 'Nombre'; $('#gPas').placeholder = nueva ? 'Elige una contraseña' : 'Contraseña';
+    $('#gInvC').classList.toggle('hidden', !nueva); $('#gInv').required = nueva; $('#gateGo').textContent = nueva ? 'Crear cuenta' : 'Entrar'; $('#gNomL').textContent = nueva ? 'Elige un nombre' : 'Nombre'; $('#gPasL').textContent = nueva ? 'Elige una contraseña (8 letras o más)' : 'Contraseña'; $('#gOlv').classList.toggle('hidden', nueva); llena();
     $('#gCam').textContent = nueva ? 'Ya tengo cuenta' : 'Tengo una invitación'; $('#gPas').autocomplete = nueva ? 'new-password' : 'current-password';
   };
   pinta(); $('#gateErr').textContent = aviso || '';
@@ -26,7 +29,7 @@ async function puerta(aviso) {
         if (nueva && m) { if (!await surco.setServidor(m[1])) throw new Error('Ese servidor no responde. Comprueba que está encendido'); cod = m[2]; }
         await surco.entra({ nombre: $('#gNom').value, pass: $('#gPas').value, ...(nueva ? { invitacion: cod } : {}) }, nueva); document.activeElement && document.activeElement.blur(); sale(); }
       catch (x) { $('#gateErr').textContent = x.message; const f = $('#gForm'); f.classList.remove('tiembla'); void f.offsetWidth; f.classList.add('tiembla'); }
-      finally { b.disabled = false; }
+      finally { b.disabled = false; llena(); }
     };
   });
 }
@@ -69,7 +72,7 @@ document.addEventListener('dblclick', e => e.preventDefault());
   if (!instalada && /iPhone|iPad/.test(navigator.userAgent)) $('#gIns').classList.remove('hidden');
   if (!surco.yo() && !surco.solo()) await puerta();
   else surco.conecta();
-  CFG = surco.cfgGet(); pintaTinte(); Disco.imagen();
+  CFG = surco.cfgGet(); pintaTinte();
   paintModes();
   await reload();
   router.go('home');

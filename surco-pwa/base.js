@@ -24,15 +24,20 @@ function toque() {
   } catch {}
 }
 
-function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), Math.max(2400, t.length * 55)); }
+/** Aviso corto. Con «deshaz» lleva un botón para volver atrás */
+function toast(t, deshaz) {
+  const e = $('#toast'); e.textContent = t; e.classList.toggle('conBoton1', !!deshaz);
+  if (deshaz) { const b = document.createElement('button'); b.textContent = 'Deshacer'; b.onclick = () => { toque(); e.classList.remove('on'); deshaz(); }; e.append(b); }
+  e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => e.classList.remove('on'), deshaz ? 5000 : Math.max(2400, t.length * 55));
+}
 
 // ============================================================ fundas
 const FOTOS = new Set();   // las que ya se han visto salen sin aparecer poco a poco
 const esYt = u => /ytimg\.com\/vi/.test(u) && !/maxres|mqdefault/.test(u);   // traen franjas negras arriba y abajo
-const foto = (u, s) => `<img src="${esc(u)}" alt="" draggable="false" data-s="${esc(s)}" class="${esYt(u) ? 'yt ' : ''}${FOTOS.has(u) ? 'ok' : ''}"${FOTOS.has(u) ? '' : ' loading="lazy"'}>`;
-const cambiaFoto = i => { const t = document.createElement('div'); t.innerHTML = Arte.svg(i.dataset.s); i.replaceWith(t.firstChild); };
-document.addEventListener('load', e => { const i = e.target; if (i.tagName === 'IMG') { if (i.naturalWidth === 120 && i.naturalHeight === 90 && i.dataset.s && esYt(i.getAttribute('src'))) return i.dispatchEvent(new Event('error')); /* YouTube manda una foto gris cuando el vídeo ya no está */ i.classList.add('ok'); FOTOS.add(i.getAttribute('src')); } }, true);
-document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.s) setTimeout(() => i.isConnected && cambiaFoto(i)); }, true);
+const foto = (u, s) => `<img src="${esc(u)}" alt="" draggable="false" data-nom="${esc(s)}" class="${esYt(u) ? 'yt ' : ''}${FOTOS.has(u) ? 'ok' : ''}"${FOTOS.has(u) ? '' : ' loading="lazy"'}>`;
+const cambiaFoto = i => { const t = document.createElement('div'); t.innerHTML = Arte.svg(i.dataset.nom); i.replaceWith(t.firstChild); };
+document.addEventListener('load', e => { const i = e.target; if (i.tagName === 'IMG') { if (i.naturalWidth === 120 && i.naturalHeight === 90 && i.dataset.nom && esYt(i.getAttribute('src'))) return i.dispatchEvent(new Event('error')); /* YouTube manda una foto gris cuando el vídeo ya no está */ i.classList.add('ok'); FOTOS.add(i.getAttribute('src')); } }, true);
+document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.nom) setTimeout(() => i.isConnected && cambiaFoto(i)); }, true);
 
 /** Funda cuadrada: la foto y, si no hay, un dibujo que sale del nombre */
 const fundaDJ = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#EE5530"/><circle cx="50" cy="50" r="44" fill="none" stroke="#1A0F0D" stroke-width="1.500"/><path d="M50 22v20M50 58v20" stroke="#1A0F0D" stroke-width="0"/><text x="50" y="39" text-anchor="middle" font-size="25" fill="#1A0F0D" style="font-weight:880;font-stretch:75%">MODO</text><text x="50" y="82" text-anchor="middle" font-size="31" fill="#F7E7CE" style="font-weight:880;font-stretch:75%">DJ</text></svg>`;
@@ -47,11 +52,11 @@ const galleta = (url, nombre) => url ? cover(url, nombre, 'gal') : `<span class=
 const sobre = (nombre, url, cls = '') => `<span class="cv sobre ${cls}">${Arte.sobre(nombre)}<i></i>${galleta(url, nombre)}</span>`;
 const portadaDe = l => l.ids.slice(0, 40).map(i => BY.get(i)?.cover).find(Boolean);
 /** «Canción (feat. Fulano)»: el título, limpio, y los invitados, con el artista */
-const FEAT = /\s*[([]\s*(?:feat\.?|ft\.?|featuring|with|con)\s+([^)\]]+)[)\]]|\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$/i, REMASTER = /\s*[-–([]\s*(?:\d{4}\s+)?(?:digital\s+)?remaster(?:ed|izad[oa])?(?:\s+\d{4})?(?:\s+version)?\s*[)\]]?\s*$/i;
+const FEAT = /\s*[([]\s*(?:feat\.?|ft\.?|featuring|with|con)\s+([^)\]]+)[)\]]|\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$/i, BANDA = /\s*[([]\s*(?:music\s+)?(?:from|de la película|original (?:motion|score|sound))\b[^)\]]*[)\]]\s*$/i, REMASTER = /\s*[-–([]\s*(?:\d{4}\s+)?(?:digital\s+)?remaster(?:ed|izad[oa])?(?:\s+\d{4})?(?:\s+version)?\s*[)\]]?\s*$/i;
 function partes(s) {
   let t = s.song || '', a = s.artist || ''; const m = FEAT.exec(t);
   if (m) { const f = (m[1] || m[2]).trim(); t = t.replace(m[0], ' ').replace(/\s+/g, ' ').trim() || t; if (!norm(a).includes(norm(f))) a = a ? `${a}, ${f}` : f; }
-  return { t: t.replace(REMASTER, '') || t, a };
+  t = t.replace(BANDA, '') || t; return { t: t.replace(REMASTER, '') || t, a };
 }
 const deArte = c => { const m = /^arte:(\d+)\.(\d+)$/.exec(c || ''); return m ? { fig: +m[1], pal: +m[2] } : null; };
 const esSobre = l => !l.cover && !l.album && l.name !== 'Favoritas';
@@ -68,16 +73,21 @@ const conDisco = (cv, gal = '') => `<span class="conDisco"><span class="vin"><i>
 /** Lo mismo con una lista: la funda de papel tiene un agujero de verdad, y al salir el disco se lleva su galleta */
 const conFunda = l => esSobre(l) ? conDisco(`<span class="cv sobre hueco">${Arte.sobre(l.name)}</span>`, galleta(hd(portadaDe(l)), l.name)) : conDisco(lcv(l));
 /** Funda dibujada con el título escrito encima */
-const cartel = (t, i) => { const p = Arte.PAL[i % 12]; return `<span class="cv cartel" style="background:${p[0]};color:${p[1]}">${Arte.cartel(i)}<b>${esc(t)}</b></span>`; };
+const cartel = (t, i, gen) => { const p = Arte.PAL[i % 12]; return `<span class="cv cartel" style="background:${p[0]};color:${p[1]}">${gen ? Arte.genero(t, i).replace('viewBox="0 0 170 104"', 'viewBox="66 0 104 104"') : Arte.cartel(i)}<b>${esc(t)}</b></span>`; };
 const disquito = (url, nombre, gira) => `<span class="disquito ${gira ? 'gira' : ''}">${cover(url, nombre)}</span>`;
 
 /** De un dibujo, el primero de sus colores que no sea crema */
 const tintePal = p => p.map(Tinte.hex).find(t => t.k > 0.6) || Tinte.hex(p[0]);
+/** El color de la página de un dibujo: otro de sus colores que no sea el del fondo, para que la funda resalte */
+function tinteContra(p) {
+  const t = p.map(Tinte.hex), d = (a, b) => { const x = Math.abs(a.h - b.h) % 360; return Math.min(x, 360 - x); };
+  return [t[2], t[3], t[1]].find(x => x.k > 0.4 && (t[0].k < 0.4 || d(x, t[0]) > 40)) || (t[0].k > 0.4 ? t[0] : t[1]);
+}
 /** Color de una lista (el de su funda o el de su primera canción) */
 function tinteLista(l) {
-  const a = deArte(l.cover); if (a) return Promise.resolve(tintePal(Arte.PAL[a.pal % Arte.PAL.length]));
+  const a = deArte(l.cover); if (a) return Promise.resolve(tinteContra(Arte.PAL[a.pal % Arte.PAL.length]));
   if (l.name === 'Favoritas' && !l.cover) return Promise.resolve(Tinte.BASE);
-  if (esSobre(l)) return Promise.resolve(tintePal(Arte.pal(l.name)));
+  if (esSobre(l)) return Promise.resolve(tinteContra(Arte.pal(l.name)));
   // de las cuatro portadas que se ven, la que más color tenga
   const us = l.cover && l.cover !== 'mosaico' ? [l.cover] : [...new Set(l.ids.slice(0, 40).map(i => BY.get(i)?.cover).filter(Boolean))].slice(0, l.album ? 1 : 4);
   return us.length ? Promise.all(us.map(Tinte.deUrl)).then(ts => ts.filter(Boolean).sort((a, b) => b.k - a.k)[0] || null) : Promise.resolve(tintePal(Arte.pal(l.name)));
@@ -90,7 +100,7 @@ let hojaOn = null;
 const tinteAqui = () => (!$('#now').classList.contains('off') && P.tinte) || router.tinte || null;
 /** Tiñe un elemento con el color de un disco o, si no hay ninguno, con el de la casa. En Ajustes se puede dejar uno fijo */
 function tine(e, t) { t = CFG.tinte || t; Tinte.pon(e, t || Tinte.BASE); e.classList.toggle('casa', !t); }
-function abreHoja(h) { tine(h, tinteAqui()); if (hojaOn && hojaOn !== h) hojaOn.classList.remove('on'); hojaOn = h; h.style.transform = ''; void h.offsetHeight; h.classList.add('on'); $('#velo').classList.add('on'); }
+function abreHoja(h) { tine(h, tinteAqui()); if (hojaOn && hojaOn !== h) hojaOn.classList.remove('on'); hojaOn = h; const enc = hayModal(); h.classList.toggle('encima', enc); $('#velo').classList.toggle('encima', enc); h.style.transform = ''; void h.offsetHeight; h.classList.add('on'); $('#velo').classList.add('on'); }
 function cierraHoja() { if (!hojaOn) return; hojaOn.style.transform = ''; hojaOn.classList.remove('on'); hojaOn = null; $('#velo').classList.remove('on'); }
 /** Tirar hacia abajo para cerrar. «puede» dice si en ese punto se puede tirar */
 function tirable(caja, cierra, puede) {

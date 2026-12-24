@@ -21,8 +21,6 @@ const Disco = (() => {
     x.strokeStyle = '#050505'; x.lineWidth = 8; x.beginPath(); x.arc(0, 0, R * 0.984, 0, 7); x.stroke();
     x.strokeStyle = '#4c4a48'; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, R * 0.994, 0, 7); x.stroke();
   }
-  /** El mismo vinilo, como imagen, para las fundas y las miniaturas */
-  function imagen() { const c = document.createElement('canvas'); surcos(c, 480); c.toBlob(b => { if (b) document.documentElement.style.setProperty('--vinilo', `url("${URL.createObjectURL(b)}")`); }); }
   const pieza = clase => `<g class="${clase}"><rect x="-11.500" y="-46" width="23" height="24" rx="5"/><rect x="-3.500" y="-24" width="7" height="30"/><path class="tubo" d="M0 6V140C0 168-3.500 178-10 195L-17 212"/><g transform="translate(-17 211) rotate(22)"><path d="M-5 -6h10l4.500 9v27a5.500 5.500 0 0 1-5.500 5.500h-8a5.500 5.500 0 0 1-5.500-5.500V3z"/><path class="una" d="M8 9l11-3"/></g></g>`;
 
   function monta(donde) {
@@ -81,6 +79,6 @@ const Disco = (() => {
     m.addEventListener('touchstart', e => { if (alSoltar && alSoltar.puede()) e.preventDefault(); }, { passive: false });
   }
   return {
-    monta, imagen, estado, etiqueta, cambia, conAguja: o => { alSoltar = o; }, get cogida() { return coge; }, get disco() { return disco; }, get caja() { return caja; }, surcos,
+    monta, estado, etiqueta, cambia, conAguja: o => { alSoltar = o; }, get cogida() { return coge; }, get disco() { return disco; }, get caja() { return caja; }, surcos,
   };
 })();

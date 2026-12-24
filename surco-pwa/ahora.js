@@ -103,7 +103,7 @@ function renderQueue() {
 }
 $('#qList').addEventListener('click', e => {
   if (P.jam && P.jam.colaToca(e)) return;
-  if (e.target.closest('#qVacia')) { P.order = P.order.slice(0, P.pos + 1); P.radio = false; Lista.key = null; updateTime(); return renderQueue(); }
+  if (e.target.closest('#qVacia')) { const o = [...P.order], r = P.radio, k = P.cur?.key; P.order = P.order.slice(0, P.pos + 1); P.radio = false; Lista.key = null; updateTime(); toast('Cola vaciada', () => { if (P.cur?.key !== k) return; P.order = o; P.radio = r; renderQueue(); warmNext(); }); return renderQueue(); }
   if (e.target.closest('.asa')) return;
   const r = e.target.closest('.qi'); if (!r || r.classList.contains('cur')) return; P.pos = +r.dataset.p; P.dir = 1; fallos = 0; load(true); renderQueue();
 });
@@ -112,7 +112,7 @@ $('#qList').addEventListener('click', e => {
   let g = null; const l = $('#qList');
   l.addEventListener('touchstart', e => { const f = e.target.closest('.qi:not(.cur)'); g = f && !e.target.closest('.asa') ? { f, x: e.touches[0].clientX, y: e.touches[0].clientY, dx: 0 } : null; }, { passive: true });
   l.addEventListener('touchmove', e => { if (!g) return; const dx = e.touches[0].clientX - g.x, dy = Math.abs(e.touches[0].clientY - g.y); if (!g.on) { if (dy > 10 || dx > 8) { g = null; return; } if (dx > -12) return; g.on = true; g.f.classList.add('quitando'); } if (e.cancelable) e.preventDefault(); e.stopPropagation(); g.dx = Math.min(0, dx + 12); g.f.style.setProperty('--x', g.dx + 'px'); g.f.classList.toggle('ya', g.dx < -90); }, { passive: false });
-  const fin = () => { if (!g || !g.on) { g = null; return; } const { f, dx } = g; g = null; if (dx < -90) { toque(); f.style.setProperty('--x', '-110%'); setTimeout(() => { if (P.jam) P.jam.orden({ a: 'quita', i: +f.dataset.ji }); else { P.order.splice(+f.dataset.p, 1); warmNext(); updateTime(); renderQueue(); } }, 180); } else { f.style.setProperty('--x', '0px'); setTimeout(() => f.classList.remove('quitando', 'ya'), 240); } };
+  const fin = () => { if (!g || !g.on) { g = null; return; } const { f, dx } = g; g = null; if (dx < -90) { toque(); f.style.setProperty('--x', '-110%'); setTimeout(() => { if (P.jam) P.jam.orden({ a: 'quita', i: +f.dataset.ji }); else { const o = [...P.order], q = P.cur?.key; P.order.splice(+f.dataset.p, 1); warmNext(); updateTime(); renderQueue(); toast('Quitada de la cola', () => { if (P.cur?.key !== q) return; P.order = o; renderQueue(); warmNext(); }); } }, 180); } else { f.style.setProperty('--x', '0px'); setTimeout(() => f.classList.remove('quitando', 'ya'), 240); } };
   l.addEventListener('touchend', fin); l.addEventListener('touchcancel', fin);
 })();
 $('#bQueue').onclick = () => { abreHoja($('#queue')); renderQueue(); $('#qList').scrollTop = 0; };

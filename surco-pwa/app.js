@@ -381,7 +381,13 @@ function updateNow() {
   $('#nowFrom').textContent = P.label || 'Surco'; DJ.pinta(); DJ.subtitula();
   document.title = ti + (ar ? ', ' + ar : '');
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: ti, artist: ar, album: P.label, artwork: q.cover ? [{ src: q.cover.replace(/\/250x250-/, '/500x500-'), sizes: '500x500' }] : [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] });
-  marcaSuena(); Now.songChanged();
+  marcaSuena(); Now.songChanged(); corre($('#np b'));
+}
+/** Un título que no cabe se desliza al rato, y vuelve */
+function corre(e) {
+  if (!e || !e.animate || quieto.matches) return; const d = e.scrollWidth - e.clientWidth; e._va?.cancel(); e.classList.toggle('larga', d > 4); if (d < 5) return;
+  const T = 6600 + d * 66, x = `translateX(${-d - 14}px)`; let s = e.firstElementChild; if (!s) { s = document.createElement('span'); s.textContent = e.textContent; e.replaceChildren(s); }
+  e._va = s.animate([{ transform: 'none', offset: 0 }, { transform: 'none', offset: 3500 / T }, { transform: x, offset: (3500 + d * 33) / T }, { transform: x, offset: (5000 + d * 33) / T }, { transform: 'none', offset: 1 }], { duration: T, iterations: 3 });
 }
 function pintaFav() {
   const q = P.cur, f = $('#npFav'), ya = q.id ? BY.get(q.id) : mia(q), fav = !!ya && isFav(ya.id), antes = f.classList.contains('on');
@@ -535,8 +541,8 @@ function trackTable(rows, ctx) {
 function fila(r, i, ctx) {
   const it = r.it, s = r.s || it, ya = !it && !ctx.boton && mia(s), { t, a } = partes(s);
   return `<div class="tr ${esLaQueSuena(r) ? 'playing' : ''} ${ctx.sel ? 'elige ' + (ctx.sel.has(it.id) ? 'si' : '') : ''}" data-i="${i}"${it ? ` data-id="${esc(it.id)}"` : ''}>${ctx.sel ? `<span class="marca">${ic('check')}</span>` : ''}${ctx.puesto || ctx.num ? `<span class="puesto">${i + 1}</span>` : ''}
-    <button class="tt">${ctx.num ? '' : cover(s.cover, s.song, '', '<span class="ondas"><i></i><i></i><i></i></span>')}<span class="txt"><b>${esc(t)}</b>${ctx.num && norm(a) === norm(ctx.num) ? '' : `<small>${r.nueva ? '<span class="nva">Nueva</span>' : ''}${it && it.local ? ic('bajada') : ''}<span>${esc(a || 'Desconocido')}</span></small>`}</span></button>${ctx.num && s.secs ? `<span class="dur">${fmt(s.secs)}</span>` : ''}
-    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ctx.sinMas ? '' : `<button class="ib ${ya ? 'ya' : ''}" data-a="save" aria-label="${ya ? 'Ya la tienes: añadir a otra lista' : 'Guardar'}">${ic(ya ? 'guardada' : 'guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
+    <button class="tt">${ctx.num ? '' : cover(s.cover, s.song, '', '<span class="ondas"><i></i><i></i><i></i></span>')}<span class="txt"><b>${esc(t)}</b>${ctx.num && norm(a) === norm(ctx.num) && !s.secs ? '' : `<small>${r.nueva ? '<span class="nva">Nueva</span>' : ''}${it && it.local ? ic('bajada') : ya ? ic('tengo') : ''}<span>${ctx.num && norm(a) === norm(ctx.num) ? fmt(s.secs) : esc((ctx.album && s.album) || a || 'Desconocido')}</span></small>`}</span></button>
+    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ya || ctx.sinMas ? '' : `<button class="ib" data-a="save" aria-label="Guardar">${ic('guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
 }
 const filaDe = f => { const c = f.closest('.tracks'), t = c && TT.get(c.id); return t && t.rows[+f.dataset.i] ? { ...t, i: +f.dataset.i, r: t.rows[+f.dataset.i] } : null; };
 /** Al acercarse al final se pintan más */
@@ -582,10 +588,10 @@ function songMenu(e, r, ctx = {}) {
     { label: 'Ver el artista', icon: 'persona', run: () => { cierraTodo(); router.go('artistName', artistas1(s.artist)[0] || s.artist); } },
     { label: 'Ver el disco', icon: 'disco', run: () => verDisco(s) },
     it && it.cloud && { label: 'Descargar', nota: 'Para oírla sin internet', icon: 'down', run: () => downloadCloud(it) },
-    it && it.path && { label: 'Quitar la descarga', icon: 'cloud', run: () => confirmBox('¿Quitar la descarga?', 'La canción sigue en tus listas, pero para oírla hará falta internet. Si era un archivo tuyo, se buscará en YouTube.', 'Quitar', async () => { await surco.fileDelete(it.id); reload(); }) },
+    it && it.path && { label: 'Quitar la descarga', icon: 'sinbajar', run: () => confirmBox('¿Quitar la descarga?', 'La canción sigue en tus listas, pero para oírla hará falta internet. Si era un archivo tuyo, se buscará en YouTube.', 'Quitar', async () => { await surco.fileDelete(it.id); reload(); }) },
     propia && { label: 'Mover a otra lista', icon: 'folder', run: () => pickList('Mover a otra lista', async l => { if (l === ctx.list) return; await surco.listAdd(l, [it.id]); await surco.listRemove(ctx.list, it.id); toast(`Movida a ${l}`); reload(); }) },
-    propia && { label: 'Quitar de esta lista', icon: 'x', run: async () => { await surco.listRemove(ctx.list, it.id); toast('Quitada'); reload(); } },
-    ...(r.it ? ['-', { label: 'Quitar de tu música', icon: 'trash', rojo: true, run: () => confirmBox(`¿Quitar «${s.song}»?`, 'Sale de todas tus listas y se borra su descarga.', 'Quitar', async () => { await surco.songDelete(it.id); reload(); }) }] : []),
+    propia && { label: 'Quitar de esta lista', icon: 'x', run: async () => { const antes = [...propia.ids]; await surco.listRemove(ctx.list, it.id); toast(`Quitada de ${ctx.list}`, () => { surco.listSet(ctx.list, { ids: antes }); reload(); }); reload(); } },
+    ...(r.it ? ['-', { label: 'Quitar de tu biblioteca', icon: 'trash', rojo: true, run: () => confirmBox(`¿Quitar «${s.song}»?`, 'Sale de todas tus listas y se borra su descarga.', 'Quitar', async () => { await surco.songDelete(it.id); reload(); }) }] : []),
   ], cabDe(s));
 }
 async function verDisco(s) {
@@ -599,7 +605,6 @@ function cierraTodo() { cierraHoja(); closeModal(); cierraLado(); openNow(false)
 // ============================================================ navegación
 const RAICES = ['home', 'search', 'library', 'amigos'];
 const PESTANA = { searchQ: 'search', dzlist: 'search', como: 'search', novedades: 'search', descubrir: 'search', list: 'library', loose: 'library', all: 'library', descargadas: 'library', carpeta: 'library', mia: 'library', editar: 'library', spotify: 'library', spotifyTodo: 'library', amigo: 'amigos', chat: 'amigos', listaDe: 'amigos', fusion: 'amigos' };
-const SIN_PESTANA = ['perfil', 'stats', 'recientes', 'downloads', 'avisos', 'settings'];
 const Pages = {};
 const router = {
   stack: [], idx: -1, cur: null, quieta: false, tinte: null,
@@ -608,7 +613,7 @@ const router = {
   show(mov) {
     this.cur = this.stack[this.idx]; const p = this.cur.page;
     $('#back').classList.toggle('hidden', RAICES.includes(p));
-    this.tab = RAICES.includes(p) ? p : SIN_PESTANA.includes(p) ? null : PESTANA[p] || this.tab;
+    this.tab = RAICES.includes(p) ? p : PESTANA[p] || this.tab;
     $$('.nav').forEach(n => { const on = n.dataset.go === this.tab; n.classList.toggle('on', on); on ? n.setAttribute('aria-current', 'page') : n.removeAttribute('aria-current'); });
     $('#searchBox').classList.toggle('hidden', p !== 'searchQ');
     cierraSel(); this.render(false, mov);
@@ -630,7 +635,7 @@ const router = {
     const v = $('#view'), t = document.createElement('div'), y = v.scrollTop; t.innerHTML = out.html;
     v.onclick = v.ontouchstart = v.ontouchmove = v.ontouchend = null; $('#chF')?.remove();
     if (quieta) morfa(v, t); else v.replaceChildren(...t.childNodes);
-    cabecera(out); raiz.classList.toggle('raizP', !!$('.barra', v)); raiz.classList.toggle('conCampo', !!out.campo || !!out.foto); raiz.classList.toggle('conFoto', !!out.foto); this.tinte = null;
+    cabecera(out); raiz.classList.toggle('raizP', !!$('.barra', v)); raiz.classList.toggle('conCampo', !!out.campo || !!out.foto); raiz.classList.toggle('conFoto', !!out.foto); v.classList.toggle('enInicio', router.cur.page === 'home'); this.tinte = null;
     const k = this.token, pon = x => { if (k === this.token) { this.tinte = x; pintaTinte(); } };
     if (out.tinte instanceof Promise) { let ya = false; out.tinte.then(x => { ya = true; pon(x); }); if (!quieta) setTimeout(() => { if (!ya && k === this.token) pintaTinte(); }, 300); } else pon(out.tinte || null);
     out.bind && out.bind(v); ponSeg(v);
@@ -644,7 +649,7 @@ function pintaTinte() { tine(document.body, router.tinte); }
 /** En las páginas de dentro la cabecera es fija, y el título aparece al pasar de largo el de la página */
 function cabecera(out) {
   const c = $('#cab'), h = $('#view h1'), t = document.createElement('div');
-  t.innerHTML = `${out.cab || `<b class="tit rotulo">${esc(out.titulo || h?.textContent || '')}</b>`}${out.der ? `<span class="derecha">${out.der}</span>` : ''}`;
+  t.innerHTML = `${out.cab || `<b class="tit rotulo">${esc(out.titulo || h?.textContent || '')}</b>`}${out.der || /id="aPlay"/.test(out.html) ? `<span class="derecha">${/id="aPlay"/.test(out.html) ? `<button class="redondo tp" id="tPlay" aria-label="Reproducir" data-e="play">${pp()}</button>` : ''}${out.der || ''}</span>` : ''}`;
   if (c.innerHTML !== t.innerHTML) c.replaceChildren(...t.childNodes); cabecera.h = h && !out.titulo ? h : null;
   raiz.classList.toggle('chateando', router.cur.page === 'chat');
 }
@@ -694,7 +699,7 @@ Pages.searchQ = async (q, token) => {
   const monta = () => {
     ttN = 100; let h = `<div class="filtros">${['Todo', 'Canciones', 'Discos', 'Artistas'].map((t, i) => `<button data-ver="${i}" class="${verDe === i ? 'on' : ''}" aria-pressed="${verDe === i}">${t}</button>`).join('')}</div>`; const sin = h.length;
     const deYt = n => { const r = (ys || []).slice(0, n).map(v => ({ s: { song: v.song, artist: v.artist, cover: v.thumb, video: v.id, secs: v.secs } })); return r.length ? bloque('Más versiones', trackTable(r, { play: i => playRadio(r[i].s) }).html, { sub: 'Directos, remezclas y lo que no está en los discos' }) : ''; };
-    const mio = (n, m) => { const rows = mios.slice(0, n).map(it => ({ it })); return rows.length || (m && listas.length) ? bloque('En tu música', (m ? listas.slice(0, 2).map(filaLista).join('') : '') + (rows.length ? trackTable(rows, { play: i => play(mios.map(qFromItem), i, 'Tu música') }).html : '')) : ''; };
+    const mio = (n, m) => { const rows = mios.slice(0, n).map(it => ({ it })); return rows.length || (m && listas.length) ? bloque('En tu biblioteca', (m ? listas.slice(0, 2).map(filaLista).join('') : '') + (rows.length ? trackTable(rows, { play: i => play(mios.map(qFromItem), i, 'Tu biblioteca') }).html : '')) : ''; };
     if (verDe === 3) h += [...(topA ? [topA] : []), ...otrosA].map(filaA).join('');
     else if (verDe === 2) h += albums.map(filaD).join('');
     else if (verDe === 1) { const rows = songs.map(s => ({ s })); h += mio(20) + (rows.length ? bloque('En internet', trackTable(rows, { play: i => playRadio(rows[i].s) }).html) : '') + deYt(20); }
@@ -725,7 +730,7 @@ Pages.artistName = async name => {
   if (a) { if (router.cur.page === 'artistName') Object.assign(router.cur, { page: 'artist', arg: a.id }); return Pages.artist(a.id); }
   // sin internet: al menos lo que tengas suyo
   const its = LIB.items.filter(i => Lyrics.same(Lyrics.cleanArtist(i.artist), name)), rows = its.map(it => ({ it }));
-  return its.length ? { campo: true, tinte: tinteDe(its[0].cover, name), html: `<div class="campo red">${cover(its.find(i => i.cover)?.cover, name)}<h1>${esc(name)}</h1><p class="datos">${nc(its.length)} en tu música</p></div>${trackTable(rows, { play: i => play(its.map(qFromItem), i, name) }).html}`, bind: bindCards } : { html: vacio(name, `No encuentro a ${name}`, navigator.onLine ? '' : 'Ahora mismo no hay internet.') };
+  return its.length ? { campo: true, tinte: tinteDe(its[0].cover, name), html: `<div class="campo red">${cover(its.find(i => i.cover)?.cover, name)}<h1>${esc(name)}</h1><p class="datos">${nc(its.length)} en tu biblioteca</p></div>${trackTable(rows, { play: i => play(its.map(qFromItem), i, name) }).html}`, bind: bindCards } : { html: vacio(name, `No encuentro a ${name}`, navigator.onLine ? '' : 'Ahora mismo no hay internet.') };
 };
 async function artistPool(id) {
   const [top, albums] = await Promise.all([dz(`artist/${id}/top?limit=50`), dz(`artist/${id}/albums?limit=30`)]);
@@ -743,16 +748,16 @@ Pages.artist = async id => {
   busco('ar', { song: a.name, cover: a.picture_medium, id: a.id });
   const songs = (top?.data || []).map(dzSong), als = albums?.data || [], full = als.filter(x => x.record_type === 'album'), singles = als.filter(x => x.record_type !== 'album'), ano = x => String(x.release_date || '').slice(0, 4), src = 'artist:' + id;
   const mine = LIB.items.filter(i => Lyrics.same(Lyrics.cleanArtist(i.artist), a.name)), rows = songs.slice(0, 5).map(s => ({ s })), nuevo = [...als].sort((x, y) => String(y.release_date).localeCompare(String(x.release_date)))[0], foto = a.picture_big || a.picture_medium;
-  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}<div><h1 class="${a.name.length > 13 ? 'largo' : ''}">${esc(a.name)}</h1><p>${mil(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu música` : ''}</p></div></div>${mandos([['arRad', 'radio', 'Poner parecidos']])}`;
-  if (rows.length) html += bloque('Lo más escuchado', trackTable(rows, { puesto: true, play: i => play(songs.map(qFromSong), i, a.name, src) }).html);
+  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}<div><h1 class="${a.name.length > 13 ? 'largo' : ''}">${esc(a.name)}</h1><p>${mil(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p></div></div>${mandos([['arRad', 'radio', 'Poner parecidos']])}`;
+  if (rows.length) html += bloque('Lo más escuchado', trackTable(rows, { puesto: true, album: true, play: i => play(songs.map(qFromSong), i, a.name, src) }).html);
   if (nuevo) html += bloque('Lo último', `<button class="grande" data-al="${nuevo.id}">${conDisco(cover(nuevo.cover_medium, nuevo.title))}<span class="txt"><b class="rotulo">${esc(nuevo.title)}</b><small>${nuevo.record_type === 'album' ? 'Disco' : 'Sencillo'} de ${ano(nuevo)}</small></span></button>`);
-  if (mine.length) { const m = mine.slice(0, 4).map(it => ({ it })); html += bloque('En tu música', trackTable(m, { play: i => play(mine.map(qFromItem), i, a.name) }).html, mine.length > 4 ? { b: `<button id="arMias">Las ${mine.length}</button>` } : {}); }
-  if (full.length) html += bloque('Discos', tira(full.map(x => fichaAlbum(x, ano(x))).join('')));
+  if (mine.length) { const m = mine.slice(0, 4).map(it => ({ it })); html += bloque('En tu biblioteca', trackTable(m, { play: i => play(mine.map(qFromItem), i, a.name) }).html, mine.length > 4 ? { b: `<button id="arMias">Las ${mine.length}</button>` } : {}); }
+  if (full.length) html += bloque('Discos', full.length > 2 ? estante('ar' + id, full.slice(0, 16).map(x => deDeezer(x, ano(x)))) : tira(full.map(x => fichaAlbum(x, ano(x))).join('')));
   if (singles.length) html += bloque('Sencillos', tira(singles.slice(0, 20).map(x => fichaAlbum(x, ano(x))).join(''), 'chica'));
   if (rel?.data?.length) html += bloque('También te pueden gustar', tira(rel.data.map(x => fichaArtista(x.name, x.picture_medium)).join(''), 'chica'));
   const parecidos = async () => { const p = await Similar.radio(id, 50); if (p.length) play(p.map(qFromSong), 0, 'Parecidos a ' + a.name, null, { radio: true }); };
   return { html, foto: true, der: `<button class="ib" id="arMas" aria-label="Más opciones">${ic('more')}</button>`, tinte: tinteDe(foto, a.name), bind: v => {
-    bindCards(v); el('arMias', () => { busca = { n: 'mia', t: a.name }; router.go('mia'); }); el('arRad', () => { toast('Poniendo artistas parecidos…'); parecidos(); });
+    bindCards(v); tineLomos(v); el('arMias', () => { busca = { n: 'mia', t: a.name }; router.go('mia'); }); el('arRad', () => { toast('Poniendo artistas parecidos…'); parecidos(); });
     bindMandos(async () => { toast(`Preparando a ${a.name}…`); return (await artistPool(id)).map(qFromSong); }, a.name, src, () => songs.map(qFromSong));
     el('arMas', e => menu(e, [{ label: 'Buscar discos parecidos', icon: 'disco', run: () => { como.q = a.name; como.r = null; router.go('como', a.name); } }, { label: 'Compartir', icon: 'share', run: () => compartir(a.name, `https://www.deezer.com/artist/${id}`) }], { cv: cover(a.picture_medium, a.name, 'red'), t: a.name }));
   } };
@@ -766,7 +771,7 @@ Pages.album = async id => {
   busco('al', { song: al.title, artist: al.artist?.name, cover: al.cover_medium, id: al.id });
   const guarda = async baja => { const n = await surco.listCreate(al.title, true); for (const s of songs) baja ? surco.download({ ...s, list: n }) : surco.cloudAdd(s, n); surco.listSet(n, { cover: al.cover_medium }); await reload(); toast(baja ? 'Descargando el disco' : 'Disco guardado en tu biblioteca'); router.render(true); };
   const total = cSecs(songs);
-  return { campo: true, tinte: tinteDe(cv, al.title), der: `<button class="ib" id="alMas" aria-label="Más opciones">${ic('more')}</button>`, html: `<div class="campo">${conDisco(cover(cv, al.title))}<h1 class="${al.title.length > 22 ? 'largo' : ''}">${esc(al.title)}</h1><p class="datos"><button data-ar="${esc(al.artist?.name)}"><b>${esc(al.artist?.name)}</b></button><br>${{ album: 'Disco', ep: 'EP' }[al.record_type] || 'Sencillo'} de ${ano}${total ? ', ' + larga(total) : ''}</p>${mandos([['alSave', ya ? 'guardada' : 'guardar', ya ? 'Guardado en tu biblioteca' : 'Guardar', ya], ['alDl', 'down', 'Descargar']])}</div>${trackTable(songs.map(s => ({ s })), { num: al.artist?.name || '-', play: i => play(qs(), i, al.title, src) }).html}`,
+  return { campo: true, tinte: tinteDe(cv, al.title), der: `<button class="ib" id="alMas" aria-label="Más opciones">${ic('more')}</button>`, html: `<div class="campo">${conDisco(cover(cv, al.title), Arte.etiqueta(al.title, al.artist?.name))}<h1 class="${al.title.length > 22 ? 'largo' : ''}">${esc(al.title)}</h1><p class="datos"><button data-ar="${esc(al.artist?.name)}"><b>${esc(al.artist?.name)}</b></button><br>${{ album: 'Disco', ep: 'EP' }[al.record_type] || 'Sencillo'} de ${ano}${total ? ', ' + larga(total) : ''}</p>${mandos([['alSave', ya ? 'guardada' : 'guardar', ya ? 'Guardado en tu biblioteca' : 'Guardar', ya], ['alDl', 'down', 'Descargar']])}</div>${trackTable(songs.map(s => ({ s })), { num: al.artist?.name || '-', play: i => play(qs(), i, al.title, src) }).html}`,
     bind: v => {
       bindCards(v); bindMandos(qs, al.title, src); el('alSave', () => { toque(); ya ? router.go('list', surco.limpio(al.title)) : guarda(false); }); el('alDl', () => guarda(true));
       el('alMas', e => menu(e, [{ label: 'Añadir a la cola', icon: 'cola', run: () => { addCola(qs()); toast('Disco añadido a la cola'); } }, { label: 'Añadir a una lista', icon: 'alista', run: () => pickList(`Añadir ${al.title}`, async l => { for (const s of songs) surco.cloudAdd(s, l); await reload(); toast(`${nc(songs.length)} en ${l}`); }) }, { label: 'Ver el artista', icon: 'persona', run: () => router.go('artistName', al.artist?.name) }, { label: 'Enviar a un amigo', icon: 'avion', run: () => eligeAmigo(a => mandaSueltas(a, al.title, songs)) }, { label: 'Compartir', icon: 'share', run: () => compartir(`${al.title}, de ${al.artist?.name}`, `https://www.deezer.com/album/${id}`) }], { cv: cover(al.cover_medium, al.title), t: al.title, s: al.artist?.name }));
@@ -777,11 +782,11 @@ const mandos = (mas = []) => `<div class="mandos"><button class="bt pri" id="aPl
 let mandosDe = null;
 function bindMandos(qs, label, src, qsPlay) {
   mandosDe = src;
-  el('aPlay', async () => { if (P.source === src && P.cur) return toggle(); const q = await (qsPlay || qs)(); if (!q.length) return toast('Está vacía'); play(q, 0, label, src); });
+  el('aPlay', async () => { if (P.source === src && P.cur) return toggle(); const q = await (qsPlay || qs)(); if (!q.length) return toast('Está vacía'); play(q, 0, label, src); }); el('tPlay', () => $('#aPlay')?.click());
   el('aShuf', async () => { const q = await qs(); if (!q.length) return toast('Está vacía'); play(q, Math.floor(Math.random() * q.length), label, src, { shuffle: true }); });
   pintaMandos();
 }
-function pintaMandos() { const b = $('#aPlay'); if (!b) return; const s = P.source === mandosDe && P.cur, on = s && (!audio.paused || cargando); $('#view .campo')?.classList.toggle('girando', !!on && !cargando); b.dataset.e = on ? 'pause' : 'play'; b.lastElementChild.textContent = on ? 'Pausa' : s ? 'Seguir' : 'Reproducir'; }
+function pintaMandos() { const b = $('#aPlay'); if (!b) return; const s = P.source === mandosDe && P.cur, on = s && (!audio.paused || cargando); $('#view .campo')?.classList.toggle('girando', !!on && !cargando); b.dataset.e = on ? 'pause' : 'play'; const t = $('#tPlay'); if (t) t.dataset.e = b.dataset.e; b.lastElementChild.textContent = on ? 'Pausa' : s ? 'Seguir' : 'Reproducir'; }
 
 // ============================================================ archivos
 const mb = b => b > 1e9 ? (b / 1e9).toFixed(1).replace('.', ',') + ' GB' : Math.round(b / 1e6) + ' MB';

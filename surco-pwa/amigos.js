@@ -51,7 +51,7 @@ const quitaAmigo = (a, t = 'Ya no sois amigos') => surco.pide('/api/amigos/quita
 
 // ---------- páginas
 /** Un amigo con lo que tiene puesto: su disco (girando si suena) y su cara */
-const vivo = a => { const s = a.ult?.[0]; return `<button class="vivo" data-am="${esc(a.id)}"><span class="par">${s ? disquito(s.cover, s.song, a.suena) : `<span class="disquito">${cover(null, a.nombre)}</span>`}${avaDe(a)}</span><b>${esc(a.nombre)}</b><small>${s ? esc(partes(s).t) : 'Sin música'}</small></button>`; };
+const vivo = a => { const s = a.ult?.[0]; return `<button class="vivo" data-am="${esc(a.id)}"><span class="par ${a.suena ? 'suena1' : ''}">${avaDe(a)}${s ? cover(s.cover, s.song, '', a.suena ? '<span class="ondas"><i></i><i></i><i></i></span>' : '') : ''}</span><b>${esc(a.nombre)}</b><small>${s ? esc(partes(s).t) : 'Sin música'}</small></button>`; };
 /** El hueco del final: un disco por llenar */
 const hueco = () => surco.yo() ? `<button class="vivo" data-invita="1"><span class="par"><span class="porllenar">${ic('plus')}</span></span><b>Invitar</b><small>A otro amigo</small></button>` : '';
 Pages.amigos = () => {
@@ -109,15 +109,15 @@ const mandaLista = (a, l) => mandaSueltas(a, l.name, itemsOf(l.ids));
 
 // ---------- conversación
 const Ch = { id: null, m: [] };
-const junto = (a, b) => a && b && a.mio === b.mio && Math.abs(a.t - b.t) < 5 * 60000;
+const junto = (a, b) => a && b && a.mio === b.mio && Math.abs(a.t - b.t) < 5 * 60000, cerca = (a, b) => a && b && Math.abs(a.t - b.t) < 5 * 60000;
 function globo(m, i) {
   const ant = Ch.m[i - 1], sig = Ch.m[i + 1], h = new Date(m.t).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
-  return `<div class="glo ${m.mio ? 'mio' : ''} ${junto(ant, m) ? 'sig' : ''}">${m.s ? `<button class="gs" data-gs="${i}">${cover(m.s.cover, m.s.song)}<span class="txt"><b>${esc(m.s.song)}</b><small>${esc(m.s.artist)}</small></span>${ic('play')}</button>` : ''}${m.l ? `<button class="gs" data-gl="${i}">${mosaic(m.l.c.slice(0, 12).map(s => s.cover), m.l.n)}<span class="txt"><b>${esc(m.l.n)}</b><small>${nc(m.l.c.length)}</small></span>${ic('right')}</button>` : ''}${m.x ? `<p>${esc(m.x)}</p>` : ''}</div>${junto(m, sig) ? '' : `<time class="ghora ${m.mio ? 'mio' : ''}">${h}</time>`}`;
+  return `<div class="glo ${m.mio ? 'mio' : ''} ${junto(ant, m) ? 'sig' : ''} ${m.s && !m.x ? 'solo1' : ''}">${m.s ? `<button class="gsc tinte" data-gs="${i}" data-tinte="${esc(m.s.cover || '')}">${cover(m.s.cover, m.s.song)}<span class="txt"><b class="rotulo">${esc(partes(m.s).t)}</b><small>${esc(partes(m.s).a)}</small></span><span class="redondo peq">${ic('play')}</span></button>` : ''}${m.l ? `<button class="gs" data-gl="${i}">${mosaic(m.l.c.slice(0, 12).map(s => s.cover), m.l.n)}<span class="txt"><b>${esc(m.l.n)}</b><small>${nc(m.l.c.length)}</small></span>${ic('right')}</button>` : ''}${m.x ? `<p>${esc(m.x)}</p>` : ''}</div>${cerca(m, sig) ? '' : `<time class="ghora ${m.mio ? 'mio' : ''}">${h}</time>`}`;
 }
 function pintaChat(abajo) {
   const c = $('#chL'); if (!c) return; const v = $('#view'), fin = abajo || v.scrollHeight - v.scrollTop - v.clientHeight < 120; let d = '';
   c.innerHTML = Ch.m.map((m, i) => { const k = new Date(m.t).toDateString(), s = k !== d ? `<div class="gdia">${k === new Date().toDateString() ? 'Hoy' : new Date(m.t).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })}</div>` : ''; d = k; return s + globo(m, i); }).join('') || vacio('chat', 'Rompe el hielo', 'Escríbele algo o pásale una canción.');
-  if (fin) v.scrollTop = v.scrollHeight;
+  tineBandas(c); if (fin) v.scrollTop = v.scrollHeight;
 }
 async function chatTrae(abajo) {
   const id = Ch.id; if (!id || router.cur?.page !== 'chat' || document.hidden) return;
@@ -128,9 +128,9 @@ Pages.chat = id => {
   const a = amigoDe(id); if (!a) return { html: vacio('amigo', 'Ya no está entre tus amigos') };
   if (Ch.id !== id) { Ch.id = id; Ch.m = []; }
   const s0 = a.ult?.[0];
-  return { titulo: a.nombre, cab: `<button class="chCab" id="chP" aria-label="Ver a ${esc(a.nombre)}">${avaDe(a)}<span class="txt"><b>${esc(a.nombre)}</b><small>${s0 ? (a.suena ? 'Escuchando ' : 'Lo último, ') + esc(s0.song) : 'Amigo en Surco'}</small></span></button>`, html: `<div id="chL"></div><form id="chF"><button type="button" class="ib" id="chM" aria-label="Pasar música">${ic('plus')}</button><input class="f" id="chX" placeholder="Mensaje" maxlength="1000" autocomplete="off" enterkeyhint="send"><button class="ib env" id="chE" aria-label="Enviar" disabled>${ic('enviar')}</button></form>`,
+  return { titulo: a.nombre, der: `<button class="ib" id="chJ" aria-label="Empezar una jam con ${esc(a.nombre)}">${ic('jam')}</button>`, cab: `<button class="chCab" id="chP" aria-label="Ver a ${esc(a.nombre)}">${avaDe(a)}<span class="txt"><b>${esc(a.nombre)}</b><small>${s0 ? (a.suena ? 'Escuchando ' : 'Lo último, ') + esc(s0.song) : 'Amigo en Surco'}</small></span></button>`, html: `<div id="chL"></div><form id="chF"><button type="button" class="ib" id="chM" aria-label="Pasar música">${ic('plus')}</button><input class="f" id="chX" placeholder="Mensaje" maxlength="1000" autocomplete="off" enterkeyhint="send"><button class="ib env" id="chE" aria-label="Enviar" disabled>${ic('enviar')}</button></form>`,
     bind: v => {
-      const F = $('#chF'); $('#main').append(F); pintaChat(true); chatTrae(true); el('chP', () => router.go('amigo', id)); const env = () => { $('#chE').disabled = !$('#chX').value.trim(); }; $('#chX').oninput = env;
+      const F = $('#chF'); $('#main').append(F); pintaChat(true); chatTrae(true); el('chP', () => router.go('amigo', id)); el('chJ', () => Jam.con(a)); const env = () => { $('#chE').disabled = !$('#chX').value.trim(); }; $('#chX').oninput = env;
       const manda = b => surco.pide('/api/mensajes', { con: id, ...b }).then(m => { Ch.m.push(m); pintaChat(true); });
       F.onsubmit = e => { e.preventDefault(); const i = $('#chX'), x = i.value.trim(); if (!x) return; i.value = ''; env(); i.focus(); manda({ x }).catch(er => { i.value = x; env(); socFallo(er); }); };
       el('chM', e => menu(e, [P.cur && { label: 'La que suena', nota: P.cur.song, icon: 'altavoz', run: () => manda({ s: paraMandar(P.cur) }).catch(socFallo) }, { label: 'Una canción', icon: 'disco', run: () => eligeCancion(s => manda({ s: paraMandar(s) }).catch(socFallo)) }, { label: 'Una lista', icon: 'lib', run: () => eligeLista(l => mandaLista(a, l)) }], `Pasarle a ${a.nombre}`));
@@ -138,7 +138,7 @@ Pages.chat = id => {
     } };
 };
 function eligeCancion(ok) {
-  modal(`<h3>Elige una canción</h3><label class="filtro">${ic('search')}<input id="eQ" type="search" placeholder="Buscar en tu música" autocomplete="off" autocorrect="off"></label><div class="opts" id="eL"></div>`, () => { let l = []; const p = () => { const q = norm($('#eQ').value); l = orden(LIB.items.filter(i => !q || norm(i.song + ' ' + i.artist).includes(q)), i => Math.max(i.added, ultima(i))).slice(0, 60); $('#eL').innerHTML = l.map((i, k) => `<button class="fila" data-i="${k}">${cover(i.cover, i.song)}<span class="txt"><b>${esc(i.song)}</b><small>${esc(i.artist)}</small></span></button>`).join('') || '<p class="nota centro" style="padding:20px 0">Nada con ese nombre.</p>'; }; p(); $('#eQ').oninput = p; $('#eL').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { closeModal(); ok(l[+b.dataset.i]); } }; });
+  modal(`<h3>Elige una canción</h3><label class="filtro">${ic('search')}<input id="eQ" type="search" placeholder="Buscar en tu biblioteca" autocomplete="off" autocorrect="off"></label><div class="opts" id="eL"></div>`, () => { let l = []; const p = () => { const q = norm($('#eQ').value); l = orden(LIB.items.filter(i => !q || norm(i.song + ' ' + i.artist).includes(q)), i => Math.max(i.added, ultima(i))).slice(0, 60); $('#eL').innerHTML = l.map((i, k) => `<button class="fila" data-i="${k}">${cover(i.cover, i.song)}<span class="txt"><b>${esc(i.song)}</b><small>${esc(i.artist)}</small></span></button>`).join('') || '<p class="nota centro" style="padding:20px 0">Nada con ese nombre.</p>'; }; p(); $('#eQ').oninput = p; $('#eL').onclick = e => { const b = e.target.closest('[data-i]'); if (b) { closeModal(); ok(l[+b.dataset.i]); } }; });
 }
 Pages.listaDe = x => paginaRed({ t: x.n, sub: 'De ' + x.de, songs: x.c, src: 'de:' + x.de + x.n, cv: mosaic(x.c.slice(0, 12).map(s => s.cover), x.n) });
 

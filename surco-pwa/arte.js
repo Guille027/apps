@@ -64,11 +64,11 @@ const Arte = (() => {
   ];
   const luz = c => { const n = parseInt(c.slice(1), 16); return 0.3 * (n >> 16) + 0.59 * (n >> 8 & 255) + 0.11 * (n & 255); };
   function cara(semilla) {
-    const h = num(semilla), m = num('c19052 ' + semilla), p = pal(semilla), a = p[0], [b, d, c] = p.slice(1).sort((x, y) => luz(y) - luz(x)), n = (h >>> 7) % PELO.length, pe = PELO[n], detras = n === 1 || n === 3, L = (z, w = 1.9) => `<path d="${z}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
+    const h = num(semilla), m = num('c19052 ' + semilla), p = pal(semilla), a = p[0], [b, d, c] = p.slice(1).sort((x, y) => luz(y) - luz(x)), n = (h >>> 7) % PELO.length, pe = PELO[n], detras = n === 1 || n === 3, piel = [b, b, '#F0C39A', '#F0C39A', '#CF9460', '#94623F'][(m >>> 14) % 6], cascos = (m >>> 18) % 5 < 2, L = (z, w = 1.9) => `<path d="${z}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round"/>`;
     const ojos = [L('M39.500 51q3.200 3.200 6.400 0M54.100 51q3.200 3.200 6.400 0'), L('M39.500 52.500q3.200-3.400 6.400 0M54.100 52.500q3.200-3.400 6.400 0'), L('M41 51.500q2-2 4 0M55 51.500q2-2 4 0', 1.6) + `<g fill="none" stroke="${c}" stroke-width="1.700"><circle cx="43" cy="51" r="5.800"/><circle cx="57" cy="51" r="5.800"/><path d="M48.800 50.500h2.400"/></g>`, `<path d="M36.500 47h12.500a5.500 5.500 0 0 1-5.500 7.500h-2a5.500 5.500 0 0 1-5-7.500zM51 47h12.500a5.500 5.500 0 0 1-5 7.500h-2a5.500 5.500 0 0 1-5.500-7.500zM48 47.200h4v1.600h-4z" fill="${c}"/>`][m % 4];
     const ella = /a$/i.test(semilla), barba = !ella && (m >>> 4) % 5 === 0 && ![1, 2].includes(n) ? `<path d="M30.600 53C31 66 40 70.500 50 70.500C60 70.500 69 66 69.400 53C66 60 60 57.800 55 57.200q-5-.8-10 0C40 57.800 34 60 30.600 53z" fill="${c}"/><path d="M46 62.500q4 2.600 8 0" fill="none" stroke="${b}" stroke-width="1.900" stroke-linecap="round"/>` : !ella && (m >>> 4) % 5 === 1 && ![1, 2].includes(n) ? `<path d="M43 60c2-2.600 5-2.600 7-1c2-1.600 5-1.600 7 1c-2.500 1.200-4.800.8-7-.2c-2.200 1-4.500 1.400-7 .2z" fill="${c}"/>` : [L('M46 59.500q4 2.800 8 0'), L('M46.500 60h7'), `<path d="M45 58.500h10a5 5 0 0 1-10 0z" fill="${c}"/>`][(m >>> 8) % 3];
     const ropa = ['', `<path d="M14 90a40 40 0 0 1 72 0M10 99a42 42 0 0 1 80 0" fill="none" stroke="${d}" stroke-width="4"/>`, `<path d="M40 73l10 13 10-13" fill="none" stroke="${b}" stroke-width="4" stroke-linejoin="round"/>`][(m >>> 12) % 3];
-    return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="100" fill="${a}"/>${detras ? pe(c) : ''}${C(50, 113, 41, c)}${ropa}<rect x="42" y="58" width="16" height="23" rx="8" fill="${b}"/>${C(50, 48, 20, b)}${detras ? `<path d="M30 44A20 20 0 0 1 70 44C60 41 40 41 30 44z" fill="${c}"/>` : pe(c)}${ojos}${barba}<path d="M27.500 51V46a22.500 22.500 0 0 1 45 0v5" fill="none" stroke="${d}" stroke-width="4.500"/><rect x="22" y="44" width="10" height="17" rx="5" fill="${d}"/><rect x="68" y="44" width="10" height="17" rx="5" fill="${d}"/></svg>`;
+    return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="100" height="100" fill="${a}"/>${detras ? pe(c) : ''}${C(50, 113, 41, c)}${ropa}<rect x="42" y="58" width="16" height="23" rx="8" fill="${piel}"/>${C(50, 48, 20, piel)}${detras ? `<path d="M30 44A20 20 0 0 1 70 44C60 41 40 41 30 44z" fill="${c}"/>` : pe(c)}${ojos}${barba}${cascos ? `<path d="M27.500 51V46a22.500 22.500 0 0 1 45 0v5" fill="none" stroke="${d}" stroke-width="4.500"/><rect x="22" y="44" width="10" height="17" rx="5" fill="${d}"/><rect x="68" y="44" width="10" height="17" rx="5" fill="${d}"/>` : ella ? C(30.500, 58, 2.600, d) + C(69.500, 58, 2.600, d) : C(30.500, 50, 3.600, piel) + C(69.500, 50, 3.600, piel)}</svg>`;
   }
   /** Galletas de los cuatro atajos de Buscar: todo gira alrededor del agujero */
   const SELLO = [
@@ -80,7 +80,7 @@ const Arte = (() => {
   const sello = i => `<svg viewBox="0 0 100 100" aria-hidden="true">${SELLO[i]()}</svg>`;
   /** La funda de las novedades: el día en que salieron, a lo grande */
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const fecha = (d, k) => { const p = PAL[k % PAL.length]; return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" overflow="visible" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${C(88, 2, 26, p[2])}${C(88, 2, 15, p[3])}${C(88, 2, 2.600, p[0])}<g transform="translate(8 0)"><text x="-3" y="76" font-size="74" letter-spacing="-2.600" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="0" y="90.500" font-size="12" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></g></svg>`; };
+  const fecha = (d, k) => { const p = PAL[k % PAL.length]; return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" overflow="visible" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${C(92, 9, 22, p[2])}${C(92, 9, 13, p[3])}${C(92, 9, 2.400, p[0])}<g transform="translate(8 0)"><text x="-3" y="76" font-size="74" letter-spacing="-2.600" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="0" y="90.500" font-size="12" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></g></svg>`; };
   /** Las losas de los géneros: un dibujo que dice algo de cada uno. Entra por la derecha; el nombre va abajo a la izquierda */
   const T = (d, col, w = 6, x = '') => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`, G = (t, x) => `<g transform="${t}">${x}</g>`;
   const GENERO = {
@@ -89,9 +89,9 @@ const Arte = (() => {
     Reguetón: ([a, b, c, d]) => `<rect x="103" y="14" width="56" height="110" rx="6" fill="${b}"/>` + C(131, 32, 9.500, a) + C(131, 32, 3.400, c) + C(131, 70, 21, a) + C(131, 70, 13.500, c) + C(131, 70, 5, a),   // un altavoz
     Rock: ([a, b, c, d]) => `<path d="M136 -8L98 54h22l-12 50l48-64h-24l22-48z" fill="${b}"/><path d="M168 10l-14 24h9l-5 22" fill="none"/>`,   // un rayo
     Dance: ([a, b, c, d]) => { // una bola de espejitos: filas de losetas de tres tonos, más estrechas hacia los lados
-      const X = 122, Y = 46, R = 32, n = 7; let o = T(`M${X} -4V${Y - R}`, b, 2.600) + C(X, Y, R, b);
+      const X = 122, Y = 46, R = 32, n = 7; let o = T(`M${X} -4V${Y - R}`, b, 2.600) + C(X, Y, R, b) + `<clipPath id="bola"><circle cx="${X}" cy="${Y}" r="${R - 1.2}"/></clipPath><g clip-path="url(#bola)">`;
       for (let j = 0; j < n; j++) { const y0 = Y - R + j * 2 * R / n, ym = y0 + R / n, w = Math.sqrt(Math.max(0, R * R - (ym - Y) ** 2)), m = 8; for (let i = 0; i < m; i++) { const x = t => X - w * Math.cos(t * Math.PI / m), x0 = x(i), x1 = x(i + 1); o += `<rect x="${(x0 + 0.7).toFixed(1)}" y="${(y0 + 0.7).toFixed(1)}" width="${Math.max(0.4, x1 - x0 - 1.4).toFixed(1)}" height="${(2 * R / n - 1.4).toFixed(1)}" fill="${[c, a, d, c, b, c, a][(i * 3 + j * 5) % 7]}"/>`; } }
-      return o; },
+      return o + '</g>'; },
     'R&B': ([a, b, c, d]) => G('rotate(12 128 46)', T('M104 6h11a9 9 0 0 1 9 9v44', b, 7) + `<path d="M118.500 40h11l3 38c1 10 13 10 15 0l1.500-14-6.500-9 27-5-5 13-5 19c-5 24-37 24-39 0z" fill="${b}"/>` + C(124, 50, 3.400, a) + C(125, 61, 3.400, a) + C(126.500, 72, 3.400, a) + `<rect x="96" y="2.500" width="10" height="7" rx="2" fill="${c}"/>`),   // un saxofón
     Alternativa: ([a, b, c, d]) => [0, 1, 2].map(i => T(`M${84 + i * 10} ${8 + i * 22}l14 14 14-14 14 14 14-14 14 14 14-14 14 14`, [b, c, d][i], 7)).join(''),   // zigzag
     Cristiana: ([a, b, c, d]) => Array.from({ length: 12 }, (_, i) => G(`rotate(${i * 30} 142 32)`, `<path d="M142 32l-5-52h10z" fill="${b}"/>`)).join('') + C(142, 32, 21, c),   // luz
@@ -191,7 +191,7 @@ const Tinte = (() => {
   }
   /** Pinta un elemento (y todo lo que cuelga de él). El tono viaja por el camino corto del círculo de color. */
   function pon(el, t) {
-    t = t || BASE; if (t.k < 0.16 && !t.campo) t = { h: 36, k: 0.5, campo: '#4a3429' };
+    t = t || BASE; if (!t.campo) t = t.k < 0.16 ? { h: 5, k: 0.55, campo: '#6a2036' } : { h: t.h > 46 && t.h < 106 ? 40 : t.h, k: Math.max(t.k, 0.88) };
     for (const [k, v] of [['--campo', t.campo], ['--cl', t.claro], ['--co', t.claro && t.campo]]) v ? el.style.setProperty(k, v) : el.style.removeProperty(k); const a = parseFloat(el.style.getPropertyValue('--h')); let h = t.h;
     if (!isNaN(a)) { while (h - a > 180) h -= 360; while (a - h > 180) h += 360; }
     // un amarillo a media luz parece barro: mejor un chocolate, y que el amarillo lo pongan las letras

@@ -1,6 +1,6 @@
 // Servidor de Surco: cuentas, listas sincronizadas y audio para la app web.
 const http = require('http'), https = require('https'), fs = require('fs'), path = require('path');
-const D = require('./datos'), social = require('./social'), audio = require('./audio'), yt = require('./yt'), juntos = require('./juntos');
+const D = require('./datos'), social = require('./social'), audio = require('./audio'), yt = require('./yt'), juntos = require('./juntos'), dj = require('./dj');
 const VERSION = require('./package.json').version;
 
 const ORIGENES = (process.env.SURCO_ORIGENES || 'https://guille027.github.io').split(',').map(s => s.trim());
@@ -75,7 +75,7 @@ async function rutas(req, res) {
     res.setHeader('Access-Control-Max-Age', '86400');
   }
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam'], t: Date.now() });
+  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam', 'dj'], t: Date.now() });
 
   const ip = ipDe(req);
   if (p.startsWith('/api/audio/') && ['GET', 'HEAD'].includes(req.method)) {
@@ -84,6 +84,7 @@ async function rutas(req, res) {
     frena('au:' + q.get('k'), 600, 60000);
     return manda(req, res, await audio.archivo(v, true, { 96: 96, 64: 64 }[q.get('c')]));
   }
+  if (p.startsWith('/api/dj/audio/') && ['GET', 'HEAD'].includes(req.method)) { if (!D.validaPase(q.get('k'))) throw D.error(401, 'El pase ha caducado'); frena('au:' + q.get('k'), 600, 60000); return manda(req, res, dj.archivo(p.slice(14).replace(/\.m4a$/, ''))); }
   // la canción mientras se baja: lista HLS (Safari la entiende) y sus trozos
   if ((p.startsWith('/api/hls/') || p.startsWith('/api/crudo/')) && ['GET', 'HEAD'].includes(req.method)) {
     if (!D.validaPase(q.get('k'))) throw D.error(401, 'El pase ha caducado');
@@ -142,6 +143,8 @@ async function rutas(req, res) {
   if (yo.id && /^\/api\/(amigos|mensajes)/.test(p)) { const r = await social.rutas(p, post, q, yo.id, max => cuerpo(req, max), frena); if (r) return json(res, r); }
 
   if (yo.id && /^\/api\/(juntos|jam)/.test(p)) { const r = await juntos.rutas(p, post, q, yo.id, max => cuerpo(req, max), frena); if (r) return json(res, r); }
+
+  if (yo.id && p.startsWith('/api/dj')) { const r = await dj.rutas(p, post, yo, max => cuerpo(req, max), frena); if (r) return json(res, r); }
 
   if (p.startsWith('/api/admin/')) {
     if (!yo.admin) throw D.error(403, 'Solo para el administrador');

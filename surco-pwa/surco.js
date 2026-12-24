@@ -471,7 +471,7 @@ const surco = (() => {
 
   return {
     ls, limpio, listSet, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
-    enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, sabe: x => (srv.sabe || []).includes(x), spotify: u => pide('/api/spotify?u=' + q(u)),
+    enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, djUrl: id => `${srv.base}/api/dj/audio/${id}.m4a?k=${srv.pase}`, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, sabe: x => (srv.sabe || []).includes(x), spotify: u => pide('/api/spotify?u=' + q(u)),
     VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },
     download, jobs: () => [...jobs.values()], ytSearch, ytFind, ytAlt, json, baja, blob, audioUrl, listo, conectado, addFiles, espacio, dataExport, dataImport,

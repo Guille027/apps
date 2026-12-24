@@ -34,7 +34,8 @@ document.addEventListener('load', e => { const i = e.target; if (i.tagName === '
 document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.s) { const t = document.createElement('div'); t.innerHTML = Arte.svg(i.dataset.s); i.replaceWith(t.firstChild); } }, true);
 
 /** Funda cuadrada: la foto y, si no hay, un dibujo que sale del nombre */
-const cover = (url, nombre, cls = '', dentro = '') => `<span class="cv ${cls}">${url ? foto(url, nombre || '?') : Arte.svg(nombre || '?')}${dentro}</span>`;
+const fundaDJ = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#EE5530"/><circle cx="50" cy="50" r="44" fill="none" stroke="#1A0F0D" stroke-width="1.500"/><path d="M50 22v20M50 58v20" stroke="#1A0F0D" stroke-width="0"/><text x="50" y="39" text-anchor="middle" font-size="25" fill="#1A0F0D" style="font-weight:880;font-stretch:75%">MODO</text><text x="50" y="82" text-anchor="middle" font-size="31" fill="#F7E7CE" style="font-weight:880;font-stretch:75%">DJ</text></svg>`;
+const cover = (url, nombre, cls = '', dentro = '') => `<span class="cv ${cls}">${url ? foto(url, nombre || '?') : nombre === 'Modo DJ' ? fundaDJ : Arte.svg(nombre || '?')}${dentro}</span>`;
 const cuadro = (ico, cls = '') => `<span class="cv icono ${cls}">${ic(ico)}</span>`;
 function mosaic(urls, nombre, cls = '') {
   const u = [...new Set(urls.filter(Boolean))];

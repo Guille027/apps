@@ -184,6 +184,10 @@ small, .menor { font-size: 14px; font-weight: 450; color: var(--t2); line-height
 .modo { color: oklch(.97 .01 var(--h) / .8); } .modo.on { color: var(--p); } .modo.on::after { content: ''; position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; }
 #extra { display: flex; justify-content: space-between; margin: 0 -8px; } #extra button { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0 6px; font-size: 12px; font-weight: 560; color: oklch(.97 .01 var(--h) / .8); transition: transform .25s var(--muelle), color .2s; } #extra button:active { transform: scale(.92); } #extra .on { color: var(--p); }
 
+/* con el DJ cambian dos botones, y mientras habla se lee lo que dice */
+#bOtro, #bPide, #djDice { display: none; } .enDJ #bChords, .enDJ #bJam { display: none; } .enDJ #bOtro, .enDJ #bPide { display: flex; } #now.habla #nowTxt, #now.habla #npAdd, #now.habla #npFav { display: none; } #now.habla:not(.conLetra) #djDice { display: block; flex: 1; min-height: 78px; font-size: 19px; font-weight: 620; line-height: 1.28; padding-right: 10px; text-wrap: pretty; animation: entra .4s var(--suave); }
+.ideas { display: flex; flex-wrap: wrap; gap: 9px; } .ideas button { min-height: 40px; padding: 8px 15px; border-radius: 20px; background: var(--s2); font-size: 15px; font-weight: 580; } .ideas button:active { background: var(--s3); } #modal .linea .env { background: var(--p); color: var(--ink); width: 54px; height: 54px; }
+
 /* la funda entera: sale al tocar la galleta */
 #funda { position: absolute; inset: 0; display: grid; place-items: center; opacity: 0; pointer-events: none; transform: translateX(-34%) rotate(-3deg) scale(.94); transition: opacity .22s, transform .5s var(--suave); } #funda > .cv { width: min(calc(100cqw - 48px), 92cqh); box-shadow: 0 14px 34px #0006; } #mesa { position: relative; } .gd { transition: transform .5s var(--suave), opacity .25s; } #now.conFunda #funda { opacity: 1; transform: none; pointer-events: auto; } #now.conFunda .gd { transform: translateX(34%) scale(.9); opacity: 0; pointer-events: none; }
 

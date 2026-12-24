@@ -155,6 +155,7 @@ function abre(q) {
 const TIEMPOS = [];   // cuánto han tardado en sonar las últimas (Ajustes → Velocidad)
 async function srcFor(q) {
   P.modo = null;
+  if (q.voz || q.dj) { const u = await DJ.audio(q).catch(() => null); if (u) { P.modo = 'DJ'; return u; } if (q.voz) return null; }
   if (q.path) { const b = await surco.blob(q.path).catch(() => null); if (b) { P.modo = 'Guardada'; const u = URL.createObjectURL(b); Lista.suena(u); return u; } }
   const v = videoSabido(q);
   if (v) { const b = await surco.cacheLee(v); if (b) { P.modo = 'Precargada'; const u = URL.createObjectURL(b); Lista.suena(u); return u; } }
@@ -216,12 +217,12 @@ async function load(autoplay) {
   const ya = Lista.usa(q); P.puesta = null;   // qué canción tiene puesta de verdad el reproductor
   if (ya) { P.modo = 'Precargada'; P.puesta = key; audio.src = ya; if (autoplay) audio.play().catch(() => {}); }   // sin esperar a nada
   else { audio.pause(); setPlayIcon('loading'); vigila(key); }
-  updateNow(); autoArm(); radioTopUp();
+  updateNow(); autoArm(); radioTopUp(); DJ.sigue();
   if (!ya) {
     const src = await srcFor(q);
     if (P.loadingKey !== key) return;
     if (!src) {
-      const con = surco.conectado();
+      const con = surco.conectado(); if (q.voz) return siguienteTrasFallo();
       if (!con) return sinServidor();
       toast(`No se ha encontrado «${q.song}»`); return siguienteTrasFallo();
     }
@@ -263,8 +264,9 @@ async function warmNext() {
   if (P.jam) return; const n = siguiente();
   if (!n || Lista.key === n.key || Lista.haciendo === n.key) return;
   Lista.haciendo = n.key;
-  Lyrics.fetch(n.artist, n.song, n.secs).catch(() => {});   // la letra también se deja lista
+  if (!n.voz) Lyrics.fetch(n.artist, n.song, n.secs).catch(() => {});   // la letra también se deja lista
   try {
+    const dj = n.voz || n.dj ? await DJ.audio(n).catch(() => null) : null; if (dj) { const r = await fetch(dj); if (r.ok) { const x = await r.blob(); if (Lista.haciendo === n.key) Lista.pon(n.key, x); } return; }
     let b = n.path ? await surco.blob(n.path) : null;
     if (!b && videoSabido(n)) b = await surco.cacheLee(n.video);
     if (!b) {
@@ -285,7 +287,7 @@ function next(auto) {
   if (!P.queue.length) return;
   if (P.jam && P.jam.pasa(1, auto)) return;
   P.dir = 1;
-  if (!auto && P.cur && P.puesta === P.cur.key && !P.logged && audio.currentTime > 2) P.salta = true;
+  if (!auto && P.cur && P.puesta === P.cur.key && !P.logged && audio.currentTime > 2) { P.salta = true; DJ.saltos++; }
   if (auto && P.repeat === 2) { audio.currentTime = 0; audio.play(); return; }
   if (P.pos + 1 < P.order.length) { P.pos++; load(true); }
   else if (P.radio && P.repeat !== 1) { P.radioWaiting = true; radioTopUp(); }
@@ -331,14 +333,15 @@ audio.addEventListener('timeupdate', () => {
     const t = audio.currentTime, d = t - (Esc.t ?? t); if (Esc.id !== idDe(P.cur)) { Esc.id = idDe(P.cur); Esc.ms = 0; } else if (d > 0 && d < 3) Esc.ms += d * 1000; Esc.t = t;
   }
   if (cargando && !audio.paused && audio.src !== SILENCIO && audio.readyState > 2) setPlayIcon();
-  updateTime();
+  updateTime(); DJ.subtitula();
   const q = P.cur;
-  if (q && !P.logged && P.puesta === q.key && audio.currentTime > 30) { P.logged = true; surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now(); if (!q.path && q.video && !CFG.ahorro && !surco.enCache(q.video)) surco.baja(q.video).then(b => surco.cacheGuarda(q.video, b)).catch(() => {}); }
+  if (q && !q.voz && !P.logged && P.puesta === q.key && audio.currentTime > 30) { P.logged = true; surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now(); if (!q.path && q.video && !CFG.ahorro && !surco.enCache(q.video)) surco.baja(q.video).then(b => surco.cacheGuarda(q.video, b)).catch(() => {}); }
   if (P.cur && !Lista.key && !Lista.haciendo && Math.floor(audio.currentTime) % 20 === 10) warmNext();
 });
 audio.addEventListener('error', async () => {
   const q = P.cur; if (!q || !audio.src || audio.src === SILENCIO || !audio.getAttribute('src')) return;
   if (P.jam) return void setTimeout(() => { if (P.jam) { P.jam.listo = false; P.puesta = null; P.jam.toma({ ...P.jam.s }); } }, 2500);
+  if (q.voz) return next(true); if (q.djOk) { q.dj = q.djOk = q.djP = null; P.tries--; }
   const key = q.key, t = audio.currentTime;
   P.tries++;
   if (q.path || P.tries > 3) { toast(`No se ha podido poner «${q.song}»`); return siguienteTrasFallo(); }
@@ -371,10 +374,10 @@ function updateNow() {
   raiz.classList.toggle('sonando', !!q); if (!q) return;
   $('#np').innerHTML = `<span class="anillo" id="anillo">${disquito(q.cover, q.song, true)}</span><span><b class="una">${esc(q.song)}</b><small class="una">${esc(P.nota || q.artist || 'Desconocido')}</small></span>`;
   pintaFav(); Ahora.disco(q);
-  const key = q.key; tinteDe(q.cover, q.song).then(t => { if (!P.cur || P.cur.key !== key || !t) return; P.tinte = t; tine($('#now'), t); if (hojaOn) tine(hojaOn, tinteAqui()); pintaTinte(); });
+  const key = q.key; (q.voz ? Promise.resolve(null) : tinteDe(q.cover, q.song)).then(t => { if (q.voz && P.cur?.key === key) { P.tinte = null; tine($('#now'), null); } if (!P.cur || P.cur.key !== key || !t) return; P.tinte = t; tine($('#now'), t); if (hojaOn) tine(hojaOn, tinteAqui()); pintaTinte(); });
   const nt = $('#nowTitle'); nt.textContent = q.song; nt.classList.toggle('largo', q.song.length > 26);
   $('#nowArtist').textContent = q.artist || 'Desconocido';
-  $('#nowFrom').textContent = P.label || 'Surco';
+  $('#nowFrom').textContent = P.label || 'Surco'; DJ.pinta(); DJ.subtitula();
   document.title = q.song + (q.artist ? ', ' + q.artist : '');
   if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: q.song, artist: q.artist, album: P.label, artwork: q.cover ? [{ src: q.cover.replace(/\/250x250-/, '/500x500-'), sizes: '500x500' }] : [{ src: 'icon-512.png', sizes: '512x512', type: 'image/png' }] });
   marcaSuena(); Now.songChanged();
@@ -428,7 +431,7 @@ async function radioTopUp() {
 }
 /** Al llegar a la última de una lista (sin «repetir»): luego vendrán parecidas a las de esa lista */
 async function autoArm() {
-  if (P.radio || P.jam || P.repeat !== 0 || !P.order.length || P.pos < P.order.length - 1) return;
+  if (P.radio || P.jam || P.source === 'dj' || P.repeat !== 0 || !P.order.length || P.pos < P.order.length - 1) return;
   P.radio = true; P.radioWaiting = false;
   P.radioSeen = new Set(P.queue.map(q => norm(q.song)));
   P.radioBusy = true;
@@ -453,7 +456,7 @@ function playRadio(s) { play([qFromSong(s)], 0, 'Parecidas a ' + s.song, null, {
 // la cola se guarda para seguir donde estabas al volver a abrir
 function guardaCola() {
   if (!P.cur || P.jam) return;
-  const d = Math.max(0, P.pos - 20), o = P.order.slice(d, d + 200);
+  const d = Math.max(0, P.pos - 20), o = P.order.slice(d, d + 200).filter((i, k) => !P.queue[i].voz || d + k === P.pos); if (P.cur.voz) return;
   surco.ls.set('cola', { q: o.map(i => { const { song, artist, cover, video, secs, id, temp } = P.queue[i]; return { song, artist, cover, video, secs, id, temp }; }), pos: P.pos - d, t: P.puesta === P.cur.key ? audio.currentTime : P.sigue || 0, label: P.label, source: P.source, ir: P.ir, radio: P.radio, repeat: P.repeat });
 }
 function recuperaCola() {

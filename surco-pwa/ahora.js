@@ -23,13 +23,13 @@ $('#np').onclick = () => openNow(true); $('#nowClose').onclick = () => openNow(f
 $('#mPlay').onclick = $('#bPlay').onclick = () => { toque(); toggle(); };
 $('#mNext').onclick = $('#bNext').onclick = () => { toque(); next(false); };
 $('#bPrev').onclick = () => { toque(); prev(); };
-$('#npFav').onclick = () => P.cur && alternaFav(P.cur);
-$('#npAdd').onclick = () => { const q = P.cur; if (!q) return; const it = q.id ? BY.get(q.id) : mia(q); it ? pickList(`Añadir «${q.song}»`, async l => { await surco.listAdd(l, [it.id]); toast(`Añadida a ${l}`); reload(); }, [it.id]) : saveSong(q); };
+$('#npFav').onclick = () => P.cur && !P.cur.voz && alternaFav(P.cur);
+$('#npAdd').onclick = () => { const q = P.cur; if (!q || q.voz) return; const it = q.id ? BY.get(q.id) : mia(q); it ? pickList(`Añadir «${q.song}»`, async l => { await surco.listAdd(l, [it.id]); toast(`Añadida a ${l}`); reload(); }, [it.id]) : saveSong(q); };
 $('#nowFrom').onclick = () => { if (P.ir) { openNow(false); router.go(P.ir.page, P.ir.arg); } };
 $('#nowArtist').onclick = e => { const l = artistas1(P.cur?.artist), va = n => { openNow(false); router.go('artistName', n); }; if (l.length > 1) menu(e, l.map(n => ({ label: n, icon: 'persona', run: () => va(n) })), 'Ver el artista'); else if (l[0]) va(l[0]); };
-$('#bMore').onclick = e => { const q = P.cur; if (!q) return; const it = q.id && BY.get(q.id); songMenu(e, it ? { it } : { s: q }, { sinCola: true }); };
+$('#bMore').onclick = e => { const q = P.cur; if (!q || q.voz) return; const it = q.id && BY.get(q.id); songMenu(e, it ? { it } : { s: q }, { sinCola: true }); };
 $('#bShuffle').onclick = () => {
-  toque(); if (P.jam && P.jam.modo('shuffle')) return;
+  toque(); if (P.jam && P.jam.modo('shuffle')) return; if (P.source === 'dj') return toast('Con el DJ el orden lo pone él');
   P.shuffle = !P.shuffle; if (!P.queue.length) return paintModes();
   const c = P.order[P.pos];
   if (P.shuffle) { P.order = shuffled(P.queue.map((_, i) => i), c); P.pos = 0; } else { P.order = P.queue.map((_, i) => i); P.pos = c; }

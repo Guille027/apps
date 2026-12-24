@@ -80,7 +80,7 @@ const Arte = (() => {
   const sello = i => `<svg viewBox="0 0 100 100" aria-hidden="true">${SELLO[i]()}</svg>`;
   /** La funda de las novedades: el día en que salieron, a lo grande */
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const fecha = (d, k) => { const p = PAL[k % PAL.length]; return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMinYMid slice" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${C(82, 16, 40, p[2])}${C(82, 16, 26, p[3])}${C(82, 16, 3, p[0])}<g transform="translate(8 0)"><text x="-3" y="76" font-size="74" letter-spacing="-2.600" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="0" y="90.500" font-size="12" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></g></svg>`; };
+  const fecha = (d, k) => { const p = PAL[k % PAL.length]; return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" overflow="visible" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${C(88, 2, 26, p[2])}${C(88, 2, 15, p[3])}${C(88, 2, 2.600, p[0])}<g transform="translate(8 0)"><text x="-3" y="76" font-size="74" letter-spacing="-2.600" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="0" y="90.500" font-size="12" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></g></svg>`; };
   /** Las losas de los géneros: un dibujo que dice algo de cada uno. Entra por la derecha; el nombre va abajo a la izquierda */
   const T = (d, col, w = 6, x = '') => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`, G = (t, x) => `<g transform="${t}">${x}</g>`;
   const GENERO = {
@@ -129,8 +129,8 @@ const Arte = (() => {
   /** Dibujos grandes de las tarjetas (170 × 104, recortados por la derecha) */
   const TARJETA = {
     disco: () => `<circle cx="158" cy="38" r="58" fill="#141110"/><g fill="none" stroke="#fff" stroke-opacity=".16"><circle cx="158" cy="38" r="50"/><circle cx="158" cy="38" r="42"/><circle cx="158" cy="38" r="34"/></g><circle cx="158" cy="38" r="25" fill="#F7E7CE"/><path d="M133 38a25 25 0 0 1 50 0z" fill="#F3B23C"/><circle cx="158" cy="38" r="3.600" fill="#141110"/>`,
-    corazon: () => `<path d="M144 92C108 68 104 45 104 38a20.500 20.500 0 0 1 40-7a20.500 20.500 0 0 1 40 7c0 7-4 30-40 54z" fill="#7A1E33" transform="rotate(-12 144 56)"/>`,
-    cascos: () => `<path d="M107 58V44c0-44 62-44 62 0v14" fill="none" stroke="#141110" stroke-width="8"/><rect x="98" y="40" width="18" height="34" rx="8.500" fill="#F7E7CE"/><rect x="160" y="40" width="18" height="34" rx="8.500" fill="#F7E7CE"/>`,
+    corazon: () => `<path d="M144 92C108 68 104 45 104 38a20.500 20.500 0 0 1 40-7a20.500 20.500 0 0 1 40 7c0 7-4 30-40 54z" fill="#7A1E33" transform="translate(11 -5) rotate(-12 144 56)"/>`,
+    cascos: () => `<g transform="translate(2 -9) scale(.96)"><path d="M107 58V44c0-44 62-44 62 0v14" fill="none" stroke="#141110" stroke-width="8"/><rect x="98" y="38" width="18" height="32" rx="8.500" fill="#F7E7CE"/><rect x="160" y="38" width="18" height="32" rx="8.500" fill="#F7E7CE"/></g>`,
     fusion: () => `<circle cx="126" cy="36" r="27" fill="#1C2743"/><circle cx="157" cy="36" r="27" fill="#EE5530"/><path d="M141.500 13.900a27 27 0 0 1 0 44.200a27 27 0 0 1 0-44.200z" fill="#7A1E33"/>`,
   };
   const tarjeta = k => `<svg viewBox="0 0 170 104" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${TARJETA[k]()}</svg>`;
@@ -140,8 +140,8 @@ const Arte = (() => {
 /** Color de una portada: tono (h) y viveza (k, de 0 a 1). Con eso salen todos los colores de la página (style.css). */
 const Tinte = (() => {
   const memo = new Map(), BASE = { h: 38, k: 1 }; let guardados = null;
-  const todos = () => guardados || (guardados = surco.ls.get('tintes', {}));
-  function guarda(url, t) { if (url.startsWith('data:') || url.startsWith('blob:')) return; const g = todos(); g[url] = [t.h, t.k]; const ks = Object.keys(g); if (ks.length > 900) for (const k of ks.slice(0, 300)) delete g[k]; clearTimeout(guarda.t); guarda.t = setTimeout(() => surco.ls.set('tintes', g), 1200); }
+  const todos = () => guardados || (guardados = surco.ls.get('tintes2', {}));
+  function guarda(url, t) { if (url.startsWith('data:') || url.startsWith('blob:')) return; const g = todos(); g[url] = [t.h, t.k]; const ks = Object.keys(g); if (ks.length > 900) for (const k of ks.slice(0, 300)) delete g[k]; clearTimeout(guarda.t); guarda.t = setTimeout(() => surco.ls.set('tintes2', g), 1200); }
   /** El color de una portada, si ya se ha mirado alguna vez */
   const sabe = url => { const t = url && todos()[url]; return t ? { h: t[0], k: t[1] } : null; };
   const lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
@@ -164,6 +164,8 @@ const Tinte = (() => {
       peso[b] += w; cuantos[b]++; cro[b] += C; vx[b] += w * Math.cos(h * Math.PI / 180); vy[b] += w * Math.sin(h * Math.PI / 180);
     }
     let mejor = 0, mv = -1; for (let b = 0; b < H; b++) { const v = peso[b] + 0.6 * (peso[(b + 1) % H] + peso[(b + H - 1) % H]); if (v > mv) { mv = v; mejor = b; } }
+    const marron = b => b * 360 / H >= 32 && b * 360 / H < 106;
+    if (marron(mejor)) { let o = -1, ov = mv * 0.2; for (let b = 0; b < H; b++) if (!marron(b) && !marron((b + 1) % H) && cuantos[b] > n * n * 0.03 && peso[b] + 0.6 * (peso[(b + 1) % H] + peso[(b + H - 1) % H]) > ov) { ov = peso[b] + 0.6 * (peso[(b + 1) % H] + peso[(b + H - 1) % H]); o = b; } if (o >= 0) mejor = o; }
     const g = [mejor, (mejor + 1) % H, (mejor + H - 1) % H], suma = a => g.reduce((s, b) => s + a[b], 0), N = suma(cuantos);
     if (!N) return { h: BASE.h, k: 0 };
     const h = arregla((Math.atan2(suma(vy), suma(vx)) * 180 / Math.PI + 360) % 360), C = suma(cro) / N, parte = N / (n * n);

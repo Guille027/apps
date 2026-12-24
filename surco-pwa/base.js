@@ -8,6 +8,8 @@ const ic = (n, f) => `<svg class="i" aria-hidden="true"><use href="#i-${n}${f ? 
 const norm = Lyrics.norm;
 const fmt = s => { if (!isFinite(s) || s <= 0) return '0:00'; s = Math.floor(s); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const larga = s => { s = Math.round(s / 60); return (s < 60 ? s + ' min' : Math.floor(s / 60) + ' h' + (s % 60 ? ' ' + (s % 60) + ' min' : '')).replace(/ /g, '\u00a0'); };
+/** 1.768.501 → 1,8 M de */
+const gente = n => n >= 1e6 ? (n / 1e6).toLocaleString('es-ES', { maximumFractionDigits: 1 }) + ' M de' : n >= 1e4 ? mil(Math.round(n / 1e3)) + ' mil' : mil(n);
 const mil = n => Number(n).toLocaleString('es-ES', { useGrouping: 'always' });
 const nc = n => mil(n) + (n === 1 ? '\u00a0canción' : '\u00a0canciones');
 /** Un nombre que no se parte entre dos líneas */

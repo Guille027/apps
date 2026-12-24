@@ -20,7 +20,7 @@ addEventListener('resize', horizonte); setTimeout(horizonte, 400);
 function openNow(on) {
   const n = $('#now'); n.style.transform = ''; if (on && !P.cur) return;
   n.classList.toggle('off', !on); raiz.classList.toggle('conNow', on);
-  if (on) { horizonte(); updateTime(); Now.songChanged(true); n.classList.toggle('pista1', !surco.ls.get('sabefunda', false)); }
+  if (on) { horizonte(); updateTime(); Now.songChanged(true); }
 }
 $('#np').onclick = () => openNow(true); $('#nowClose').onclick = () => openNow(false);
 $('#mPlay').onclick = $('#npPlay').onclick = $('#bPlay').onclick = () => { toque(); toggle(); };
@@ -31,7 +31,7 @@ $('#npVer').onclick = () => { if (!Now.doc?.lines?.length) return toast('Esta ca
 $('#npAdd').onclick = () => { const q = P.cur; if (!q || q.voz) return; toque(); const it = q.id ? BY.get(q.id) : mia(q); it ? enListas(it) : saveSong(q); };
 $('#nowFrom').onclick = () => { if (P.ir) { openNow(false); router.go(P.ir.page, P.ir.arg); } };
 $('#nowArtist').onclick = e => { const l = P.cur && !P.cur.voz ? artistas1(partes(P.cur).a) : [], va = n => { openNow(false); router.go('artistName', n); }; if (l.length > 1) menu(e, l.map(n => ({ label: n, icon: 'persona', run: () => va(n) })), 'Ver el artista'); else if (l[0]) va(l[0]); };
-$('#bMore').onclick = e => { const q = P.cur; if (!q || q.voz) return; const it = q.id && BY.get(q.id); songMenu(e, it ? { it } : { s: q }, { sinCola: true, extra: { label: $('#now').classList.contains('conFunda') ? 'Ver el tocadiscos' : 'Ver la portada', icon: $('#now').classList.contains('conFunda') ? 'disco' : 'portada', run: () => verFunda() } }); };
+$('#bMore').onclick = e => { const q = P.cur; if (!q || q.voz) return; const it = q.id && BY.get(q.id); songMenu(e, it ? { it } : { s: q }, { sinCola: true }); };
 $('#bShuffle').onclick = () => {
   toque(); if (P.jam && P.jam.modo('shuffle')) return; if (P.source === 'dj') return toast('Con el DJ el orden lo pone él');
   P.shuffle = !P.shuffle; if (!P.queue.length) return paintModes();
@@ -76,7 +76,8 @@ function paintModes() {
 })();
 
 /** Tocar el disco enseña la portada, y tocar la portada vuelve al disco */
-function verFunda(on = !$('#now').classList.contains('conFunda')) { $('#now').classList.toggle('conFunda', on); surco.ls.set('sabefunda', true); $('#now').classList.remove('pista1'); }
+function verFunda(on = !$('#now').classList.contains('conFunda')) { $('#now').classList.toggle('conFunda', on); $('#npCara').innerHTML = ic(on ? 'disco' : 'portada'); $('#npCara').setAttribute('aria-label', on ? 'Ver el tocadiscos' : 'Ver la portada'); }
+$('#npCara').onclick = () => { toque(); verFunda(); };
 // altavoces y auriculares: en iPhone sale el selector de siempre (AirPlay); en Android, el de Chromecast si hay alguno
 if (audio.webkitShowPlaybackTargetPicker) { $('#bAlt').classList.remove('hidden'); $('#bAlt').onclick = () => { toque(); audio.webkitShowPlaybackTargetPicker(); }; }
 else if (audio.remote && audio.remote.watchAvailability) { audio.remote.watchAvailability(si => $('#bAlt').classList.toggle('hidden', !si)).catch(() => {}); $('#bAlt').onclick = () => { toque(); audio.remote.prompt().catch(() => {}); }; }

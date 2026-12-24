@@ -32,14 +32,16 @@ function prepara(b) {
 }
 // ---------- una tanda entera ya mezclada: se encarga, se pregunta de vez en cuando y, cuando está, es un audio más
 function tanda(b) {
-  const cs = (Array.isArray(b.canciones) ? b.canciones : []).slice(0, 7).map(c => ({ k: String(c.k || '').slice(0, 80), video: VIDEO.test(c.video || '') ? c.video : null, song: String(c.song || '').slice(0, 200), artist: String(c.artist || '').slice(0, 200) })).filter(c => c.k); if (cs.length < 2) throw D.error(400, 'Hacen falta al menos dos canciones');
-  const texto = String(b.texto || '').replace(/[\u0000-\u001f<>{}\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 420), quien = +b.quien === 0 ? 0 : 1, id = crypto.createHash('sha256').update(JSON.stringify([cs.map(c => c.video || c.artist + '|' + c.song), texto, quien, !!b.sinOrden])).digest('hex').slice(0, 24); let h = hechos.get(id);
+  const cs = (Array.isArray(b.canciones) ? b.canciones : []).slice(0, 12).map(c => ({ k: String(c.k || '').slice(0, 80), video: VIDEO.test(c.video || '') ? c.video : null, song: String(c.song || '').slice(0, 200), artist: String(c.artist || '').slice(0, 200) })).filter(c => c.k); if (cs.length < 2) throw D.error(400, 'Hacen falta al menos dos canciones');
+  const texto = String(b.texto || '').replace(/[\u0000-\u001f<>{}\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 420), quien = +b.quien === 0 ? 0 : 1, cuantas = Math.max(2, Math.min(7, +b.cuantas || cs.length)), id = crypto.createHash('sha256').update(JSON.stringify([2, cs.map(c => c.video || c.artist + '|' + c.song), texto, quien, cuantas])).digest('hex').slice(0, 24); let h = hechos.get(id);
   if (!h) {
     h = { t: Date.now(), set: true, k: cs.map(c => c.k) }; hechos.set(id, h); const wav = path.join(CAJA, id + '.wav'), tmp = path.join(CAJA, id + '.tmp');
     h.p = (async () => {
+      // se piden más de las que hacen falta para poder elegir las que casan; por las que tarden no se espera
+      let listas = 0; const basta = cs.length > cuantas ? cuantas + 3 : 99, todas = cs.map(async c => { try { c.video = c.video || await yt.find(c.song, c.artist); const f = await audio.archivo(c.video, true); if (fs.statSync(f).size <= 16e6) { c.file = f; listas++; } } catch {} });
       const [voz] = await Promise.all([texto && V.hay() ? V.habla(texto, quien).then(v => { fs.writeFileSync(wav, v.wav); return { file: wav, filtro: LIMPIA }; }).catch(() => null) : null,
-        ...cs.map(async c => { try { c.video = c.video || await yt.find(c.song, c.artist); c.file = await audio.archivo(c.video, true); if (fs.statSync(c.file).size > 16e6) c.file = null; } catch { c.file = null; } })]);
-      const r = await X.mezcla({ canciones: cs.filter(c => c.file).map(c => ({ k: c.k, file: c.file })), voz: cs[0].file ? voz : null, sinOrden: !!b.sinOrden, sale: tmp }); fs.renameSync(tmp, path.join(CAJA, id + '.m4a')); h.r = { id, secs: r.secs, marcas: r.marcas, habla: r.habla, desde: r.desde, videos: Object.fromEntries(cs.filter(c => c.video).map(c => [c.k, c.video])) };
+        Promise.race([Promise.all(todas), (async () => { await todas[0]; const t = Date.now(); while (listas < basta && (listas < cuantas || Date.now() - t < 12000)) await new Promise(r => setTimeout(r, 300)); })()])]);
+      const r = await X.mezcla({ canciones: cs.filter(c => c.file).map(c => ({ k: c.k, file: c.file })), voz: cs[0].file ? voz : null, cuantas, sale: tmp }); fs.renameSync(tmp, path.join(CAJA, id + '.m4a')); h.r = { id, secs: r.secs, marcas: r.marcas, habla: r.habla, desde: r.desde, videos: Object.fromEntries(cs.filter(c => c.video).map(c => [c.k, c.video])) };
     })().catch(e => { console.error('DJ, tanda: ' + e.message); h.mal = true; setTimeout(() => { if (hechos.get(id) === h) hechos.delete(id); }, 60000).unref(); }).finally(() => { fs.rmSync(wav, { force: true }); fs.rmSync(tmp, { force: true }); });
   }
   h.t = Date.now(); return h.r || { id, falta: true };

@@ -38,17 +38,17 @@ async function client(video, c) {
   if (!visitor && o.responseContext && o.responseContext.visitorData) visitor = o.responseContext.visitorData;
   const ps = o.playabilityStatus, sd = o.streamingData;
   if (!ps || ps.status !== 'OK' || !sd) throw new Error(name + ' no');
-  let best = null, rate = -1;
+  let best = null, rate = -1, fmt = 0;
   for (const f of sd.adaptiveFormats || []) {
     if (!String(f.mimeType || '').startsWith('audio/mp4') || !f.url) continue;
-    if ((f.bitrate || 0) > rate) { rate = f.bitrate || 0; best = f.url; }
+    if ((f.bitrate || 0) > rate) { rate = f.bitrate || 0; best = f.url; fmt = f.itag; }
   }
   if (!best) throw new Error(name + ' sin audio');
   // se comprueba que el enlace deja leer; lo leído ya es el principio de la canción
   const t = await withTimeout(fetch(best, { headers: { 'User-Agent': ua, Range: 'bytes=0-262143' } }), 6000);
   if (t.status !== 206) { try { await t.body.cancel(); } catch {} throw new Error(name + ' ' + t.status); }
   const cab = Buffer.from(await t.arrayBuffer()), total = +String(t.headers.get('content-range') || '').split('/').pop() || 0;
-  return { url: best, ua, at: Date.now(), via: name, cab, total };
+  return { url: best, ua, at: Date.now(), via: name, fmt, cab, total };
 }
 
 function ytdlpPath() { return process.env.SURCO_YTDLP || 'yt-dlp'; }
@@ -86,8 +86,10 @@ async function link(video, fresh = false) {
   if (inflight.has(video)) return inflight.get(video);
   const p = (async () => {
     const tries = CLIENTS.filter(cl => !(bad.has(video) && cl[0] === 'ANDROID_VR')).map(cl => client(video, cl));
-    tries.push(new Promise(r => setTimeout(r, 2500)).then(() => ytdlpLink(video)));   // respaldo
-    const got = await any(tries);
+    let ya = false; tries.push(new Promise(r => setTimeout(r, 2500)).then(() => { if (ya) throw new Error('no hace falta'); return ytdlpLink(video); }));   // respaldo
+    const got = await any(tries); ya = true;
+    // los demás enlaces que vayan llegando se guardan: si este se corta a mitad, se sigue con otro sin empezar de nuevo
+    got.mas = []; tries.forEach(p => p.then(l => { if (l !== got) { l.cab = null; got.mas.push(l); } }, () => {}));
     cache.set(video, got);
     return got;
   })();
@@ -95,6 +97,8 @@ async function link(video, fresh = false) {
   try { return await p; } finally { inflight.delete(video); }
 }
 
+/** Este es el enlace que ha llegado hasta el final */
+function usa(video, l) { cache.set(video, { ...l, cab: null, mas: [] }); }
 function forget(video) { bad.add(video); cache.delete(video); }
 
 function text(x) {
@@ -181,9 +185,10 @@ function ytdlp(video, dest) {
   return new Promise((res, rej) => {
     const { spawn } = require('child_process');
     const p = spawn(ytdlpPath(), [...ytdlpArgsBase(), '-f', 'bestaudio[ext=m4a]/bestaudio', '--max-filesize', '250M', '-o', dest, 'https://www.youtube.com/watch?v=' + video], { env: ytdlpEnv(), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
+    const t = setTimeout(() => p.kill('SIGKILL'), 150000); p.on('close', () => clearTimeout(t));
     let err = ''; p.stderr.on('data', d => { err = (err + d).slice(-2000); });
     p.on('close', c => c === 0 && fs.existsSync(dest) ? res(dest) : rej(new Error('yt-dlp: ' + (err.split('\n').find(l => l.startsWith('ERROR')) || 'código ' + c).slice(0, 220))));
     p.on('error', rej);
   });
 }
-module.exports = { ytdlp, link, forget, search, find, alternative, MAX_BYTES, videoInfo, WEB_UA };
+module.exports = { ytdlp, ytdlpLink, usa, link, forget, search, find, alternative, MAX_BYTES, videoInfo, WEB_UA };

@@ -1,11 +1,10 @@
 // Modo DJ: mezcla de verdad. Oye cada canción (pulso, compás, frases, tono y energía), decide en qué orden y por dónde se pasa de una a otra,
-// y saca un solo audio con todo ya mezclado, así suena seguido también con la pantalla bloqueada. Va en un hilo aparte para no frenar al servidor.
+// y saca un solo audio con todo ya mezclado, así suena seguido también con la pantalla bloqueada. Va en un proceso aparte para no frenar al servidor.
 //
 // Las reglas son las de cabina: de entre las que hay se cogen las que casan en pulso y en tono; se cambia en el principio de una frase; los golpes van
 // clavados y el tempo pasa poco a poco del de una al de la otra; nunca dos bajos ni dos voces a la vez (se separa el ritmo del resto y se mezcla con eso);
 // y si el pulso está lejos, no se fuerza: bucle que se va acortando hasta el tempo de la otra, subida, y entra de golpe en su mejor parte.
-const { Worker, isMainThread, parentPort } = require('worker_threads');
-const { spawn } = require('child_process');
+const os = require('os'), { spawn, fork } = require('child_process');
 const FS = 44100;
 
 // ============================================================ sacar el sonido de un archivo
@@ -92,10 +91,10 @@ const TOPE = 0.15, late = a => a.pulso > 1.7, clava = a => late(a) && a.claro > 
 const energia = a => media(a.g) * 0.4 + media(a.e) * 0.2 + Math.min(1.5, a.bpm / 120) * 0.4;
 function coste(a, b) { const { salto, k } = razon(a.per, b.per), t = salto * 100, casa = salto <= TOPE && clava(a) && clava(b); return (casa ? t * 0.35 : 9 + Math.min(t, 40) * 0.08) + (k === 1 ? 0 : 1.5) + Math.min(tonoLejos(a, b), 5) * (casa ? 1.5 : 0.4) + Math.abs(energia(a) - energia(b)) * 3 + (late(a) && late(b) ? 0 : 4); }
 /** La primera se queda (es la que se presenta); de las demás se cogen las que mejor enlacen, en su mejor orden */
-function ordena(as, n = as.length) {
+function ordena(as, n = as.length, fija = 1) {
   n = Math.min(n, as.length); const C = as.map(a => as.map(b => coste(a, b))); let m = 1e9, out = as.slice(0, n).map((_, i) => i);
   const prueba = (l, c) => { if (c >= m) return; if (l.length === n) { m = c; out = l; return; } const u = l[l.length - 1]; as.map((_, i) => i).filter(i => !l.includes(i)).sort((x, y) => C[u][x] - C[u][y]).slice(0, 7).forEach(i => prueba([...l, i], c + C[u][i])); };
-  prueba([0], 0); return out;
+  prueba(fija > 1 && as.length > 1 ? [0, 1] : [0], 0); return out;
 }
 /** Por dónde entra: el primer compás con música, y el compás en el que arranca de verdad (la voz, el ritmo) */
 function entrada(a) {
@@ -174,17 +173,19 @@ function sube(n) { const r = corta(corta(ruido(n), p => 300 * Math.pow(22, p), f
 const oidas = new Map();   // lo que ya se ha oído no se vuelve a analizar
 async function oye(file) { let a = oidas.get(file); if (!a) { a = analiza(await pcm(file, 11025, 1), 11025); oidas.set(file, a); if (oidas.size > 250) oidas.delete(oidas.keys().next().value); } return a; }
 
-async function monta({ canciones, voz, sale, cuantas }, avisa) {
+async function monta({ canciones, voz, sale, cuantas, puente, fija }, avisa) {
   // 1. oírlas todas y quedarse con las que casan
   const as = []; for (const c of canciones) { try { as.push({ ...await oye(c.file), c }); } catch (e) { avisa({ mal: c.k, error: e.message }); } } if (as.length < 2) throw new Error('no hay bastantes canciones');
-  const S = ordena(as, cuantas || as.length).map(i => as[i]);
+  const S = ordena(as, cuantas || as.length, fija === 2 && as[1].c.k === canciones[1].k ? 2 : 1).map(i => as[i]);
   // 2. decidir los enlaces
-  const en = []; let desde = S[0].ini; for (let i = 0; i < S.length - 1; i++) { const x = enlace(S[i], S[i + 1], desde, en.map(e => e.tipo)); en.push(x); desde = x.desde; }
+  const ini0 = puente && S[0].c.k === canciones[0].k ? Math.max(S[0].ini, Math.min(+puente.en || 0, S[0].fin - 45)) : S[0].ini; if (puente && (S[0].c.k !== canciones[0].k || +puente.en > S[0].fin - 45)) throw new Error('la de antes ya no da para enlazar');
+  const en = []; let desde = ini0; for (let i = 0; i < S.length - 1; i++) { const x = enlace(S[i], S[i + 1], desde, en.map(e => e.tipo)); en.push(x); desde = x.desde; }
   if (voz && S[0].c.k !== canciones[0].k) voz = null;   // presentaba otra
   // 3. mezclar, escribiendo sobre la marcha
-  const enc = spawn('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-f', 's16le', '-ar', String(FS), '-ac', '2', '-i', '-', '-c:a', 'aac', '-aac_coder', 'fast', '-b:a', '160k', '-movflags', '+faststart', '-f', 'mp4', sale], { windowsHide: true }), fin = new Promise((s, x) => { enc.on('error', x); let t = ''; enc.stderr.on('data', d => { t += d; }); enc.on('close', c => c ? x(new Error('ffmpeg: ' + t.slice(0, 200))) : s()); }); enc.stdin.on('error', () => {}); enc.setMaxListeners(0); fin.catch(() => {});
+  const enc = spawn('ffmpeg', ['-nostdin', '-v', 'error', '-y', '-f', 's16le', '-ar', String(FS), '-ac', '2', '-i', '-', '-c:a', 'aac', '-aac_coder', 'fast', '-b:a', '128k', '-movflags', '+faststart', '-f', 'mp4', sale], { windowsHide: true }), fin = new Promise((s, x) => { enc.on('error', x); let t = ''; enc.stderr.on('data', d => { t += d; }); enc.on('close', c => c ? x(new Error('ffmpeg: ' + t.slice(0, 200))) : s()); }); enc.stdin.on('error', () => {}); enc.setMaxListeners(0); fin.catch(() => {});
   let escrito = 0; const vozP = voz ? await pcm(voz.file, FS, 1, voz.filtro) : null; let vozEn = 0;
-  if (vozP) { const e = entrada(S[0]), g = compas(S[0], e.golpe) - S[0].ini, d = vozP.length / FS; vozEn = Math.round(FS * (g > d + 1 && g < d + 9 ? g - d - 0.25 : 0.9)); }   // si la intro da para ello, acaba de hablar justo cuando entra la canción
+  if (vozP && puente) vozEn = 1e15;   // se sabe cuando entra la segunda
+  else if (vozP) { const e = entrada(S[0]), g = compas(S[0], e.golpe) - S[0].ini, d = vozP.length / FS; vozEn = Math.round(FS * (g > d + 1 && g < d + 9 ? g - d - 0.25 : 0.9)); }   // si la intro da para ello, acaba de hablar justo cuando entra la canción
   const echa = async x => {
     const n = x.length, b = new Int16Array(n);
     for (let i = 0; i < n; i++) { let v = x[i]; if (vozP) { const t = escrito + (i >> 1), k = t - vozEn; const baja = 1 - 0.76 * rampa(k, -0.5 * FS, 0) * (1 - rampa(k, vozP.length - 0.1 * FS, vozP.length + 1.2 * FS)); if (baja < 1) v *= baja; if (k >= 0 && k < vozP.length) v += vozP[k] * 1.02; } v /= 32768; if (v > 0.7 || v < -0.7) { const s = Math.sign(v); v = s * (0.7 + 0.2 * Math.tanh((Math.abs(v) - 0.7) / 0.2)); } b[i] = v * 32767; }
@@ -192,7 +193,7 @@ async function monta({ canciones, voz, sale, cuantas }, avisa) {
   };
   const directo = async (x, a, z, gan) => { for (let p = a; p < z; p += FS * 4) { const t = trozo(x, p, Math.min(FS * 4, z - p)); for (let i = 0; i < t.length; i++) t[i] *= gan; await echa(t); } };
   const vref = mediana(S.map(s => s.vol)), gan = s => Math.max(0.5, Math.min(1.7, vref / s.vol)) * 0.84, marcas = [], seg = () => escrito / FS;
-  let A = await pcm(S[0].c.file, FS, 2), pos = Math.round(S[0].ini * FS); marcas.push({ k: S[0].c.k, t: 0, limpio: 0, off: S[0].ini, tipo: null });
+  let A = await pcm(S[0].c.file, FS, 2), pos = Math.round(ini0 * FS); marcas.push({ k: S[0].c.k, t: 0, limpio: 0, off: ini0, tipo: null });
   for (let i = 0; i < S.length; i++) {
     const a = S[i], gA = gan(a), x = en[i], m = marcas[i];
     if (!x) {   // la última: se sale en su sitio, bajando
@@ -229,22 +230,29 @@ async function monta({ canciones, voz, sale, cuantas }, avisa) {
       await echa(W); const td = seg(); let fs_ = 0; for (let h = 0; h < nd; h++) { const t = h / FS; fs_ += 2 * Math.PI * (38 + 42 * Math.exp(-t * 9)) / FS; const bom = Math.sin(fs_) * 32768 * 0.2 * Math.exp(-t * 4.5); for (let c = 0; c < 2; c++) Bt[h * 2 + c] = gB * Bt[h * 2 + c] * Math.min(1, (h + 1) / 60) + bom + (pl[h * 2 + c] || 0) * 0.09 * Math.exp(-t * 5); } await echa(Bt); pos = e + nd;
       marcas.push({ k: b.c.k, t: td, limpio: td, off: e / FS, salto: Math.max(0, t0 - 4 * pa), tipo: x.tipo, bpm });
     }
-    A = P;
+    A = P; if (vozP && puente && !i) vozEn = escrito + Math.round(FS * 0.6);
   }
   enc.stdin.end(); await fin; const d = y => Math.round(y * 1000) / 1000;
-  return { secs: d(escrito / FS), marcas: marcas.map(m => ({ k: m.k, t: d(m.t), limpio: d(m.limpio), salto: d(m.salto ?? m.t), off: d(m.off), sale: d(m.sale), fin: d(m.fin), tipo: m.tipo, bpm: m.bpm, tono: m.tono })), habla: vozP ? d((vozEn + vozP.length) / FS) : 0, desde: vozP ? d(vozEn / FS) : 0 };
+  return { secs: d(escrito / FS), marcas: marcas.map(m => ({ k: m.k, t: d(m.t), limpio: d(m.limpio), salto: d(m.salto ?? m.t), off: d(m.off), sale: d(m.sale), fin: d(m.fin), tipo: m.tipo, bpm: m.bpm, tono: m.tono })), habla: vozP ? d((vozEn + vozP.length) / FS) : 0, desde: vozP ? d(vozEn / FS) : 0, puente: !!puente };
 }
 
-if (!isMainThread && require('worker_threads').workerData?.djmezcla) {
-  parentPort.on('message', async t => { const malas = []; try { const r = await monta(t, x => malas.push(x)); parentPort.postMessage({ n: t.n, r, malas }); } catch (e) { parentPort.postMessage({ n: t.n, error: e.message, malas }); } });
+if (process.env.SURCO_MEZCLA && require.main === module) {
+  process.on('disconnect', () => process.exit(0));
+  process.on('message', async t => { const malas = []; try { const r = await monta(t, x => malas.push(x)); process.send({ n: t.n, r, malas }); } catch (e) { process.send({ n: t.n, error: e.message, malas }); } });
 }
-// ============================================================ desde el servidor: un encargo detrás de otro
-let hilo = null, nT = 0, quieto = null; const esp = new Map(); let cola = Promise.resolve();
+// ============================================================ desde el servidor: un encargo detrás de otro, en un proceso con poca prioridad para que no frene a lo que está sonando
+let hijo = null, nT = 0, quieto = null; const esp = new Map(); let cola = Promise.resolve();
+function arranca() {
+  hijo = fork(__filename, [], { env: { ...process.env, SURCO_MEZCLA: '1' }, windowsHide: true, execArgv: ['--max-old-space-size=512'] }); const h = hijo;
+  try { os.setPriority(h.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
+  h.on('message', m => { const e = esp.get(m.n); if (!e) return; esp.delete(m.n); m.error ? e.x(new Error(m.error)) : e.s({ ...m.r, malas: m.malas }); });
+  const cae = () => { if (hijo === h) hijo = null; for (const q of esp.values()) q.x(new Error('la mezcla se ha parado')); esp.clear(); }; h.on('error', cae); h.on('exit', cae); h.unref(); h.channel?.unref();
+}
 function mezcla(t) {
   const p = cola.then(() => new Promise((s, x) => {
-    clearTimeout(quieto); if (!hilo) { hilo = new Worker(__filename, { workerData: { djmezcla: 1 }, resourceLimits: { maxOldGenerationSizeMb: 512 } }); hilo.on('message', m => { const e = esp.get(m.n); if (!e) return; esp.delete(m.n); m.error ? e.x(new Error(m.error)) : e.s({ ...m.r, malas: m.malas }); }); const cae = e => { hilo = null; for (const q of esp.values()) q.x(e instanceof Error ? e : new Error('el hilo se ha cerrado')); esp.clear(); }; hilo.on('error', cae); hilo.on('exit', () => cae()); hilo.unref(); }
-    const n = ++nT; esp.set(n, { s, x }); hilo.postMessage({ ...t, n });
-  })).finally(() => { quieto = setTimeout(() => { if (hilo && !esp.size) { hilo.terminate(); hilo = null; } }, 60000); quieto.unref(); });
+    clearTimeout(quieto); if (!hijo) arranca(); const n = ++nT, tope = setTimeout(() => { if (hijo) hijo.kill(); }, 240000); const fin = f => v => { clearTimeout(tope); f(v); };
+    hijo.channel?.ref(); esp.set(n, { s: fin(s), x: fin(x) }); hijo.send({ ...t, n });
+  })).finally(() => { if (hijo && !esp.size) hijo.channel?.unref(); quieto = setTimeout(() => { if (hijo && !esp.size) { hijo.kill(); hijo = null; } }, 90000); quieto.unref(); });
   cola = p.catch(() => {}); return p;
 }
-module.exports = { mezcla, cierra: () => { if (hilo) hilo.terminate(); hilo = null; }, analiza, enlace, ordena, entrada, salida, pcm, compas, razon, monta, late, tonoLejos, golpeEn, separa };
+module.exports = { mezcla, cierra: () => { if (hijo) hijo.kill(); hijo = null; }, analiza, enlace, ordena, entrada, salida, pcm, compas, razon, monta, late, tonoLejos, golpeEn, separa };

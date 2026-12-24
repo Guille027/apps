@@ -39,40 +39,52 @@ function indice(b) {
   return null;
 }
 
-/** Baja el original escribiéndolo poco a poco, para poder servirlo a la vez */
+const pideTrozo = async (l, a, b, ms) => {
+  const r = await fetch(l.url, { headers: { 'User-Agent': l.ua, Range: `bytes=${a}-${b}` }, signal: AbortSignal.timeout(ms) });
+  if (r.status !== 206) { try { await r.body.cancel(); } catch {} throw new Error('http ' + r.status); }
+  const d = Buffer.from(await r.arrayBuffer()); if (d.length !== b - a + 1) throw new Error('trozo cortado');
+  return [d, +String(r.headers.get('content-range') || '').split('/').pop() || 0];
+};
+/** Baja el original escribiéndolo poco a poco, para poder servirlo a la vez.
+ *  YouTube a veces deja leer el principio y corta el resto: en cuanto un enlace falla, se sigue por donde iba con otro de la misma canción. */
 async function bajar(video, c) {
-  const l = await yt.link(video);
-  let cab = l.cab, total = l.total; l.cab = null;
+  let l = await yt.link(video), cab = l.cab, total = l.total; const usados = new Set([l]); l.cab = null;
   if (!cab) {   // enlace guardado de antes o de yt-dlp
-    const r = await fetch(l.url, { headers: { 'User-Agent': l.ua, Range: 'bytes=0-262143' }, signal: AbortSignal.timeout(15000) });
-    if (r.status !== 206) { yt.forget(video); throw new Error('http ' + r.status); }
-    total = +String(r.headers.get('content-range') || '').split('/').pop() || 0; cab = Buffer.from(await r.arrayBuffer());
+    try { [cab, total] = await pideTrozo(l, 0, 262143, 8000); } catch (e) { yt.forget(video); l = await yt.link(video, true); usados.add(l); cab = l.cab; total = l.total; l.cab = null; if (!cab) [cab, total] = await pideTrozo(l, 0, 262143, 10000); }
   }
   if (!(total > 1000)) throw new Error('sin tamaño');
   if (total > yt.MAX_BYTES) throw Object.assign(new Error('demasiado largo'), { fatal: true });
+  const primero = l; let cambio = null, cambios = 0;
+  /** Otro enlace del mismo archivo (mismo tamaño): los que ya contestaron, y si no quedan, yt-dlp */
+  const otro = malo => {
+    if (l !== malo) return l; if (cambio) return cambio;
+    return cambio = (async () => {
+      if (++cambios > 5) throw new Error('ningún enlace llega al final');
+      for (let k = 0; k < 8; k++) { const o = (primero.mas || []).find(x => !usados.has(x) && x.total === total); if (o) { usados.add(o); return l = o; } if (k < 7 && (primero.mas || []).length < 3) await espera(250); else break; }
+      const o = await yt.ytdlpLink(video); usados.add(o); const [, t] = await pideTrozo(o, 0, 1023, 8000); if (t !== total) throw new Error('es otro archivo'); return l = o;
+    })().finally(() => { cambio = null; });
+  };
   const fh = await fs.promises.open(c.file, 'w');
   try {
     await fh.write(cab, 0, cab.length, 0);
     c.total = total; c.n = cab.length; c.hls = indice(cab); avisa(c); c.listaCab();
-    const TROZO = 1_000_000; let sig = c.n, fallos = 0;
+    const TROZO = 600_000; let sig = c.n, roto = null;
     const listos = new Map();
-    // tres trozos a la vez; se da por escrito lo que va seguido
-    await Promise.all([0, 1, 2].map(async () => {
-      while (sig < total) {
+    // cuatro trozos a la vez; se da por escrito lo que va seguido
+    await Promise.all([0, 1, 2, 3].map(async () => {
+      while (sig < total && !roto) {
         const a = sig, b = Math.min(a + TROZO, total) - 1; sig = b + 1;
-        for (;;) {
-          try {
-            const r = await fetch(l.url, { headers: { 'User-Agent': l.ua, Range: `bytes=${a}-${b}` }, signal: AbortSignal.timeout(30000) });
-            if (r.status !== 206) throw new Error('http ' + r.status);
-            const d = Buffer.from(await r.arrayBuffer()); if (d.length !== b - a + 1) throw new Error('trozo cortado');
-            await fh.write(d, 0, d.length, a); listos.set(a, b + 1); break;
-          } catch (e) { if (++fallos > 6) throw e; await espera(400 * fallos); }
+        for (let k = 0; ; k++) {
+          const este = l;
+          try { const [d] = await pideTrozo(este, a, b, [3500, 6000][k] || 12000); await fh.write(d, 0, d.length, a); listos.set(a, b + 1); break; }
+          catch (e) { if (roto || k > 7) { roto = roto || e; throw e; } try { await otro(este); } catch (x) { roto = x; throw x; } }
         }
         while (listos.has(c.n)) { const x = listos.get(c.n); listos.delete(c.n); c.n = x; }
         avisa(c);
       }
     }));
   } finally { await fh.close(); }
+  if (l !== primero) yt.usa(video, l);
 }
 
 async function hacer(video, final, c) {

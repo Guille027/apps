@@ -75,7 +75,7 @@ async function rutas(req, res) {
     res.setHeader('Access-Control-Max-Age', '86400');
   }
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam', 'jam2', 'dj', 'djmezcla', 'djelige'], t: Date.now() });
+  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam', 'jam2', 'dj', 'djmezcla', 'djelige', 'djpuente'], t: Date.now() });
 
   const ip = ipDe(req);
   if (p.startsWith('/api/audio/') && ['GET', 'HEAD'].includes(req.method)) {

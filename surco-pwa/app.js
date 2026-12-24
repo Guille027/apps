@@ -162,6 +162,34 @@ const Lista = {
   usa(q, set = null) { if ((!set && this.key !== q.key) || !this.url || this.set !== set) return null; const u = this.url; this.key = this.url = null; this.suena(u); return u; },
   suena(u) { const v = this.vieja; this.vieja = u; if (v && v !== u) setTimeout(() => URL.revokeObjectURL(v), 5000); },
 };
+/** Lo que suena manda: bajar cosas por si acaso espera a que la canción de ahora vaya sobrada */
+const holgada = () => { if (cargando) return false; if (audio.paused || !audio.src || !/^https?:/.test(audio.src)) return true; const b = audio.buffered, t = audio.currentTime; for (let i = 0; i < b.length; i++) if (b.start(i) <= t + 0.5 && b.end(i) >= Math.min(t + 25, (audio.duration || 1e9) - 1)) return true; return seguida > 5; };   // Safari no siempre dice cuánto lleva guardado: si lleva un rato sin pararse, vale
+let seguida = 0;
+async function aHueco(vale = () => true) { for (let k = 0; k < 240; k++) { if (!vale()) return false; if (holgada()) return true; await sleep(500); } return vale(); }
+/** Copia entera de lo que está sonando desde el servidor: si la conexión falla a mitad, se sigue desde ella sin parar */
+const Copia = {
+  key: null, blob: null, haciendo: null,
+  async haz() {
+    const q = P.cur; if (!q || q.voz || P.tramo || P.jam || CFG.ahorro || !/^https?:/.test(audio.src) || P.puesta !== q.key || !q.video || this.key === q.key || this.haciendo === q.key) return; this.haciendo = q.key;
+    try { if (!await aHueco(() => P.puesta === q.key)) return; const b = await surco.baja(q.video); if (P.puesta === q.key) { this.key = q.key; this.blob = b; } if (!q.path && !surco.enCache(q.video)) surco.cacheGuarda(q.video, b); } catch {} finally { if (this.haciendo === q.key) this.haciendo = null; }
+  },
+  /** Se ha quedado parada: con la copia, al momento; si no, se vuelve a pedir desde el mismo segundo */
+  rescata(duro) {
+    const q = P.cur; if (!q || P.jam || q.voz || P.puesta !== q.key || !/^https?:/.test(audio.src)) return false; const t = audio.currentTime;
+    if (P.tramo) { if (!duro) return false; const T = P.tramo; abreTramo(q, T.set, T.i, Math.max(t, T.en), true, true); return true; }
+    if (this.key === q.key) { const u = URL.createObjectURL(this.blob); Lista.suena(u); P.sigue = t; P.modo = 'Copia'; audio.src = u; audio.play().catch(() => {}); return true; }
+    if (!duro || !q.video || !surco.conectado()) return false; P.sigue = t; P.modo = 'Del servidor'; audio.src = surco.audioUrl(q.video) + '&r=' + Date.now() % 1e5; audio.play().catch(() => {}); return true;
+  },
+};
+/** Cada poco se mira si avanza de verdad (el navegador no siempre avisa de que se ha parado) */
+const Pulso = { t: 0, key: null, quieta: 0, n: 0, antes: 0 };
+setInterval(() => {
+  const p = Pulso, ya = Date.now(), d = Math.min(1500, ya - p.antes) / 1000, t = audio.currentTime; p.antes = ya;
+  if (audio.paused || !P.cur || P.puesta !== P.cur.key || p.key !== P.puesta) { p.key = P.puesta; p.t = t; p.quieta = p.n = seguida = 0; return; }
+  if (t !== p.t) { p.t = t; seguida += d; if (p.quieta) { p.quieta = 0; if (seguida > 3) p.n = 0; } return; }
+  p.quieta += d; seguida = 0; if (t < 0.5) return;   // aún no ha arrancado: de eso se ocupa vigila()
+  if (p.quieta > 1.1 && !p.n && Copia.key === p.key) { p.n = 1; Copia.rescata(false); } else if (p.quieta > 5 && p.n < 4) { p.n++; p.quieta = 0; Copia.rescata(true); }
+}, 300);
 const claveDe = q => norm(q.artist) + '|' + norm(q.song);
 const VID = surco.ls.get('vids', {});   // canción → vídeo ya encontrado
 function apuntaVideo(q, v) {
@@ -212,7 +240,7 @@ async function calienta(qs, traer = 3) {
     const ids = await surco.calentar(lista, true);
     lista.forEach((q, i) => { if (ids[i]) apuntaVideo(q, ids[i]); });
     for (const q of lista.slice(0, traer)) {
-      if (n !== Cal.n) return;   // ya estás mirando otra cosa
+      if (!await aHueco(() => n === Cal.n)) return;   // ya estás mirando otra cosa
       if (q.video && !surco.enCache(q.video)) { try { await surco.cacheGuarda(q.video, await surco.baja(q.video)); } catch {} }
     }
   } catch { lista.forEach(q => Cal.hechas.delete(claveDe(q))); }
@@ -240,6 +268,11 @@ async function buscaVideos() {
   try { const ids = await surco.calentar(f, false); f.forEach((it, i) => { if (ids[i]) apuntaVideo({ ...it, id: it.id, video: null }, ids[i]); else buscaVideos.no.add(it.id); }); } catch {}
 }
 buscaVideos.no = new Set(); setInterval(buscaVideos, 12000);
+/** Lo que más pones se va dejando preparado en el servidor, poco a poco y solo con la app abierta: así arranca al momento */
+setInterval(async () => {
+  if (CFG.ahorro || surco.local || document.hidden || !surco.conectado() || !holgada()) return; const d = new Date().toDateString(), h = surco.ls.get('templa', { d, n: 0 }); if (h.d !== d) { h.d = d; h.n = 0; } if (h.n >= 80) return;
+  const l = [...LIB.items].filter(i => i.cloud && !i.local).sort((a, b) => plays(b) - plays(a)).slice(h.n, h.n + 4); if (!l.length) return; h.n += 4; surco.ls.set('templa', h); try { const ids = await surco.calentar(l, true); l.forEach((it, i) => { if (ids[i]) apuntaVideo(qFromItem(it), ids[i]); }); } catch {}
+}, 45000);
 
 let fallos = 0;
 async function load(autoplay) {
@@ -286,8 +319,8 @@ function sigueTramo() {
 }
 /** La primera canción empieza sola para no hacerte esperar; cuando le toca enlazar con la segunda, se sigue ya desde la mezcla */
 function entraTramo() {
-  const q = P.cur, st = q && !P.repeat && P.puesta === q.key && !audio.paused ? DJ.tanda(q) : null; if (!st) return; const { set, i } = st, m = set.marcas[i], n = set.marcas[i + 1], t = audio.currentTime;
-  if (!n || (Lista.set !== set && surco.ls.get('djcopia', true)) || P.queue[P.order[P.pos + 1]]?.key !== n.k) return; const s = m.t + t - m.off; if (s < Math.min(m.sale, n.t - 4) || s > n.t - 1) return;
+  const q = P.cur; if (!q || P.repeat || P.puesta !== q.key || audio.paused || (P.tramo && P.tramo.i < P.tramo.set.marcas.length - 1)) return; const st = DJ.puentes.get(q.key) || (P.tramo ? null : DJ.tanda(q)); if (!st || st.set.malo || P.tramo?.set === st.set) return; const { set, i } = st, m = set.marcas[i], n = set.marcas[i + 1];
+  if (!n || P.queue[P.order[P.pos + 1]]?.key !== n.k) return; const s = m.t + tAhora() - m.off, tengo = Lista.set === set; if (s < Math.min(m.sale, n.t - 4) - (tengo ? 8 : 2) || s < 0.5 || s > n.t - 1 || (!tengo && !surco.conectado())) return;
   P.modo = 'Mezcla'; abreTramo(q, set, i, s + 0.12, true); warmNext();
 }
 /** Mientras tarda se dice qué está pasando; y si no arranca, no se queda dando vueltas para siempre */
@@ -297,6 +330,7 @@ function vigila(key) {
     if (P.loadingKey !== key || !cargando || audio.currentTime > a + 0.3) { clearInterval(vigila.t); return nota(''); }
     const s = (Date.now() - t0) / 1000;
     if (s > 1.6) nota(!surco.local && !surco.enLinea() ? 'Conectando con el servidor…' : P.puesta === key ? 'Cargando…' : 'Buscando el audio…');
+    if (s > 9 && P.modo === 'Al vuelo' && P.puesta === key && P.cur.video && audio.currentTime < 0.3) { P.modo = 'Del servidor'; audio.src = surco.audioUrl(P.cur.video); audio.play().catch(() => {}); }
     if (s > 32) { clearInterval(vigila.t); if (!await surco.vive()) return sinServidor(); if (P.loadingKey !== key || !cargando) return; toast(`«${P.cur.song}» no arranca. Paso a la siguiente`); siguienteTrasFallo(); }
   }, 400);
 }
@@ -320,16 +354,16 @@ const siguiente = () => P.repeat === 2 ? null : P.queue[P.order[P.pos + 1]] || (
 async function warmNext() {
   if (P.jam) return; let n = siguiente(); if (P.tramo && P.repeat !== 2) { let k = P.pos + 1; const q = () => P.queue[P.order[k]]; while (q() && DJ.tanda(q())?.set === P.tramo.set) { Lyrics.fetch(q().artist, q().song, q().secs).catch(() => {}); k++; } n = q(); }
   if (!n || (Lista.key === n.key && Lista.set === (DJ.tanda(n)?.set || null)) || Lista.haciendo === n.key) return;
-  Lista.haciendo = n.key;
+  Lista.haciendo = n.key; const vale = () => Lista.haciendo === n.key;
   if (!n.voz) Lyrics.fetch(n.artist, n.song, n.secs).catch(() => {});   // la letra también se deja lista
   const st = DJ.tanda(n);
   try {
-    if (st) { if (!surco.ls.get('djcopia', true)) return; const r = await fetch(st.set.url); if (r.ok) { const x = new Blob([await r.arrayBuffer()], { type: 'audio/mp4' }); if (Lista.haciendo === n.key) Lista.pon(n.key, x, st.set); } return; }
+    if (st) { if (!surco.ls.get('djcopia', true) || !await aHueco(vale)) return; const x = await surco.trae(() => surco.djUrl(st.set.id)); if (vale()) Lista.pon(n.key, x, st.set); return; }
     const dj = n.voz || n.dj ? await DJ.audio(n).catch(() => null) : null; if (dj) { const r = await fetch(dj); if (r.ok) { const x = await r.blob(); if (Lista.haciendo === n.key) Lista.pon(n.key, x); } return; }
     let b = n.path ? await surco.blob(n.path) : null;
     if (!b && videoSabido(n)) b = await surco.cacheLee(n.video);
     if (!b) {
-      if (!await surco.listo() || !await videoDe(n)) return;
+      if (!await surco.listo() || !await videoDe(n) || !await aHueco(vale)) return;
       try { b = await surco.baja(n.video); }
       catch (e) {   // esa versión no va: se busca otra ahora, que todavía hay tiempo
         if (!surco.conectado()) throw e;
@@ -339,9 +373,15 @@ async function warmNext() {
     }
     if (Lista.haciendo === n.key) Lista.pon(n.key, b);
     if (!n.path && n.video && !surco.enCache(n.video)) surco.cacheGuarda(n.video, b);
+    if (vale()) masAdelante();
   } catch {} finally { if (Lista.haciendo === n.key) { Lista.haciendo = null; if (!st && DJ.tanda(n)) warmNext(); } }
 }
 
+/** Las dos de después se dejan también en el móvil: así un corte de internet, o darle varias veces a siguiente, no se nota */
+async function masAdelante() {
+  if (CFG.ahorro || P.repeat === 2 || masAdelante.va) return; masAdelante.va = true;
+  try { for (let k = 2; k < 4; k++) { const q = P.queue[P.order[P.pos + k]], p = P.pos; if (!q || q.voz || q.path || DJ.tanda(q)) continue; if (videoSabido(q) && surco.enCache(q.video)) continue; if (!await surco.listo() || !await videoDe(q) || !await aHueco(() => P.pos === p)) break; await surco.cacheGuarda(q.video, await surco.baja(q.video)); } } catch {} finally { masAdelante.va = false; }
+}
 function next(auto) {
   if (!P.queue.length) return;
   if (P.jam && P.jam.pasa(1, auto)) return;
@@ -371,7 +411,7 @@ audio.addEventListener('play', () => setPlayIcon());
 audio.addEventListener('pause', () => setPlayIcon());
 audio.addEventListener('playing', () => {
   if (audio.src === SILENCIO) return;
-  fallos = 0; setPlayIcon(); posicion(); nota('');
+  fallos = 0; setPlayIcon(); posicion(); nota(''); Copia.haz();
   if (P.t0 && P.cur) { TIEMPOS.unshift([P.cur.song, P.modo || '', Math.round(performance.now() - P.t0)]); TIEMPOS.length = Math.min(TIEMPOS.length, 12); P.t0 = 0; }
 });
 audio.addEventListener('seeked', () => posicion());
@@ -392,9 +432,9 @@ audio.addEventListener('timeupdate', () => {
     const t = audio.currentTime, d = t - (Esc.t ?? t); if (Esc.id !== idDe(P.cur)) { Esc.id = idDe(P.cur); Esc.ms = 0; } else if (d > 0 && d < 3) Esc.ms += d * 1000; Esc.t = t;
   }
   if (cargando && !audio.paused && audio.src !== SILENCIO && audio.readyState > 2) setPlayIcon();
-  if (P.tramo) sigueTramo(); else if (P.source === 'dj') entraTramo(); updateTime(); DJ.subtitula();
+  if (P.source === 'dj') { if (P.tramo) sigueTramo(); entraTramo(); } else if (P.tramo) sigueTramo(); updateTime(); DJ.subtitula();
   const q = P.cur;
-  if (q && !q.voz && !P.logged && P.puesta === q.key && audio.currentTime - (marcaYa()?.t || 0) > 30) { P.logged = true; surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now(); if (!q.path && q.video && !CFG.ahorro && !surco.enCache(q.video)) surco.baja(q.video).then(b => surco.cacheGuarda(q.video, b)).catch(() => {}); }
+  if (q && !q.voz && !P.logged && P.puesta === q.key && audio.currentTime - (marcaYa()?.t || 0) > 30) { P.logged = true; surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now();  }
   if (P.cur && !Lista.key && !Lista.haciendo && Math.floor(audio.currentTime) % 20 === 10) warmNext();
 });
 audio.addEventListener('error', async () => {
@@ -402,6 +442,7 @@ audio.addEventListener('error', async () => {
   if (P.jam) { const k = P.jam.k; return void setTimeout(() => { if (P.jam && P.jam.k === k) P.jam.repon(); }, 400); }
   if (P.tramo && P.tramo.suena !== P.tramo.set.url) { const T = P.tramo; return abreTramo(q, T.set, T.i, Math.max(audio.currentTime, T.en), true, true); }
   if (P.tramo) { P.tramo.set.malo = true; P.tramo = null; P.sigue = 0; return load(true); }
+  if (Copia.key === q.key && P.modo !== 'Copia' && Copia.rescata(false)) return;
   if (q.voz) return next(true); if (q.djOk) { q.dj = q.djOk = q.djP = null; P.tries--; }
   const key = q.key, t = audio.currentTime;
   P.tries++;

@@ -14,8 +14,8 @@ const DJ = {
     await this.miraVoz(); const b = pedido ? await this.pedido(pedido) : await this.bloque(true); if (s !== this.sesion) return; if (!b) return toast('Ahora mismo no sé qué ponerte. Prueba dentro de un rato');
     // para empezar pronto, la primera tanda es corta: mientras saluda, el servidor ya la está mezclando
     if (this.mezcla && b.songs.length > 4) for (const x of b.songs.splice(4)) this.usadas.delete(this.k(x));
-    const saluda = pedido ? b.texto : this.saludo(b), cola = b.songs, lista = this.encarga(b, null); let voz = null;
-    if (this.conVoz) { try { voz = await this.clip(saluda, 7000); } catch {} } else if (this.mezcla) await Promise.race([lista, sleep(6000)]); if (s !== this.sesion) return;
+    const saluda = pedido ? b.texto : this.saludo(b), cola = b.songs, habla = this.conVoz ? this.clip(saluda, 9000).catch(() => null) : null, lista = (async () => { await Promise.race([habla, sleep(5000)]); return s === this.sesion && this.encarga(b, null); })(); let voz = null;   // primero la voz, que es lo que se espera
+    if (habla) voz = await habla; else if (this.mezcla) await Promise.race([lista, sleep(6000)]); if (s !== this.sesion) return;
     if (voz) cola.unshift(voz); else cola[0].dice = saluda; delete cola[voz ? 1 : 0].dj;
     play(cola, 0, 'Modo DJ', 'dj'); this.coloca(b); P.ir = { page: 'home' }; openNow(true); this.pinta(); this.sigue();
     if (this.voz === 'falta' && surco.ls.get('djvoz', true) && !surco.ls.get('djpreg')) setTimeout(() => this.ofreceVoz(), 1800);

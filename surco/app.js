@@ -24,18 +24,19 @@ let coverBusy = false; const rotas = new Set();
 async function buscaPortada(it) {
   const a = Lyrics.cleanArtist(it.artist), t = Lyrics.cleanTitle(it.song) || it.song, va = (x, y) => Lyrics.same(Lyrics.cleanTitle(x), t) && (!a || Lyrics.same(y, a));
   for (const q of [`${a} ${t}`, a && `artist:"${a}" track:"${t}"`, `${it.artist} ${it.song}`]) {
-    if (!q) continue; const d = await surco.json(`https://api.deezer.com/search?limit=10&q=${encodeURIComponent(q.trim())}`);
+    if (!q) continue; const d = await dz(`search?limit=10&q=${encodeURIComponent(q.trim())}`);
     const x = (d?.data || []).find(x => x.album?.cover_medium && va(x.title_short || x.title, x.artist?.name)); if (x) return { cover: x.album.cover_medium, secs: x.duration };
   }
   if (it.video && !rotas.has(`https://i.ytimg.com/vi/${it.video}/hqdefault.jpg`)) return { cover: `https://i.ytimg.com/vi/${it.video}/hqdefault.jpg` };
   return null;
 }
 async function fillCovers() {
-  if (coverBusy) return; coverBusy = true;
+  if (coverBusy) { fillCovers.otra = true; return; } coverBusy = true; fillCovers.otra = false;
   try {
+    await arreglaDiscos();
     const falta = i => !i.cover || rotas.has(i.cover), todo = LIB.items.filter(i => (falta(i) || esYt(i.cover)) && !fillCovers.vistas.has(i.id)).sort((a, b) => falta(b) - falta(a)).slice(0, 40);
-    let n = 0;
-    for (const it of todo) {
+    let n = 0; const todo2 = [...todo];
+    const uno = async it => {
       if (!navigator.onLine) return;
       fillCovers.vistas.add(it.id);
       const r = await buscaPortada(it);
@@ -46,16 +47,43 @@ async function fillCovers() {
       }
       if (n && n % 6 === 0) { n = 0; repinta(); }
       await sleep(150);
-    }
+    };
+    await Promise.all([0, 1, 2].map(async () => { while (todo2.length) await uno(todo2.shift()); }));
     if (n) repinta();
     if (todo.length === 40) { clearTimeout(fillCovers.t); fillCovers.t = setTimeout(fillCovers, 4000); }
-  } finally { coverBusy = false; }
+  } finally { coverBusy = false; if (fillCovers.otra && navigator.onLine) { clearTimeout(fillCovers.t); fillCovers.t = setTimeout(fillCovers, 800); } }   // lo que haya llegado mientras tanto
 }
 fillCovers.vistas = new Set();
-document.addEventListener('error', e => { const u = e.target.tagName === 'IMG' && e.target.getAttribute('src'); if (!u || !navigator.onLine || rotas.has(u)) return; rotas.add(u); if (LIB.items.some(i => i.cover === u)) { clearTimeout(fillCovers.r); fillCovers.r = setTimeout(fillCovers, 1500); } }, true);
+/** Cada disco, con su portada y con las canciones en el orden en que salieron. Se mira una vez y se repite si le añades canciones */
+async function arreglaDiscos() {
+  const vistos = surco.ls.get('discoOk', {}), firma = l => [...l.ids].sort().join().length + ':' + l.ids.length, cola = LIB.lists.filter(l => l.album && l.ids.length && vistos[l.name] !== firma(l));
+  let n = 0; const tit = s => norm(Lyrics.cleanTitle(s) || s), alb = s => norm(String(s).replace(/\s*[([][^)\]]*(deluxe|remaster|edition|edición|expanded|bonus|anniversary|version)[^)\]]*[)\]]/gi, ''));
+  const uno = async l => {
+    if (!navigator.onLine) return; const its = itemsOf(l.ids), a = deQuien(l), va = a === 'Varios artistas' ? '' : a;
+    const casa = ts => { const libres = new Map(its.map(i => [i.id, tit(i.song)])), out = []; for (const t of ts) { const x = tit(t.title), y = tit(t.title_short || t.title); for (const f of [k => k === x || k === y, k => k.length > 3 && (x.includes(k) || k.includes(y) && y.length > 3)]) { const h = [...libres].find(([, k]) => f(k)); if (h) { out.push(h[0]); libres.delete(h[0]); break; } } } return out; };
+    let cand = [], fallo = false; const pide = async p => { const r = await dz(p); if (!r || r.error) fallo = true; return r?.data || []; };
+    cand = (await pide(`search/album?limit=15&q=${encodeURIComponent(`${va} ${l.name}`.trim())}`)).filter(x => alb(x.title) === alb(l.name) || (its.length > 1 && Lyrics.same(x.title, l.name) && (!va || Lyrics.same(x.artist?.name, va))));
+    if (!cand.length) for (const it of its.slice(0, 2)) for (const x of await pide(`search?limit=10&q=${encodeURIComponent(`${Lyrics.cleanArtist(it.artist)} ${it.song}`)}`)) if (x.album && Lyrics.same(x.artist?.name, Lyrics.cleanArtist(it.artist)) && Lyrics.same(x.album.title, l.name)) cand.push(x.album);
+    const pts = x => (alb(x.title) === alb(l.name) ? 2 : 0) + (va && Lyrics.same(x.artist?.name, va) ? 2 : 0) + (x.nb_tracks >= its.length ? 1 : 0);
+    cand = [...new Map(cand.map(x => [x.id, x])).values()].sort((x, y) => pts(y) - pts(x)).slice(0, 3); let mejor = null;
+    for (const x of cand) { const o = casa((await pide(`album/${x.id}/tracks?limit=200`)).sort((p, q) => (p.disk_number || 1) - (q.disk_number || 1) || p.track_position - q.track_position)); if (!mejor || o.length > mejor.o.length) mejor = { x, o }; if (o.length === its.length) break; }
+    const ahora = listOf(l.name); if (!ahora || firma(ahora) !== firma(l)) return;
+    if (mejor && mejor.o.length >= Math.max(1, its.length / 2)) {
+      const ids = [...mejor.o, ...ahora.ids.filter(i => !mejor.o.includes(i))], c = {};
+      if (ids.join() !== ahora.ids.join()) c.ids = ids; if (mejor.x.cover_medium && (!ahora.cover || rotas.has(ahora.cover))) c.cover = mejor.x.cover_medium;
+      if (mejor.x.cover_medium) for (const i of mejor.o) { const it = BY.get(i); if (it && (!it.cover || rotas.has(it.cover))) { it.cover = mejor.x.cover_medium; await surco.metaSet(i, { cover: it.cover }); } }
+      if (Object.keys(c).length) { surco.listSet(l.name, c); Object.assign(ahora, c); if (++n % 6 === 0) repinta(); }
+    } else if (fallo) return;   // no ha contestado: otro día
+    vistos[l.name] = firma(l); surco.ls.set('discoOk', vistos);
+  };
+  await Promise.all([0, 1, 2].map(async () => { while (cola.length) await uno(cola.shift()).catch(() => {}); }));
+  if (n) repinta();
+}
+document.addEventListener('error', e => { const u = e.target.tagName === 'IMG' && (e.target.getAttribute('src') || '').replace(/[?&]r=1$/, ''); if (!u || !navigator.onLine || rotas.has(u)) return; rotas.add(u); if (LIB.items.some(i => i.cover === u)) { clearTimeout(fillCovers.r); fillCovers.r = setTimeout(fillCovers, 1500); } }, true);
 
 // ============================================================ Deezer
-const dz = path => surco.json('https://api.deezer.com/' + path);
+/** Deezer deja unas 50 preguntas cada 5 segundos: si dice que son demasiadas, se espera y se repite */
+const dz = async (path, n = 0) => { const r = await surco.json('https://api.deezer.com/' + path); if (r?.error?.code === 4 && n < 4) { await sleep(1500 + n * 1500); return dz(path, n + 1); } return r; };
 const dzSong = o => ({ song: o.title_short || o.title, artist: o.artist?.name || '', artistId: o.artist?.id, cover: o.album?.cover_medium || o.album?.cover || null, secs: o.duration || 0, album: o.album?.title, albumId: o.album?.id });
 
 const Similar = {
@@ -93,9 +121,14 @@ const P = {
   queue: [], order: [], pos: -1, shuffle: false, repeat: 0, label: '', source: null, ir: null,
   radio: false, radioSeen: new Set(), radioPool: [], radioBusy: false, radioWaiting: false,
   tries: 0, logged: false, loadingKey: null, dir: 0, nota: '', tinte: null,
+  tramo: null,   // en el modo DJ, un solo audio lleva varias canciones mezcladas: cuál es y por cuál va
   jam: null,   // con una jam en marcha, los mandos van a todos (juntos.js)
   get cur() { return this.pos >= 0 ? this.queue[this.order[this.pos]] : null; },
 };
+const marcaYa = () => P.tramo && P.cur && P.puesta === P.cur.key ? P.tramo.set.marcas[P.tramo.i] : null;
+/** Segundo de la canción que suena (no del audio, que en una mezcla del DJ lleva varias) y dónde acaba */
+const tAhora = () => { const m = marcaYa(); return m ? Math.max(0, m.off + audio.currentTime - m.t) : audio.currentTime; };
+const durAudio = () => { const m = marcaYa(); return m ? m.fin : audio.duration; };
 const qFromItem = it => ({ key: it.id, id: it.id, song: it.song, artist: it.artist, cover: it.cover, path: it.path || null, video: it.video || null, secs: it.secs || 0, cloud: !!it.cloud });
 const qFromSong = s => ({ key: 'dz:' + norm(s.artist) + '|' + norm(s.song) + ':' + Math.random().toString(36).slice(2, 7), song: s.song, artist: s.artist, cover: s.cover, video: s.video || null, secs: s.secs || 0, temp: true, artistId: s.artistId });
 const qDe = r => r.it ? qFromItem(r.it) : qFromSong(r.s);
@@ -124,9 +157,9 @@ document.addEventListener('click', () => { if (estrenado) return; estrenado = tr
 /** La canción siguiente se deja entera en memoria: con la pantalla bloqueada iOS duerme la web en cuanto
  *  hay silencio, así que al acabar una hay que poder arrancar la otra al instante, sin pedir nada a nadie. */
 const Lista = {
-  key: null, url: null, vieja: null, haciendo: null,
-  pon(key, blob) { if (this.url && this.url !== audio.src) URL.revokeObjectURL(this.url); this.key = key; this.url = URL.createObjectURL(blob); },
-  usa(q) { if (this.key !== q.key || !this.url) return null; const u = this.url; this.key = this.url = null; this.suena(u); return u; },
+  key: null, url: null, vieja: null, haciendo: null, set: null,
+  pon(key, blob, set = null) { this.set = set; if (this.url && this.url !== audio.src) URL.revokeObjectURL(this.url); this.key = key; this.url = URL.createObjectURL(blob); },
+  usa(q, set = null) { if ((!set && this.key !== q.key) || !this.url || this.set !== set) return null; const u = this.url; this.key = this.url = null; this.suena(u); return u; },
   suena(u) { const v = this.vieja; this.vieja = u; if (v && v !== u) setTimeout(() => URL.revokeObjectURL(v), 5000); },
 };
 const claveDe = q => norm(q.artist) + '|' + norm(q.song);
@@ -213,7 +246,7 @@ async function load(autoplay) {
   const q = P.cur; if (!q) return;
   cierraEscucha(); P.t0 = performance.now(); guardaCola();
   P.tries = 0; P.logged = false; nota('');
-  const key = q.key; P.loadingKey = key;
+  const key = q.key; P.loadingKey = key; const st = DJ.tanda(q); if (st) return ponTramo(q, st, autoplay); P.tramo = null;
   const ya = Lista.usa(q); P.puesta = null;   // qué canción tiene puesta de verdad el reproductor
   if (ya) { P.modo = 'Precargada'; P.puesta = key; audio.src = ya; if (autoplay) audio.play().catch(() => {}); }   // sin esperar a nada
   else { audio.pause(); setPlayIcon('loading'); vigila(key); }
@@ -233,21 +266,45 @@ async function load(autoplay) {
   }
   warmNext();
 }
+/** Una canción que va dentro de una mezcla del DJ: si ya suena esa mezcla se salta dentro de ella; si no, se pone */
+function ponTramo(q, { set, i }, autoplay) {
+  const m = set.marcas[i], ya = P.tramo && P.tramo.set === set && P.tramo.suena === audio.src; P.puesta = q.key; P.modo = 'Mezcla';
+  if (ya) { P.tramo.i = i; audio.currentTime = m.limpio; if (autoplay) audio.play().catch(() => {}); }
+  else { setPlayIcon('loading'); vigila(q.key); abreTramo(q, set, i, i ? m.limpio : 0, autoplay); }
+  updateNow(); DJ.sigue(); warmNext();
+}
+function abreTramo(q, set, i, en, suena, url) {
+  P.sigue = en; audio.src = (!url && Lista.usa(q, set)) || set.url; const T = P.tramo = { set, i, suena: audio.src, en }; if (suena) audio.play().catch(e => { if (e.name === 'NotAllowedError') setPlayIcon(); });
+  if (T.suena !== set.url) setTimeout(() => { if (P.tramo === T && suena && !audio.paused && audio.src === T.suena && audio.currentTime < en + 0.05) abreTramo(q, set, i, en, true, true); }, 2500);   // si la copia bajada no arranca, directa del servidor
+}
+/** Mientras suena una mezcla: cuando ya manda la siguiente, pasa a ser la de ahora sin tocar el audio */
+function sigueTramo() {
+  const T = P.tramo, m = marcaYa(), n = m && T.set.marcas[T.i + 1]; if (!n) return; const t = audio.currentTime, va = P.repeat !== 2 && P.queue[P.order[P.pos + 1]]?.key === n.k;
+  if (!va) { if (t >= m.sale) next(true); return; }   // has cambiado la cola: se sale antes de que entre la otra
+  if (t < n.t) { if (t >= m.sale + 0.5 && n.t - t > 1) nota(`Entra «${partes(P.queue[P.order[P.pos + 1]]).t}»`); return; }
+  cierraEscucha(); P.pos++; T.i++; P.dir = 1; P.puesta = P.loadingKey = n.k; P.logged = false; P.tries = 0; P.nota = ''; $('#nowN').textContent = ''; updateNow(); posicion(); renderQueue(); guardaCola(); DJ.sigue(); warmNext();
+}
+/** La primera canción empieza sola para no hacerte esperar; cuando le toca enlazar con la segunda, se sigue ya desde la mezcla */
+function entraTramo() {
+  const q = P.cur, st = q && !P.repeat && P.puesta === q.key && !audio.paused ? DJ.tanda(q) : null; if (!st) return; const { set, i } = st, m = set.marcas[i], n = set.marcas[i + 1], t = audio.currentTime;
+  if (!n || (Lista.set !== set && surco.ls.get('djcopia', true)) || P.queue[P.order[P.pos + 1]]?.key !== n.k) return; const s = m.t + t - m.off; if (s < Math.min(m.sale, n.t - 4) || s > n.t - 1) return;
+  P.modo = 'Mezcla'; abreTramo(q, set, i, s + 0.12, true); warmNext();
+}
 /** Mientras tarda se dice qué está pasando; y si no arranca, no se queda dando vueltas para siempre */
 function vigila(key) {
   clearInterval(vigila.t); const t0 = Date.now(), a = audio.currentTime;
   vigila.t = setInterval(async () => {
     if (P.loadingKey !== key || !cargando || audio.currentTime > a + 0.3) { clearInterval(vigila.t); return nota(''); }
     const s = (Date.now() - t0) / 1000;
-    if (s > 1.6) nota(!surco.enLinea() ? 'Conectando con el servidor…' : P.puesta === key ? 'Cargando…' : 'Buscando el audio…');
+    if (s > 1.6) nota(!surco.local && !surco.enLinea() ? 'Conectando con el servidor…' : P.puesta === key ? 'Cargando…' : 'Buscando el audio…');
     if (s > 32) { clearInterval(vigila.t); if (!await surco.vive()) return sinServidor(); if (P.loadingKey !== key || !cargando) return; toast(`«${P.cur.song}» no arranca. Paso a la siguiente`); siguienteTrasFallo(); }
   }, 400);
 }
 /** Lo que pasa ahora mismo con la canción, a la vista en el reproductor y en la miniatura */
 function nota(t) { if (P.nota === t) return; P.nota = t; const s = $('#np small'); if (s && P.cur) s.textContent = t || partes(P.cur).a || 'Desconocido'; updateTime(); }
 function sinServidor() {
-  const s = !surco.yo() ? 'Entra en tu cuenta para escuchar sin descargar' : !surco.srv().hay ? 'Para escuchar sin descargar hace falta el servidor' : 'El servidor no responde. Suenan solo las descargadas';
-  toast(s); siguienteTrasFallo(); if (audio.paused) nota(surco.srv().hay ? 'El servidor no responde' : 'Hace falta el servidor');
+  const s = surco.local ? 'Sin conexión. Suenan solo las descargadas' : !surco.yo() ? 'Entra en tu cuenta para escuchar sin descargar' : !surco.srv().hay ? 'Para escuchar sin descargar hace falta el servidor' : 'El servidor no responde. Suenan solo las descargadas';
+  toast(s); siguienteTrasFallo(); if (audio.paused) nota(surco.local ? 'Sin conexión' : surco.srv().hay ? 'El servidor no responde' : 'Hace falta el servidor');
 }
 /** Pasa a la siguiente que se pueda oír; si ninguna se puede, se para */
 function siguienteTrasFallo() {
@@ -261,11 +318,13 @@ function para() { P.loadingKey = null; clearInterval(vigila.t); audio.pause(); s
 
 const siguiente = () => P.repeat === 2 ? null : P.queue[P.order[P.pos + 1]] || (P.repeat === 1 ? P.queue[P.order[0]] : null);
 async function warmNext() {
-  if (P.jam) return; const n = siguiente();
-  if (!n || Lista.key === n.key || Lista.haciendo === n.key) return;
+  if (P.jam) return; let n = siguiente(); if (P.tramo && P.repeat !== 2) { let k = P.pos + 1; const q = () => P.queue[P.order[k]]; while (q() && DJ.tanda(q())?.set === P.tramo.set) { Lyrics.fetch(q().artist, q().song, q().secs).catch(() => {}); k++; } n = q(); }
+  if (!n || (Lista.key === n.key && Lista.set === (DJ.tanda(n)?.set || null)) || Lista.haciendo === n.key) return;
   Lista.haciendo = n.key;
   if (!n.voz) Lyrics.fetch(n.artist, n.song, n.secs).catch(() => {});   // la letra también se deja lista
+  const st = DJ.tanda(n);
   try {
+    if (st) { if (!surco.ls.get('djcopia', true)) return; const r = await fetch(st.set.url); if (r.ok) { const x = new Blob([await r.arrayBuffer()], { type: 'audio/mp4' }); if (Lista.haciendo === n.key) Lista.pon(n.key, x, st.set); } return; }
     const dj = n.voz || n.dj ? await DJ.audio(n).catch(() => null) : null; if (dj) { const r = await fetch(dj); if (r.ok) { const x = await r.blob(); if (Lista.haciendo === n.key) Lista.pon(n.key, x); } return; }
     let b = n.path ? await surco.blob(n.path) : null;
     if (!b && videoSabido(n)) b = await surco.cacheLee(n.video);
@@ -280,7 +339,7 @@ async function warmNext() {
     }
     if (Lista.haciendo === n.key) Lista.pon(n.key, b);
     if (!n.path && n.video && !surco.enCache(n.video)) surco.cacheGuarda(n.video, b);
-  } catch {} finally { if (Lista.haciendo === n.key) Lista.haciendo = null; }
+  } catch {} finally { if (Lista.haciendo === n.key) { Lista.haciendo = null; if (!st && DJ.tanda(n)) warmNext(); } }
 }
 
 function next(auto) {
@@ -288,16 +347,16 @@ function next(auto) {
   if (P.jam && P.jam.pasa(1, auto)) return;
   P.dir = 1;
   if (!auto && P.cur && P.puesta === P.cur.key && !P.logged && audio.currentTime > 2) { P.salta = true; DJ.saltos++; }
-  if (auto && P.repeat === 2) { audio.currentTime = 0; audio.play(); return; }
+  if (auto && P.repeat === 2) { audio.currentTime = marcaYa()?.limpio || 0; audio.play(); return; }
   if (P.pos + 1 < P.order.length) { P.pos++; load(true); }
   else if (P.radio && P.repeat !== 1) { P.radioWaiting = true; radioTopUp(); }
   else if (P.repeat === 1 || !auto) { P.pos = 0; load(true); }
   else para();
   renderQueue();
 }
-function prev() {
+function prev(ya) {
   if (!P.queue.length || (P.jam && P.jam.pasa(-1))) return;
-  if (audio.currentTime > 3 || P.pos === 0) { audio.currentTime = 0; return updateTime(); }
+  const m = marcaYa(); if ((ya !== true && audio.currentTime - (m ? m.limpio : 0) > 3) || P.pos === 0) { audio.currentTime = m ? m.limpio : 0; return updateTime(); }
   P.dir = -1; P.pos--; load(true); renderQueue();
 }
 function toggle() {
@@ -305,8 +364,8 @@ function toggle() {
   if (P.puesta !== P.cur.key) { if (cargando) return para(); fallos = 0; return load(true); }
   if (audio.paused) audio.play().catch(() => {}); else audio.pause();
 }
-function seek(t) { if (!isFinite(t) || (P.jam && P.jam.salta(t))) return; audio.currentTime = t; updateTime(); }
-const duracion = () => P.cur && P.puesta === P.cur.key && !(P.jam && !P.jam.oye) && isFinite(audio.duration) && audio.duration > 0 ? audio.duration : P.cur?.secs || 0;
+function seek(t) { if (!isFinite(t) || (P.jam && P.jam.salta(t))) return; const m = marcaYa(); audio.currentTime = m ? Math.max(m.t, Math.min(m.sale, m.t + t - m.off)) : t; updateTime(); }
+const duracion = () => P.cur && P.puesta === P.cur.key && !(P.jam && !P.jam.oye) && isFinite(audio.duration) && audio.duration > 0 ? durAudio() : P.cur?.secs || 0;
 
 audio.addEventListener('play', () => setPlayIcon());
 audio.addEventListener('pause', () => setPlayIcon());
@@ -320,7 +379,7 @@ audio.addEventListener('waiting', () => { if (audio.src === SILENCIO || audio.pa
 audio.addEventListener('ended', () => { if (P.cur && P.puesta === P.cur.key) next(true); });
 audio.addEventListener('loadedmetadata', () => {
   if (P.sigue && P.cur && P.puesta === P.cur.key) { if (P.sigue < audio.duration - 5) audio.currentTime = P.sigue; } P.sigue = 0;
-  const q = P.cur;
+  const q = P.cur; if (P.tramo) return;
   if (q && P.puesta === q.key && isFinite(audio.duration) && audio.duration > 1 && !q.secs) { q.secs = audio.duration; if (q.id) surco.metaSet(q.id, { secs: Math.round(audio.duration) }); }
 });
 /** Al dejar una canción se apunta cuánto se ha oído y si se ha saltado */
@@ -333,14 +392,16 @@ audio.addEventListener('timeupdate', () => {
     const t = audio.currentTime, d = t - (Esc.t ?? t); if (Esc.id !== idDe(P.cur)) { Esc.id = idDe(P.cur); Esc.ms = 0; } else if (d > 0 && d < 3) Esc.ms += d * 1000; Esc.t = t;
   }
   if (cargando && !audio.paused && audio.src !== SILENCIO && audio.readyState > 2) setPlayIcon();
-  updateTime(); DJ.subtitula();
+  if (P.tramo) sigueTramo(); else if (P.source === 'dj') entraTramo(); updateTime(); DJ.subtitula();
   const q = P.cur;
-  if (q && !q.voz && !P.logged && P.puesta === q.key && audio.currentTime > 30) { P.logged = true; surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now(); if (!q.path && q.video && !CFG.ahorro && !surco.enCache(q.video)) surco.baja(q.video).then(b => surco.cacheGuarda(q.video, b)).catch(() => {}); }
+  if (q && !q.voz && !P.logged && P.puesta === q.key && audio.currentTime - (marcaYa()?.t || 0) > 30) { P.logged = true; surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now(); if (!q.path && q.video && !CFG.ahorro && !surco.enCache(q.video)) surco.baja(q.video).then(b => surco.cacheGuarda(q.video, b)).catch(() => {}); }
   if (P.cur && !Lista.key && !Lista.haciendo && Math.floor(audio.currentTime) % 20 === 10) warmNext();
 });
 audio.addEventListener('error', async () => {
   const q = P.cur; if (!q || !audio.src || audio.src === SILENCIO || !audio.getAttribute('src')) return;
-  if (P.jam) return void setTimeout(() => { if (P.jam) { P.jam.listo = false; P.puesta = null; P.jam.toma({ ...P.jam.s }); } }, 2500);
+  if (P.jam) { const k = P.jam.k; return void setTimeout(() => { if (P.jam && P.jam.k === k) P.jam.repon(); }, 400); }
+  if (P.tramo && P.tramo.suena !== P.tramo.set.url) { const T = P.tramo; return abreTramo(q, T.set, T.i, Math.max(audio.currentTime, T.en), true, true); }
+  if (P.tramo) { P.tramo.set.malo = true; P.tramo = null; P.sigue = 0; return load(true); }
   if (q.voz) return next(true); if (q.djOk) { q.dj = q.djOk = q.djP = null; P.tries--; }
   const key = q.key, t = audio.currentTime;
   P.tries++;
@@ -356,7 +417,7 @@ audio.addEventListener('error', async () => {
   audio.play().then(() => { if (t > 1) audio.currentTime = t; }).catch(() => {});
 });
 /** Barra de tiempo de la pantalla bloqueada */
-function posicion() { try { if (isFinite(audio.duration) && audio.duration > 0) navigator.mediaSession.setPositionState({ duration: audio.duration, position: Math.min(audio.currentTime, audio.duration), playbackRate: 1 }); } catch {} }
+function posicion() { try { if (isFinite(audio.duration) && audio.duration > 0) navigator.mediaSession.setPositionState({ duration: durAudio(), position: Math.min(tAhora(), durAudio()), playbackRate: 1 }); } catch {} }
 
 let cargando = false;
 function setPlayIcon(state) {
@@ -405,7 +466,7 @@ function marcaSuena() {
 let arrastra = false;
 function updateTime() {
   if (arrastra || Disco.cogida) return;
-  const q = P.cur, puesta = q && P.puesta === q.key, d = duracion(), mudo = P.jam && !P.jam.oye, t = mudo ? Math.max(0, P.jam.donde()) : puesta ? audio.currentTime : P.sigue || 0, f = d > 0 ? Math.min(1, t / d) : 0;
+  const q = P.cur, puesta = q && P.puesta === q.key, d = duracion(), mudo = P.jam && !P.jam.oye, t = mudo ? Math.max(0, P.jam.donde())  : puesta ? tAhora() : P.sigue || 0, f = d > 0 ? Math.min(1, t / d) : 0;
   $('#tNow').textContent = fmt(t); $('#tDur').textContent = d ? '-' + fmt(Math.max(0, d - t)) : '';
   $('#nowN').textContent = P.nota; $('#anillo')?.style.setProperty('--f', f.toFixed(4));
   $('#seek .fl').style.transform = `scaleX(${f.toFixed(4)})`; $('#seek .kn').style.left = (f * 100).toFixed(2) + '%';
@@ -468,7 +529,7 @@ function playRadio(s) { play([qFromSong(s)], 0, 'Parecidas a ' + s.song, null, {
 function guardaCola() {
   if (!P.cur || P.jam) return;
   const d = Math.max(0, P.pos - 20), o = P.order.slice(d, d + 200).filter((i, k) => !P.queue[i].voz || d + k === P.pos); if (P.cur.voz) return;
-  surco.ls.set('cola', { q: o.map(i => { const { song, artist, cover, video, secs, id, temp } = P.queue[i]; return { song, artist, cover, video, secs, id, temp }; }), pos: P.pos - d, t: P.puesta === P.cur.key ? audio.currentTime : P.sigue || 0, label: P.label, source: P.source, ir: P.ir, radio: P.radio, repeat: P.repeat });
+  surco.ls.set('cola', { q: o.map(i => { const { song, artist, cover, video, secs, id, temp } = P.queue[i]; return { song, artist, cover, video, secs, id, temp }; }), pos: P.pos - d, t: P.puesta === P.cur.key ? tAhora() : P.sigue || 0, label: P.label, source: P.source, ir: P.ir, radio: P.radio, repeat: P.repeat });
 }
 function recuperaCola() {
   const c = surco.ls.get('cola', null); if (!c || !c.q || !c.q[c.pos]) return;
@@ -823,7 +884,7 @@ $('#fDatos').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const r = surco.dataImport(JSON.parse(await f.text())); await reload();
-    cuenta('Datos importados', `${r.lists} ${r.lists === 1 ? 'lista' : 'listas'} y ${nc(r.added)} ${r.added === 1 ? 'nueva' : 'nuevas'}.${surco.srv().hay ? '' : ' Para oír las que no tengas en archivo hará falta el servidor.'}`);
+    cuenta('Datos importados', `${r.lists} ${r.lists === 1 ? 'lista' : 'listas'} y ${nc(r.added)} ${r.added === 1 ? 'nueva' : 'nuevas'}.${surco.local || surco.srv().hay ? '' : ' Para oír las que no tengas en archivo hará falta el servidor.'}`);
   } catch (x) { toast(x instanceof SyntaxError ? 'Ese archivo no se puede leer' : x.message); }
 };
 async function comparte(nombre, o) {

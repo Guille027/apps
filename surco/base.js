@@ -38,8 +38,11 @@ const FOTOS = new Set();   // las que ya se han visto salen sin aparecer poco a 
 const esYt = u => /ytimg\.com\/vi/.test(u) && !/maxres|mqdefault/.test(u);   // traen franjas negras arriba y abajo
 const foto = (u, s) => `<img src="${esc(u)}" alt="" draggable="false" data-nom="${esc(s)}" class="${esYt(u) ? 'yt ' : ''}${FOTOS.has(u) ? 'ok' : ''}"${FOTOS.has(u) ? '' : ' loading="lazy"'}>`;
 const cambiaFoto = i => { const t = document.createElement('div'); t.innerHTML = Arte.svg(i.dataset.nom); i.replaceWith(t.firstChild); };
-document.addEventListener('load', e => { const i = e.target; if (i.tagName === 'IMG') { if (i.naturalWidth === 120 && i.naturalHeight === 90 && i.dataset.nom && esYt(i.getAttribute('src'))) return i.dispatchEvent(new Event('error')); /* YouTube manda una foto gris cuando el vídeo ya no está */ i.classList.add('ok'); FOTOS.add(i.getAttribute('src')); } }, true);
-document.addEventListener('error', e => { const i = e.target; if (i.tagName === 'IMG' && i.dataset.nom) setTimeout(() => i.isConnected && cambiaFoto(i)); }, true);
+document.addEventListener('load', e => { const i = e.target; if (i.tagName === 'IMG') { if (i.naturalWidth === 120 && i.naturalHeight === 90 && i.dataset.nom && esYt(i.getAttribute('src'))) return i.dispatchEvent(new Event('error')); /* YouTube manda una foto gris cuando el vídeo ya no está */ i.classList.add('ok'); FOTOS.add(i.getAttribute('src').replace(/[?&]r=1$/, '')); } }, true);
+document.addEventListener('error', e => { const i = e.target; if (i.tagName !== 'IMG' || !i.dataset.nom) return;
+  // un corte de red no es una foto rota: se prueba otra vez antes de darla por perdida
+  if (!i.dataset.r && !i.naturalWidth) { i.dataset.r = 1; e.stopImmediatePropagation(); setTimeout(() => { const u = i.getAttribute('src'); i.loading = 'eager'; i.src = u + (u.includes('?') ? '&' : '?') + 'r=1'; }, 1500); return; }
+  setTimeout(() => i.isConnected && cambiaFoto(i)); }, true);
 
 /** Funda cuadrada: la foto y, si no hay, un dibujo que sale del nombre */
 const fundaDJ = `<svg viewBox="12 4 120 120"><rect x="-20" y="-30" width="200" height="200" fill="#EE5530"/>${Arte.gato}</svg>`, fundaDJ0 = `<svg viewBox="0 0 100 100"><rect width="100" height="100" fill="#EE5530"/><circle cx="50" cy="50" r="44" fill="none" stroke="#1A0F0D" stroke-width="1.500"/><path d="M50 22v20M50 58v20" stroke="#1A0F0D" stroke-width="0"/><text x="50" y="39" text-anchor="middle" font-size="25" fill="#1A0F0D" style="font-weight:880;font-stretch:75%">MODO</text><text x="50" y="82" text-anchor="middle" font-size="31" fill="#F7E7CE" style="font-weight:880;font-stretch:75%">DJ</text></svg>`;

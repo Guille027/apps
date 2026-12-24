@@ -92,11 +92,12 @@ const Jam = {
   get jefe() { return this.s?.gente.find(g => g.id === this.s.de)?.nombre || 'alguien'; },
   /** Por dónde va la canción según el reloj del servidor */
   donde() { const s = this.s; return !s ? 0 : s.suena && !s.prepara ? s.p0 + (Date.now() + this.reloj - s.t0) / 1000 : s.p0; },
+  avisa(i) { if (surco.sabe('jam2') && this.s) surco.pide('/api/jam/orden', { id: this.s.id, a: 'listo', i }, 15000).catch(() => {}); },
   orden(b) { return surco.pide('/api/jam/orden', { id: this.s.id, ...b }, 20000).then(r => { if (r.fuera) return this.acaba(b.a === 'sal' ? '' : 'La jam ha terminado'); this.toma(r); return r; }).catch(e => { toast(e.message); }); },
   nadie() { if (this.manda) return false; toast(`Ahora manda solo ${this.jefe}. Tú puedes añadir canciones`); return true; },
   // --- lo que hacen los mandos mientras dura
   pon(l, i, label) { if (this.manda) { this.orden({ a: 'cambia', canciones: l.slice(Math.max(0, i - 5), i + 150).map(paraMandar), pos: Math.min(i, 5) }); toast('Ahora suena para todos'); } else { this.orden({ a: 'mete', canciones: [paraMandar(l[i])] }); toast('Añadida a la cola de la jam'); } return true; },
-  pasa(n, solo) { const c = this.s.cola[this.s.pos]; if (solo) { if (c) this.orden({ a: 'acaba', i: c.i }); return true; } if (!this.nadie()) this.orden({ a: 'pasa', n }); return true; },
+  pasa(n, solo) { const c = this.s.cola[this.s.pos]; if (solo) { if (c) { this.sola(); this.orden({ a: 'acaba', i: c.i }); } return true; } if (!this.nadie()) this.orden({ a: 'pasa', n }); return true; },
   pausa() { if (this.toca) { this.toca = false; if (this.s.suena) { this.arranca(); return true; } } if (!this.nadie()) this.orden({ a: this.s.suena ? 'pausa' : 'sigue' }); return true; },
   salta(p) { if (!this.nadie()) this.orden({ a: 'salta', p }); else updateTime(); return true; },
   mete(qs, ya) { this.orden({ a: 'mete', canciones: qs.map(paraMandar), ya: !!ya }); return true; },
@@ -111,43 +112,73 @@ const Jam = {
   async hora() { let m = 1e9; for (let i = 0; i < 4; i++) { try { const a = Date.now(), j = await surco.pide('/api/hola', null, 5000), b = Date.now(); if (j.t && b - a < m) { m = b - a; this.reloj = j.t - (a + b) / 2; } } catch {} } },
   async empieza(con = []) {
     if (sinJuntos()) return; const q = P.cur, l = q ? P.order.slice(P.pos, P.pos + 60).map(i => P.queue[i]) : barajar(itemsOf(listOf('Favoritas')?.ids.length ? listOf('Favoritas').ids : LIB.items.map(i => i.id)), Math.random).slice(0, 40).map(qFromItem);
-    if (!l.length) return toast('Pon antes una canción'); toast('Empezando la jam…'); const t = q && P.puesta === q.key ? audio.currentTime : 0;
-    try { await this.hora(); const r = await surco.pide('/api/jam/nueva', { con, canciones: l.map(paraMandar) }); this.entra(r); if (t > 5) this.sigueEn = t; if (con.length) toast('Invitaciones enviadas'); this.abre(); } catch (e) { toast(e.message); }
+    if (!l.length) return toast('Pon antes una canción'); toast('Empezando la jam…'); const t = q && P.puesta === q.key ? tAhora() : 0;
+    try { await this.hora(); const r = await surco.pide('/api/jam/nueva', { con, avisa: true, canciones: l.map(paraMandar) }); this.entra(r); if (t > 5) this.sigueEn = t; if (con.length) toast('Invitaciones enviadas'); this.abre(); } catch (e) { toast(e.message); }
   },
-  async une(b) { if (sinJuntos()) return; try { toast('Entrando…'); await this.hora(); this.entra(await surco.pide('/api/jam/entra', b)); closeModal(); openNow(true); toast(`Estás en la jam de ${this.jefe}`); } catch (e) { toast(e.message); } },
-  async vuelve(id) { try { await this.hora(); this.entra(await surco.pide('/api/jam/entra', { id })); } catch {} },
-  entra(r) { this.fueraDe = false; if (!P.jam) this.antes = { queue: P.queue, order: P.order, pos: P.pos, label: P.label, source: P.source, ir: P.ir, repeat: P.repeat, shuffle: P.shuffle }; P.jam = this; this.k = null; this.toma(r); this.mira(++this.n); clearInterval(this.rit); this.rit = setInterval(() => this.ajusta(), 1500); $('#bJam').classList.add('on'); raiz.classList.add('enJam'); if (['amigos', 'home'].includes(router.cur?.page)) router.render(true); },
+  async une(b) { if (sinJuntos()) return; try { toast('Entrando…'); await this.hora(); this.entra(await surco.pide('/api/jam/entra', { ...b, avisa: true })); closeModal(); openNow(true); toast(`Estás en la jam de ${this.jefe}`); } catch (e) { toast(e.message); } },
+  async vuelve(id) { try { await this.hora(); this.entra(await surco.pide('/api/jam/entra', { id, avisa: true })); } catch {} },
+  entra(r) { this.fueraDe = false; if (!P.jam) this.antes = { queue: P.queue, order: P.order, pos: P.pos, label: P.label, source: P.source, ir: P.ir, repeat: P.repeat, shuffle: P.shuffle }; P.jam = this; this.k = null; P.tramo = null; this.marca = null; this.blobs.clear(); this.toma(r); this.mira(++this.n); clearInterval(this.rit); this.rit = setInterval(() => this.ajusta(), 1000); $('#bJam').classList.add('on'); raiz.classList.add('enJam'); if (['amigos', 'home'].includes(router.cur?.page)) router.render(true); },
   async mira(n) { while (this.s && n === this.n) { try { const r = await surco.pide(`/api/jam?id=${this.s.id}&v=${this.s.v}`, null, 32000); if (n !== this.n) return; if (r.fuera) return this.acaba('La jam ha terminado'); this.toma(r); } catch (e) { if (e.codigo === 404) return this.acaba('La jam ha terminado'); await sleep(2000); } } },
   toma(r) {
     if (!r || !r.cola || (this.s && r.id === this.s.id && r.v < this.s.v)) return; const antes = this.s; this.s = r; const c = r.cola[r.pos];
     P.queue = r.cola.map(q => ({ ...qFromSong(q), key: 'jam' + q.i, ji: q.i })); P.order = P.queue.map((_, i) => i); P.pos = c ? r.pos : -1; P.label = this.mia ? 'Tu jam' : 'Jam de ' + this.jefe; P.source = 'jam'; P.ir = null; P.radio = false; P.repeat = 0; P.shuffle = false;
     if (antes) for (const g of r.gente) if (!antes.gente.some(x => x.id === g.id)) toast(`${g.nombre} ha entrado en la jam`);
-    if (c && this.k !== 'jam' + c.i) { this.k = 'jam' + c.i; P.dir = antes ? 1 : 0; P.puesta = null; P.loadingKey = null; this.listo = false; audio.pause(); updateNow(); }
-    if (c && !r.prepara && !this.listo) this.carga(c); this.aplica(); renderQueue(); updateTime(); if ($('#jamHoja')) this.abre();
+    if (c && this.k !== 'jam' + c.i) { this.k = 'jam' + c.i; P.dir = antes ? 1 : 0; P.puesta = null; P.loadingKey = null; this.listo = false; this.marca = null; audio.pause(); updateNow(); }
+    if (c && c.video && !this.listo && (!r.prepara || surco.sabe('jam2'))) this.carga(c);
+    // que entre alguien o se añada una canción no toca lo que está sonando: solo se actúa si cambia el propio compás
+    const m = [this.k, r.suena, r.prepara, r.p0, r.t0].join(); if (m !== this.marca) { this.marca = m; this.aplica(); }
+    renderQueue(); updateTime(); if ($('#jamHoja')) this.abre();
   },
-  /** La canción de ahora: de la memoria si ya se ha traído, o del servidor */
+  blobs: new Map(),   // canciones de la jam ya enteras en el móvil
+  /** Entera en memoria, y no a trozos por la red: así un bache de cobertura no la para */
+  async trae(c) {
+    let b = this.blobs.get(c.video); if (b) return b; const v = c.video;
+    b = (async () => { let x = await surco.cacheLee(v); for (let n = 0; !x && n < 4; n++) { try { const d = await (await surco.baja(v)).arrayBuffer(); x = new Blob([d], { type: 'audio/mp4' }); setTimeout(() => surco.cacheGuarda(v, x), 4000); } catch (e) { await sleep(700 * (n + 1)); } } return x; })();
+    this.blobs.set(v, b); const x = await b; if (!x) this.blobs.delete(v); for (const k of [...this.blobs.keys()].slice(0, -4)) this.blobs.delete(k); return x;
+  },
   async carga(c) {
-    this.listo = true; if (!this.oye || !c.video) return; const k = 'jam' + c.i, b = await surco.cacheLee(c.video); if (this.k !== k) return; if (!b && !await surco.listo()) return;
-    const u = b ? URL.createObjectURL(b) : surco.audioUrl(c.video); if (b) Lista.suena(u); P.loadingKey = P.puesta = k; P.tries = 0; P.logged = false; P.t0 = 0; audio.src = u; if (!this.s.suena) audio.load(); this.aplica();
+    this.listo = true; if (!this.oye || !c.video) return; const k = 'jam' + c.i; if (this.s.suena) { setPlayIcon('loading'); nota('Cargando para todos…'); }
+    const b = await this.trae(c); if (this.k !== k || !this.s) return; if (!b) { this.listo = false; return nota('No llega la canción'); }
+    this.pone(k, b); this.avisa(c.i); this.aplica();
     if (this.sigueEn && this.manda) { const p = this.sigueEn; this.sigueEn = 0; this.orden({ a: 'salta', p }); }
-    const sig = this.s.cola[this.s.pos + 1]; if (sig?.video && !surco.enCache(sig.video)) surco.baja(sig.video).then(x => surco.cacheGuarda(sig.video, x)).catch(() => {});
+  },
+  pone(k, b) { const u = URL.createObjectURL(b); Lista.suena(u); P.loadingKey = P.puesta = k; P.tries = 0; P.logged = false; P.t0 = 0; audio.src = u; audio.playbackRate = 1; this.ult = 0; this.fuera = 0; nota('');
+    this.quieto = 0; audio.addEventListener('loadedmetadata', () => { if (P.puesta === k && this.s) this.aplica(); }, { once: true }); },
+  repon() { this.quieto = 0; const c = this.s?.cola[this.s.pos], k = this.k; if (c?.video && k === 'jam' + c.i) this.trae(c).then(b => { if (b && this.k === k && this.s) this.pone(k, b); }); },
+  /** La siguiente se baja ya, y se avisa de que está */
+  async adelanta() { const s = this.s, n = s.cola[s.pos + 1]; if (!n?.video || !this.oye || this.ade === n.i) return; this.ade = n.i; if (await this.trae(n)) { if (this.s) { this.lista1 = n.i; this.avisa(n.i); } } else this.ade = null; },
+  /** Al acabar una, la otra arranca al momento en cada móvil, sin preguntar: con la pantalla bloqueada, un silencio duerme la app */
+  async sola() {
+    const s = this.s, n = s.cola[s.pos + 1]; if (!n || !this.oye || this.lista1 !== n.i || !surco.sabe('jam2')) return; const b = await this.trae(n); if (this.s !== s && this.k === 'jam' + n.i) return; if (!b) return;
+    this.k = 'jam' + n.i; this.listo = true; this.marca = null; P.pos++; P.dir = 1; this.s = { ...s, pos: s.pos + 1, p0: 0, t0: Date.now() + this.reloj, prepara: false }; updateNow(); this.pone(this.k, b); audio.play().catch(() => {}); renderQueue();
   },
   aplica() {
     const s = this.s; if (!s) return; clearTimeout(this.sale);
     if (!this.oye) { if (!audio.paused) audio.pause(); return setPlayIcon(); }
-    if (P.puesta !== this.k) return setPlayIcon(s.suena ? 'loading' : undefined);
+    if (P.puesta !== this.k || s.prepara) return setPlayIcon(s.suena ? 'loading' : undefined);
+    if (audio.readyState < 1) return;   // saltar antes de que esté cargada la deja clavada; al cargar se vuelve aquí
     if (!s.suena) { audio.pause(); try { audio.currentTime = s.p0; } catch {} return; }
-    const d = this.donde(); if (d < 0) { audio.pause(); try { audio.currentTime = 0; } catch {} this.sale = setTimeout(() => this.arranca(), -d * 1000 - 40); return setPlayIcon('loading'); } this.arranca();
+    const d = this.donde(); if (d < 0) { if (audio.paused || audio.currentTime > 0.5) { audio.pause(); try { if (Math.abs(audio.currentTime - s.p0) > 0.05) audio.currentTime = s.p0; } catch {} setPlayIcon('loading'); } this.sale = setTimeout(() => this.arranca(), Math.max(0, (s.t0 - Date.now() - this.reloj) - this.tarda * 1000)); return; } this.arranca();
   },
-  arranca() { if (!this.s?.suena || !this.oye || P.puesta !== this.k) return; const d = this.donde(); if (Math.abs(audio.currentTime - d) > 0.25) try { audio.currentTime = Math.max(0, d + 0.08); } catch {} audio.play().catch(e => { if (e.name === 'NotAllowedError') { this.toca = true; toast('Toca el botón de reproducir para oír la jam'); setPlayIcon(); } }); },
-  /** Cada poco se corrige lo que se haya ido: si es poco, cambiando un pelo la velocidad; si es mucho, saltando */
+  tarda: 0.06,   // lo que le cuesta a este móvil empezar a sonar desde que se le pide; se aprende sobre la marcha
+  arranca() {
+    if (!this.s?.suena || !this.oye || P.puesta !== this.k || audio.readyState < 1) return; const d = this.donde(), x = d - audio.currentTime;
+    if (Math.abs(x) > (audio.paused ? 0.12 : 0.35)) try { audio.currentTime = Math.max(0, d + this.tarda); this.ult = Date.now(); } catch {}
+    if (audio.paused) audio.play().then(() => { this.toca = false; }).catch(e => { if (e.name === 'NotAllowedError') { this.toca = true; toast('Toca el botón de reproducir para oír la jam'); setPlayIcon(); } });
+  },
+  /** Vigila que nadie se vaya. Corregir se oye, así que solo se salta si el desfase es claro y se mantiene, y nunca dos veces seguidas */
   ajusta() {
-    const s = this.s; if (!s || !this.oye || P.puesta !== this.k || s.prepara) return; if (!s.suena) return; const d = this.donde(); if (d < 0) return;
-    if (audio.paused) { if (audio.ended || (isFinite(audio.duration) && d > audio.duration - 0.5)) return; return this.arranca(); }
-    if (audio.readyState < 3) return; const x = d - audio.currentTime; if (Math.abs(x) > 1.6) { try { audio.currentTime = d + 0.1; } catch {} audio.playbackRate = 1; } else audio.playbackRate = Math.abs(x) < 0.04 ? 1 : 1 + Math.max(-0.05, Math.min(0.05, x * 0.12));
+    const s = this.s; if (!s || !this.oye || P.puesta !== this.k || s.prepara || !s.suena) return; const d = this.donde(); if (d < 0.8) return;
+    // si se queda clavada (o ni llega a cargar), se vuelve a poner desde la memoria
+    if ((!audio.paused || audio.readyState < 1) && audio.currentTime === this.tAnt) { if (++this.quieto > 2) return this.repon(); } else this.quieto = 0; this.tAnt = audio.currentTime;
+    if (audio.paused) { if (this.toca || audio.ended || (isFinite(audio.duration) && d > audio.duration - 0.5)) return; return this.arranca(); }
+    if (audio.readyState < 3 || audio.seeking) return; if (audio.currentTime > 3) this.adelanta(); const x = d - audio.currentTime, h = Date.now(), hace = h - this.ult;
+    if (hace > 1500 && hace < 3500 && this.ult) { this.tarda = Math.max(0, Math.min(0.6, this.tarda + x * 0.7)); }   // cuánto se quedó corto el último salto
+    if (Math.abs(x) < 0.3) { this.fuera = 0; if (!HLS) audio.playbackRate = Math.abs(x) > 0.07 ? 1 + Math.sign(x) * 0.015 : 1; return; }   // Safari cruje al cambiar la velocidad: ahí no se toca
+    if (++this.fuera < 3 || hace < 9000) return; this.fuera = 0; this.ult = h; audio.playbackRate = 1; try { audio.currentTime = d + this.tarda; } catch {}
   },
   acaba(t) {
-    if (!this.s) return; this.s = null; this.n++; this.k = null; P.jam = null; clearInterval(this.rit); clearTimeout(this.sale); audio.playbackRate = 1; audio.pause(); $('#bJam').classList.remove('on'); raiz.classList.remove('enJam'); this.fueraDe = true; setTimeout(() => { this.fueraDe = false; }, 30000);
+    if (!this.s) return; this.s = null; this.n++; this.k = null; P.jam = null; clearInterval(this.rit); clearTimeout(this.sale); this.blobs.clear(); this.ade = this.lista1 = null; audio.playbackRate = 1; audio.pause(); $('#bJam').classList.remove('on'); raiz.classList.remove('enJam'); this.fueraDe = true; setTimeout(() => { this.fueraDe = false; }, 30000);
     const a = this.antes; if (a && a.queue.length) { Object.assign(P, a); P.puesta = P.loadingKey = null; P.sigue = 0; updateNow(); } else { P.queue = []; P.order = []; P.pos = -1; updateNow(); openNow(false); } this.antes = null; paintModes(); setPlayIcon(); renderQueue(); if ($('#jamHoja')) closeModal(); if (t) toast(t); Juntos.trae(); if (['amigos', 'home'].includes(router.cur?.page)) router.render(true);
   },
   // --- lo que se ve

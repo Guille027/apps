@@ -69,7 +69,7 @@ function paintModes() {
     if (eje === 'y') { n.classList.remove('arrastra'); void n.offsetHeight; if (e.type === 'pointerup' && (dy > 150 || (dy > 40 && dy / v > 0.6))) openNow(false); else n.style.transform = ''; return; }
     const d = Disco.disco, pasa = e.type === 'pointerup' && (Math.abs(dx) > 90 || (Math.abs(dx) > 30 && Math.abs(dx) / v > 0.5));
     if (pasa && dx < 0 && (siguiente() || P.radio)) { toque(); return next(false); }
-    if (pasa && dx > 0 && P.pos > 0) { toque(); audio.currentTime = 0; return prev(); }
+    if (pasa && dx > 0 && P.pos > 0) { toque(); return prev(true); }
     const de = d.style.transform; d.style.transform = ''; d.animate([{ transform: de }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.3,1.35,.5,1)' });
   };
   n.addEventListener('pointerup', fin); n.addEventListener('pointercancel', fin);
@@ -96,7 +96,7 @@ else if (audio.remote && audio.remote.watchAvailability) { audio.remote.watchAva
   s.addEventListener('pointerup', fin(true)); s.addEventListener('pointercancel', fin(false));
 })();
 /** Salta a esa parte (de 0 a 1). Si aún no se ha cargado, empezará por ahí */
-function irA(f) { const q = P.cur; if (!q) return; const d = duracion(); if (P.puesta === q.key && isFinite(audio.duration)) seek(f * audio.duration); else { P.sigue = f * d; updateTime(); } }
+function irA(f) { const q = P.cur; if (!q) return; const d = duracion(); if (P.puesta === q.key && isFinite(audio.duration)) seek(f * duracion()); else { P.sigue = f * d; updateTime(); } }
 Disco.conAguja({ puede: () => !!P.cur && duracion() > 0, texto: f => fmt(f * duracion()), suelta: f => { toque(); irA(f); if (P.puesta === P.cur?.key && audio.paused) audio.play().catch(() => {}); updateTime(); } });
 
 // ============================================================ cola
@@ -227,7 +227,7 @@ const Now = {
   },
   tickBar(force) {
     if (!this.on || !this.chords || this.chordMsg) return;
-    const t = audio.currentTime, bar = $('#chordBar'); if (!$('.cur', bar)) return;
+    const t = tAhora(), bar = $('#chordBar'); if (!$('.cur', bar)) return;
     const cur = this.chords.findLast(s => s.start <= t + .05 && t < s.end + .4) || null, nx = this.chords.find(s => s.start > t + .05), cn = cur ? this.name(cur) : null;
     if (force || cn !== this.lastC) { this.lastC = cn; $('.cur b', bar).textContent = cn || '–'; $('.dg', bar).innerHTML = diagram(cn); }
     const s = nx ? `En ${Math.max(0, Math.ceil(nx.start - t))} s` : ''; if (s !== this.lastN || force) { this.lastN = s; $('.nx b', bar).textContent = nx ? this.name(nx) : ''; $('.nx small', bar).textContent = s; }
@@ -235,7 +235,7 @@ const Now = {
   },
   tick(ya) {
     this.tickBar(); const d = this.doc; if (!d || !d.synced || !this.lin.length || P.puesta !== P.cur?.key) return;
-    const t = audio.currentTime - this.aj, c = Lyrics.lineAt(d, t), box = $('#lyScroll');
+    const t = tAhora() - this.aj, c = Lyrics.lineAt(d, t), box = $('#lyScroll');
     if (c !== this.cur) {
       const viejo = this.cur; this.cur = c;
       this.lin.forEach(({ e }, i) => { e.classList.toggle('past', i < c); e.classList.toggle('cur', i === c); });

@@ -1,5 +1,9 @@
 // Surco web — la pantalla del tocadiscos: gestos, cola, letra y acordes.
 'use strict';
+/** Hay letras que traen «aquí (¡» como una sola palabra: se parte por el paréntesis */
+const sueltaCoro = l => l.words.some(w => /\S\s+\(/.test(w.text)) ? { ...l, words: l.words.flatMap(w => { const m = /^(.*\S)\s+(\(.*)$/.exec(w.text); return m ? [{ ...w, text: m[1] }, { ...w, text: m[2] }] : [w]; }) } : l;
+/** Los coros entre paréntesis van en su propia línea y más pequeños */
+const coro = (ws, i, cierra) => { const a = ws.findIndex(w => w.text.startsWith('(')), b = ws.findIndex((w, k) => k >= a && /\)\W*$/.test(w.text)); return a < 1 || b < 0 || b - a < 1 ? '' : !cierra && i === a ? '<span class="coro">' : cierra && i === b ? '</span>' : ''; };
 /** La misma portada, más grande */
 const hd = u => u ? u.replace(/\/(?:250x250|56x56)-/, '/500x500-').replace(/\/300x300bb/, '/600x600bb') : u;
 Disco.monta($('#giradiscos'));
@@ -164,7 +168,7 @@ const Now = {
     // con la duración se acierta con la versión, pero no se espera mucho por ella
     for (let i = 0; i < 12 && !(duracion() > 0); i++) await sleep(100);
     let d; try { d = await Lyrics.fetch(q.artist, q.song, duracion()); } catch { d = 'fallo'; }
-    if (gen !== this.gen) return; this.doc = d; this.render();
+    if (gen !== this.gen) return; this.doc = d && d.synced ? { ...d, lines: d.lines.map(sueltaCoro) } : d; this.render();
   },
   async loadChords() {
     const q = P.cur; if (!q) return;
@@ -203,7 +207,7 @@ const Now = {
       if (on && this.chords) this.place();
       const intro = on && this.chords ? this.chords.filter(c => c.start + .05 < d.lines[0].start).slice(-8) : [];
       box.innerHTML = (intro.length ? `<div class="intro">Intro: ${intro.map(c => this.name(c)).join('&ensp;')}</div>` : '')
-        + d.lines.map(l => `<div class="ly" data-l="${l.id}">${l.words.map((w, i) => { const cs = on && this.placed[l.id] && this.placed[l.id][i], j = pega(w.text, l.words[i + 1]?.text), v = i && pega(l.words[i - 1].text, w.text); return `${j && !v ? '<span class="nb">' : ''}<span class="w ${j ? 'p' : ''}">${cs ? `<i class="ch" data-c="${cs.map(c => c.start).join(',')}">${cs.map(c => this.name(c)).join(' ')}</i>` : ''}${esc(w.text)}</span>${v && !j ? '</span>' : ''}`; }).join('')}</div>`).join('')
+        + d.lines.map(l => `<div class="ly" data-l="${l.id}">${l.words.map((w, i) => { const cs = on && this.placed[l.id] && this.placed[l.id][i], j = pega(w.text, l.words[i + 1]?.text), v = i && pega(l.words[i - 1].text, w.text); return `${coro(l.words, i)}${j && !v ? '<span class="nb">' : ''}<span class="w ${j ? 'p' : ''}">${cs ? `<i class="ch" data-c="${cs.map(c => c.start).join(',')}">${cs.map(c => this.name(c)).join(' ')}</i>` : ''}${esc(w.text)}</span>${v && !j ? '</span>' : ''}${coro(l.words, i, true)}`; }).join('')}</div>`).join('')
         + `<div class="ajuste"><span>¿Va descompasada?</span><button data-aj="-0.5">Antes</button><button data-aj="0.5">Después</button></div>`;
       this.lin = $$('.ly', box).map(e => ({ e, w: $$('.w', e) }));
       this.tick(true);

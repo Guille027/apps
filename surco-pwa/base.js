@@ -82,7 +82,7 @@ const cuerpo = (...a) => reparte(...a).s;
 /** Cabecera de listas, mixes y fusiones: a un lado el título y lo que se hace con ella; al otro, el dibujo hasta el borde */
 function partida({ t, art, datos = '', antes = '', debajo = '', acc = '', id, max = 44, pal }) {
   const an = Math.min(innerWidth, 560), ar = Math.min(an * 0.47, 220), s = cuerpo(t, an - 20 - ar - 16, max); art = art.replace(/<svg(?![^>]*preserveAspectRatio)(?![^>]*class="i)/g, '<svg preserveAspectRatio="xMidYMid slice"');
-  if (pal) { const c = Tinte.pareja(pal); art = art.replace(new RegExp(c.osc, 'gi'), c.campo); }   // el mismo color a los dos lados de la junta
+  if (pal) { const c = Tinte.pareja(pal); art = art.replace(new RegExp(c.osc, 'gi'), Tinte.sube(c.campo)); }   // un punto más claro que la cabecera: el dibujo se ve entero
   return `<div class="campo partida" style="--ar:${Math.round(ar)}px"><div class="izq">${antes}<h1 style="font-size:${s}px">${esc(t)}</h1><p class="datos">${datos}</p>${debajo}${acc}</div>${id ? `<button class="art" id="${id}" aria-label="Cambiar el nombre o la portada">${art}</button>` : `<div class="art">${art}</div>`}</div>`;
 }
 /** Funda dibujada con el título escrito encima */
@@ -139,7 +139,7 @@ function menu(ev, items, cab) {
 const cierraMenu = cierraHoja;
 
 /** El título de un panel, con su equis para cerrarlo (si no trae ya un «Cancelar») */
-const conEquis = html => />Cancelar</.test(html) ? html : html.replace(/^<h3>(.*?)<\/h3>/, `<div class="mCab"><h3>$1</h3><button class="ib" data-cierra="1" aria-label="Cerrar">${ic('x')}</button></div>`);
+const conEquis = html => />Cancelar</.test(html) ? html : html.replace(/^<h3>(.*?)<\/h3>(<button class="fin".*?<\/button>)?/, `<div class="mCab"><h3>$1</h3>$2<button class="ib" data-cierra="1" aria-label="Cerrar">${ic('x')}</button></div>`);
 /** Ventana con una pregunta o un formulario */
 function modal(html, monta) {
   const m = $('#modal'); clearTimeout(modal.t);

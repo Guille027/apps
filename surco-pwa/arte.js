@@ -80,7 +80,7 @@ const Arte = (() => {
   const sello = i => `<svg viewBox="0 0 100 100" aria-hidden="true">${SELLO[i]()}</svg>`;
   /** La funda de las novedades: el día en que salieron, a lo grande */
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-  const fecha = (d, k, al) => { const q = PAL[k % PAL.length], p = al ? [q[1], q[0], q[2], q[3]] : q; return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" overflow="visible" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/>${C(94, 6, 27, '#141110')}${C(94, 6, 13, p[2])}${C(94, 6, 2.400, '#141110')}<g transform="translate(8 0)"><text x="-3" y="76" font-size="74" letter-spacing="-2.600" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="0" y="90.500" font-size="12" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></g></svg>`; };
+  const fecha = (d, k, al) => { const q = PAL[k % PAL.length], p = al ? [q[1], q[0], q[2], q[3]] : q; return `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMax meet" overflow="visible" aria-hidden="true"><rect width="100" height="100" fill="${p[0]}"/><g transform="translate(8 0)"><text x="-3" y="76" font-size="74" letter-spacing="-2.600" fill="${p[1]}" style="font-weight:880;font-stretch:75%">${d.getDate()}</text><text x="0" y="90.500" font-size="12" fill="${p[1]}" style="font-weight:780;font-stretch:80%">de ${MESES[d.getMonth()]}</text></g></svg>`; };
   /** Las losas de los géneros: un dibujo que dice algo de cada uno. Entra por la derecha; el nombre va abajo a la izquierda */
   const T = (d, col, w = 6, x = '') => `<path d="${d}" fill="none" stroke="${col}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" ${x}/>`, G = (t, x) => `<g transform="${t}">${x}</g>`;
   const GENERO = {
@@ -130,7 +130,7 @@ const Arte = (() => {
   const TARJETA = {
     disco: () => `<circle cx="158" cy="38" r="58" fill="#141110"/><g fill="none" stroke="#fff" stroke-opacity=".16"><circle cx="158" cy="38" r="50"/><circle cx="158" cy="38" r="42"/><circle cx="158" cy="38" r="34"/></g><circle cx="158" cy="38" r="25" fill="#F7E7CE"/><path d="M133 38a25 25 0 0 1 50 0z" fill="#F3B23C"/><circle cx="158" cy="38" r="3.600" fill="#141110"/>`,
     corazon: () => `<path d="M144 92C108 68 104 45 104 38a20.500 20.500 0 0 1 40-7a20.500 20.500 0 0 1 40 7c0 7-4 30-40 54z" fill="#7A1E33" transform="translate(11 -5) rotate(-12 144 56)"/>`,
-    cascos: () => `<g transform="translate(2 -9) scale(.96)"><path d="M107 58V44c0-44 62-44 62 0v14" fill="none" stroke="#141110" stroke-width="8"/><rect x="98" y="38" width="18" height="32" rx="8.500" fill="#F7E7CE"/><rect x="160" y="38" width="18" height="32" rx="8.500" fill="#F7E7CE"/></g>`,
+    cascos: () => `<g transform="translate(-14 -9) scale(.96)"><path d="M107 58V44c0-44 62-44 62 0v14" fill="none" stroke="#141110" stroke-width="8"/><rect x="98" y="38" width="18" height="32" rx="8.500" fill="#F7E7CE"/><rect x="160" y="38" width="18" height="32" rx="8.500" fill="#F7E7CE"/></g>`,
     fusion: () => `<circle cx="126" cy="36" r="27" fill="#1C2743"/><circle cx="157" cy="36" r="27" fill="#EE5530"/><path d="M141.500 13.900a27 27 0 0 1 0 44.200a27 27 0 0 1 0-44.200z" fill="#7A1E33"/>`,
   };
   const tarjeta = k => `<svg viewBox="0 0 170 104" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">${TARJETA[k]()}</svg>`;
@@ -198,5 +198,7 @@ const Tinte = (() => {
     const y = ((h % 360) + 360) % 360, luz = Math.max(0, 1 - Math.abs(y - 74) / 34) * -0.085 * Math.min(1, t.k);
     el.style.setProperty('--h', h); el.style.setProperty('--k', t.k); el.style.setProperty('--dl', luz.toFixed(3));
   }
-  return { deUrl, sabe, hex, pareja, pon, BASE, oklch };
+  /** El mismo color, un escalón más claro */
+  const sube = c => { const n = parseInt(c.slice(1), 16), f = v => v + (255 - v) * 0.09 + 6; return aHex(f(n >> 16) * 1.08, f(n >> 8 & 255), f(n & 255)); };
+  return { deUrl, sabe, hex, pareja, sube, pon, BASE, oklch };
 })();

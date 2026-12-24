@@ -70,23 +70,19 @@ function lcv(l, cls = '') {
 }
 /** La funda con el disco asomando */
 const conDisco = (cv, gal = '') => `<span class="conDisco"><span class="vin"><i>${gal}</i></span>${cv}</span>`;
-/** Lo mismo con una lista: la funda de papel tiene un agujero de verdad, y al salir el disco se lleva su galleta */
-const conFunda = l => esSobre(l) ? conDisco(`<span class="cv sobre hueco">${Arte.sobre(l.name)}</span>`, galleta(hd(portadaDe(l)), l.name)) : conDisco(lcv(l));
+/** Lo mismo con una lista: su nombre va impreso en la galleta */
+const conFunda = l => conDisco(lcv(l), Arte.etiqueta(l.name, l.album ? deQuien(l) : nc(l.ids.length)));
 /** Funda dibujada con el título escrito encima */
 const cartel = (t, i, gen) => { const p = Arte.PAL[i % 12]; return `<span class="cv cartel" style="background:${p[0]};color:${p[1]}">${gen ? Arte.genero(t, i).replace('viewBox="0 0 170 104"', 'viewBox="66 0 104 104"') : Arte.cartel(i)}<b>${esc(t)}</b></span>`; };
 const disquito = (url, nombre, gira) => `<span class="disquito ${gira ? 'gira' : ''}">${cover(url, nombre)}</span>`;
 
 /** De un dibujo, el primero de sus colores que no sea crema */
 const tintePal = p => p.map(Tinte.hex).find(t => t.k > 0.6) || Tinte.hex(p[0]);
-/** El color de la página de un dibujo: otro de sus colores que no sea el del fondo, para que la funda resalte */
-function tinteContra(p) {
-  const t = p.map(Tinte.hex), d = (a, b) => { const x = Math.abs(a.h - b.h) % 360; return Math.min(x, 360 - x); };
-  return [t[2], t[3], t[1]].find(x => x.k > 0.4 && (t[0].k < 0.4 || d(x, t[0]) > 40)) || (t[0].k > 0.4 ? t[0] : t[1]);
-}
+const tinteContra = Tinte.pareja;
 /** Color de una lista (el de su funda o el de su primera canción) */
 function tinteLista(l) {
   const a = deArte(l.cover); if (a) return Promise.resolve(tinteContra(Arte.PAL[a.pal % Arte.PAL.length]));
-  if (l.name === 'Favoritas' && !l.cover) return Promise.resolve(Tinte.BASE);
+  if (l.name === 'Favoritas' && !l.cover) return Promise.resolve(Tinte.pareja(['#F2C4CE', '#7A1E33']));
   if (esSobre(l)) return Promise.resolve(tinteContra(Arte.pal(l.name)));
   // de las cuatro portadas que se ven, la que más color tenga
   const us = l.cover && l.cover !== 'mosaico' ? [l.cover] : [...new Set(l.ids.slice(0, 40).map(i => BY.get(i)?.cover).filter(Boolean))].slice(0, l.album ? 1 : 4);

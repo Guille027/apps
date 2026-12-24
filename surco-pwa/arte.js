@@ -117,7 +117,7 @@ const Arte = (() => {
   const genero = (n, i) => GENERO[n] ? `<svg viewBox="0 0 170 104" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">${GENERO[n](PAL[i % 12])}</svg>` : losa(i);
   /** La galleta de un disco: dos tintas, con el título y de quién es */
   const parte = (t, max) => { const out = []; let l = ''; for (const w of String(t).split(/\s+/)) { if (l && (l + ' ' + w).length > max) { out.push(l); l = w; } else l = l ? l + ' ' + w : w; } out.push(l); return out.slice(0, 2).map((x, i, r) => x.length > max + 3 ? x.slice(0, max + 2) + '…' : i === 1 && out.length > 2 ? x + '…' : x); };
-  const etiqueta = (t, a) => { const r = parte(t, 13), e = x => x.replace(/&/g, '&amp;').replace(/</g, '&lt;'), f = r.length > 1 ? 11.500 : 13.500; return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="var(--p)"/><path d="M0 50h100v50H0z" fill="#f7e7ce"/><g text-anchor="middle" fill="#1b0f0e">${r.map((x, i) => `<text x="50" y="${(r.length > 1 ? 23 : 30) + i * 12}" font-size="${f}" style="font-weight:850;font-stretch:75%">${e(x)}</text>`).join('')}<text x="50" y="69" font-size="8.500" style="font-weight:620;font-stretch:85%">${e(parte(a || '', 20)[0] || '')}</text></g><circle cx="50" cy="50" r="46" fill="none" stroke="#1b0f0e" stroke-opacity=".35" stroke-width=".8"/><circle cx="50" cy="50" r="3.400" fill="#17110f"/></svg>`; };
+  const etiqueta = (t, a) => { const r = parte(t, 13), e = x => x.replace(/&/g, '&amp;').replace(/</g, '&lt;'), f = r.length > 1 ? 11.500 : 13.500; return `<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="var(--cl, var(--p))"/><path d="M0 50h100v50H0z" fill="#f7e7ce"/><g text-anchor="middle" fill="#1b0f0e">${r.map((x, i) => `<text x="50" y="${(r.length > 1 ? 23 : 30) + i * 12}" font-size="${f}" style="font-weight:850;font-stretch:75%">${e(x)}</text>`).join('')}<text x="50" y="69" font-size="8.500" style="font-weight:620;font-stretch:85%">${e(parte(a || '', 20)[0] || '')}</text></g><circle cx="50" cy="50" r="46" fill="none" stroke="#1b0f0e" stroke-opacity=".35" stroke-width=".8"/><circle cx="50" cy="50" r="3.400" fill="#17110f"/></svg>`; };
   const esquina = (i, vb) => `<svg viewBox="${vb}" preserveAspectRatio="xMaxYMin slice" aria-hidden="true">${ESQ[(i + Math.floor(i / 6)) % ESQ.length](PAL[i % 12])}</svg>`;
   const losa = i => esquina(i, '0 0 170 104'), cartel = i => esquina(i, '62 0 108 108');
   return { svg, losa, cartel, genero, etiqueta, GENERO, sobre, cara, sello, fecha, PAL, FIG, SOB, num, pal };
@@ -167,13 +167,19 @@ const Tinte = (() => {
     return memo.get(url);
   }
   const hex = c => { const n = parseInt(c.slice(1), 16), [, C, h] = oklch(n >> 16, n >> 8 & 255, n & 255); return { h: Math.round(arregla(h)), k: +Math.min(1, C / 0.1).toFixed(2) }; };
+  const aHex = (r, g, b) => '#' + [r, g, b].map(v => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
+  /** Los dos colores de una funda dibujada: el oscuro para el fondo y el claro para lo que va escrito encima */
+  function pareja(p) {
+    const lum = c => { const n = parseInt(c.slice(1), 16); return oklch(n >> 16, n >> 8 & 255, n & 255)[0]; }, [osc, cla] = [p[0], p[1]].sort((a, b) => lum(a) - lum(b)), n = parseInt(osc.slice(1), 16), L = lum(osc), f = L > 0.5 ? 0.7 : L > 0.36 ? 0.86 : 1;
+    return { ...hex(osc), campo: aHex((n >> 16) * f, (n >> 8 & 255) * f, (n & 255) * f), claro: cla };
+  }
   /** Pinta un elemento (y todo lo que cuelga de él). El tono viaja por el camino corto del círculo de color. */
   function pon(el, t) {
-    t = t || BASE; const a = parseFloat(el.style.getPropertyValue('--h')); let h = t.h;
+    t = t || BASE; for (const [k, v] of [['--campo', t.campo], ['--cl', t.claro], ['--co', t.claro && t.campo]]) v ? el.style.setProperty(k, v) : el.style.removeProperty(k); const a = parseFloat(el.style.getPropertyValue('--h')); let h = t.h;
     if (!isNaN(a)) { while (h - a > 180) h -= 360; while (a - h > 180) h += 360; }
-    // los amarillos oscuros se ven marrones: a esos se les da más luz
-    const y = ((h % 360) + 360) % 360, luz = Math.max(0, 1 - Math.abs(y - 74) / 34) * 0.15 * Math.min(1, t.k);
+    // un amarillo a media luz parece barro: mejor un chocolate, y que el amarillo lo pongan las letras
+    const y = ((h % 360) + 360) % 360, luz = Math.max(0, 1 - Math.abs(y - 74) / 34) * -0.085 * Math.min(1, t.k);
     el.style.setProperty('--h', h); el.style.setProperty('--k', t.k); el.style.setProperty('--dl', luz.toFixed(3));
   }
-  return { deUrl, sabe, hex, pon, BASE, oklch };
+  return { deUrl, sabe, hex, pareja, pon, BASE, oklch };
 })();

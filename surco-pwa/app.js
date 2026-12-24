@@ -541,8 +541,8 @@ function trackTable(rows, ctx) {
 function fila(r, i, ctx) {
   const it = r.it, s = r.s || it, ya = !it && !ctx.boton && mia(s), { t, a } = partes(s);
   return `<div class="tr ${esLaQueSuena(r) ? 'playing' : ''} ${ctx.sel ? 'elige ' + (ctx.sel.has(it.id) ? 'si' : '') : ''}" data-i="${i}"${it ? ` data-id="${esc(it.id)}"` : ''}>${ctx.sel ? `<span class="marca">${ic('check')}</span>` : ''}${ctx.puesto || ctx.num ? `<span class="puesto">${i + 1}</span>` : ''}
-    <button class="tt">${ctx.num ? '' : cover(s.cover, s.song, '', '<span class="ondas"><i></i><i></i><i></i></span>')}<span class="txt"><b>${esc(t)}</b>${ctx.num && norm(a) === norm(ctx.num) && !s.secs ? '' : `<small>${r.nueva ? '<span class="nva">Nueva</span>' : ''}${it && it.local ? ic('bajada') : ya ? ic('tengo') : ''}<span>${ctx.num && norm(a) === norm(ctx.num) ? fmt(s.secs) : esc((ctx.album && s.album) || a || 'Desconocido')}</span></small>`}</span></button>
-    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ya || ctx.sinMas ? '' : `<button class="ib" data-a="save" aria-label="Guardar">${ic('guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
+    <button class="tt">${ctx.num ? '' : cover(s.cover, s.song, '', '<span class="ondas"><i></i><i></i><i></i></span>')}<span class="txt"><b>${esc(t)}</b>${ctx.num && norm(a) === norm(ctx.num) && !s.secs ? '' : `<small>${r.nueva ? '<span class="nva">Nueva</span>' : ''}${it && it.local ? ic('bajada') : ''}<span>${ctx.num && norm(a) === norm(ctx.num) ? fmt(s.secs) : esc((ctx.album && s.album) || a || 'Desconocido')}</span></small>`}</span></button>
+    ${r.quien ? r.quien : ''}${ctx.veces ? `<span class="veces">${mil(ctx.veces(r))}</span>` : ''}<span class="acts">${ctx.boton ? `<button class="ib" data-a="boton" aria-label="${ctx.boton.t}">${ic(ctx.boton.i)}</button>` : it || ctx.sinMas ? '' : `<button class="ib ${ya ? 'ya' : ''}" data-a="save" aria-label="${ya ? 'Ya la tienes: añadir a otra lista' : 'Guardar'}">${ic(ya ? 'check' : 'guardar')}</button>`}<button class="ib" data-a="more" aria-label="Más opciones">${ic('more')}</button></span></div>`;
 }
 const filaDe = f => { const c = f.closest('.tracks'), t = c && TT.get(c.id); return t && t.rows[+f.dataset.i] ? { ...t, i: +f.dataset.i, r: t.rows[+f.dataset.i] } : null; };
 /** Al acercarse al final se pintan más */
@@ -635,7 +635,7 @@ const router = {
     const v = $('#view'), t = document.createElement('div'), y = v.scrollTop; t.innerHTML = out.html;
     v.onclick = v.ontouchstart = v.ontouchmove = v.ontouchend = null; $('#chF')?.remove();
     if (quieta) morfa(v, t); else v.replaceChildren(...t.childNodes);
-    cabecera(out); raiz.classList.toggle('raizP', !!$('.barra', v)); raiz.classList.toggle('conCampo', !!out.campo || !!out.foto); raiz.classList.toggle('conFoto', !!out.foto); v.classList.toggle('enInicio', router.cur.page === 'home'); this.tinte = null;
+    cabecera(out); raiz.classList.toggle('raizP', !!$('.barra', v)); raiz.classList.toggle('conCampo', !!out.campo || !!out.foto); raiz.classList.toggle('conFoto', !!out.foto); raiz.classList.toggle('conLado', !!$('.campo.lado, .campo.red', v)); v.classList.toggle('enInicio', router.cur.page === 'home'); this.tinte = null;
     const k = this.token, pon = x => { if (k === this.token) { this.tinte = x; pintaTinte(); } };
     if (out.tinte instanceof Promise) { let ya = false; out.tinte.then(x => { ya = true; pon(x); }); if (!quieta) setTimeout(() => { if (!ya && k === this.token) pintaTinte(); }, 300); } else pon(out.tinte || null);
     out.bind && out.bind(v); ponSeg(v);
@@ -653,7 +653,7 @@ function cabecera(out) {
   if (c.innerHTML !== t.innerHTML) c.replaceChildren(...t.childNodes); cabecera.h = h && !out.titulo ? h : null;
   raiz.classList.toggle('chateando', router.cur.page === 'chat');
 }
-function ponTitulo() { const lim = $('#top').getBoundingClientRect().bottom || 100, pasada = !cabecera.h || !cabecera.h.isConnected || cabecera.h.getBoundingClientRect().bottom < lim + 6; $('#cab .tit')?.classList.toggle('on', pasada); raiz.classList.toggle('pasada', pasada); }
+function ponTitulo() { const lim = $('#top').getBoundingClientRect().bottom || 100, pasada = !cabecera.h || !cabecera.h.isConnected || cabecera.h.getBoundingClientRect().bottom < lim + 6; $('#cab .tit')?.classList.toggle('on', pasada); raiz.classList.toggle('pasada', pasada); raiz.classList.toggle('arriba0', $('#view').scrollTop < 6); }
 $('#back').onclick = () => router.back();
 /** Atrás: si hay algo por encima (una hoja, el reproductor…), se quita eso y no se cambia de página */
 addEventListener('popstate', e => {
@@ -683,7 +683,7 @@ $('#qx').onclick = e => { e.preventDefault(); $('#q').value = ''; $('#q').dispat
 const enMiMusica = q => { const n = norm(q), ps = n.split(' '); return n ? LIB.items.filter(i => { const x = norm(i.song + ' ' + i.artist); return x.includes(n) || ps.every(w => x.includes(w)); }) : []; };
 const fichaAlbum = (x, sub) => `<button class="ficha" data-al="${x.id}">${cover(x.cover_medium, x.title)}<b>${esc(x.title)}</b><small>${esc(sub)}</small></button>`;
 const fichaArtista = (n, pic, sub = '') => `<button class="ficha red" data-ar="${esc(n)}">${cover(pic, n)}<b>${esc(n)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
-const bloque = (t, html, { ir = '', b = '', sub = '' } = {}) => `<section class="bl"><header><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${ir ? `<button data-go="${ir}">Ver todo</button>` : b}</header>${html}</section>`;
+const bloque = (t, html, { ir = '', b = '', sub = '' } = {}) => `<section class="bl"><header><div><h2>${t}</h2>${sub ? `<p>${sub}</p>` : ''}</div>${ir ? `<button class="mas1" data-go="${ir}">Ver todo${ic('right')}</button>` : b}</header>${html}</section>`;
 const tira = (h, cls = '') => `<div class="tira ${cls}">${h}</div>`;
 
 let verDe = 0;   // Todo, Canciones, Discos, Artistas
@@ -748,7 +748,7 @@ Pages.artist = async id => {
   busco('ar', { song: a.name, cover: a.picture_medium, id: a.id });
   const songs = (top?.data || []).map(dzSong), als = albums?.data || [], full = als.filter(x => x.record_type === 'album'), singles = als.filter(x => x.record_type !== 'album'), ano = x => String(x.release_date || '').slice(0, 4), src = 'artist:' + id;
   const mine = LIB.items.filter(i => Lyrics.same(Lyrics.cleanArtist(i.artist), a.name)), rows = songs.slice(0, 5).map(s => ({ s })), nuevo = [...als].sort((x, y) => String(y.release_date).localeCompare(String(x.release_date)))[0], foto = a.picture_big || a.picture_medium;
-  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}<div><h1 class="${a.name.length > 13 ? 'largo' : ''}">${esc(a.name)}</h1><p>${mil(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p></div></div>${mandos([['arRad', 'radio', 'Poner parecidos']])}`;
+  let html = `<div class="foto1">${cover(a.picture_xl || foto, a.name)}<div><h1 class="${a.name.length > 13 ? 'largo' : ''}">${esc(a.name)}</h1><p>${mil(a.nb_fan || 0)} fans${mine.length ? `, ${nc(mine.length)} en tu biblioteca` : ''}</p></div></div>${mandos([['arRad', 'radio', 'Parecidos', false, true]])}`;
   if (rows.length) html += bloque('Lo más escuchado', trackTable(rows, { puesto: true, album: true, play: i => play(songs.map(qFromSong), i, a.name, src) }).html);
   if (nuevo) html += bloque('Lo último', `<button class="grande" data-al="${nuevo.id}">${conDisco(cover(nuevo.cover_medium, nuevo.title))}<span class="txt"><b class="rotulo">${esc(nuevo.title)}</b><small>${nuevo.record_type === 'album' ? 'Disco' : 'Sencillo'} de ${ano(nuevo)}</small></span></button>`);
   if (mine.length) { const m = mine.slice(0, 4).map(it => ({ it })); html += bloque('En tu biblioteca', trackTable(m, { play: i => play(mine.map(qFromItem), i, a.name) }).html, mine.length > 4 ? { b: `<button id="arMias">Las ${mine.length}</button>` } : {}); }
@@ -778,7 +778,7 @@ Pages.album = async id => {
     } };
 };
 /** Lo que se hace con una página de música: reproducirla y, en redondo, lo demás ([id, icono, qué hace, marcado]) */
-const mandos = (mas = []) => `<div class="mandos"><button class="bt pri" id="aPlay" data-e="play">${pp()}<span>Reproducir</span></button><i></i>${[['aShuf', 'shuffle', 'Aleatorio'], ...mas].map(([id, i, t, on]) => `<button class="cir ${on ? 'on' : ''}" id="${id}" aria-label="${t}">${ic(i)}</button>`).join('')}</div>`;
+const mandos = (mas = []) => `<div class="mandos"><button class="bt pri" id="aPlay" data-e="play">${pp()}<span>Reproducir</span></button><i></i>${[['aShuf', 'shuffle', 'Aleatorio'], ...mas].map(([id, i, t, on, largo]) => `<button class="cir ${on ? 'on' : ''} ${largo ? 'conT' : ''}" id="${id}" aria-label="${t}">${ic(i)}${largo ? `<span>${t}</span>` : ''}</button>`).join('')}</div>`;
 let mandosDe = null;
 function bindMandos(qs, label, src, qsPlay) {
   mandosDe = src;

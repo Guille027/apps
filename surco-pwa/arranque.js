@@ -15,7 +15,7 @@ async function puerta(aviso) {
   };
   pinta(); $('#gateErr').textContent = aviso || '';
   // sin servidor no se puede entrar: entonces lo primero es usarla con lo que tengas
-  const estado = () => { const s = surco.srv(), no = !s.hay && !nueva; g.classList.toggle('sinS', no); $('#gSolo').className = no ? 'bt pri ancho' : 'lnk'; $('#gSolo').textContent = no ? 'Usar con mi música' : 'Usar sin cuenta'; $('#gEst').textContent = s.base || no ? '' : 'Ahora mismo no hay conexión con el servidor. Puedes probar otra vez en un rato.'; }; estado();
+  const estado = () => { const s = surco.srv(), no = !s.hay && !nueva; g.classList.toggle('sinS', no); $('#gSolo').className = no ? 'bt pri ancho' : 'bt borde ancho'; $('#gSolo').textContent = no ? 'Usar con mi música' : 'Usar sin cuenta'; $('#gEst').textContent = s.base || no ? '' : 'Ahora mismo no hay conexión con el servidor. Puedes probar otra vez en un rato.'; }; estado();
   surco.conecta().then(estado);
   await new Promise(fin => {
     const sale = () => { g.classList.add('hidden'); fin(); };

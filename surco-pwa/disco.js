@@ -11,31 +11,25 @@ const Disco = (() => {
 
   let caja, vin, disco, gal, brazo, sombra, burbuja, anim, ritmo = 0, meta = 0, raf = 0, pos = 0, suena = false, coge = false, alSoltar = null, alTocar = null;
 
-  /** Textura de surcos: se dibuja una vez */
+  /** El vinilo, en un lienzo: solo para las imágenes que se comparten (en pantalla es un dibujo, en style.css) */
   function surcos(c, lado = 1002) {
-    c.width = c.height = lado; const x = c.getContext('2d'), R = lado / 2; x.translate(R, R);
-    x.fillStyle = '#0c0b0b'; x.beginPath(); x.arc(0, 0, R, 0, 7); x.fill();
-    let s = 7, k = 0; const azar = () => (s = (s * 16807) % 2147483647) / 2147483647;
-    for (let r = R * 0.975; r > R * 0.49; r -= 1.5) { k = Math.max(-1, Math.min(1, (k + azar() * 0.5 - 0.25) * 0.96)); const v = 23 + k * 9 + azar() * 9; x.strokeStyle = `rgb(${v + 1},${v},${v})`; x.lineWidth = 0.9; x.beginPath(); x.arc(0, 0, r, 0, 7); x.stroke(); }
-    for (const g of [0.875, 0.785, 0.69, 0.6]) { x.strokeStyle = '#080808'; x.lineWidth = 5; x.beginPath(); x.arc(0, 0, R * g, 0, 7); x.stroke(); x.strokeStyle = '#2d2b2b'; x.lineWidth = 1; x.beginPath(); x.arc(0, 0, R * g + 3, 0, 7); x.stroke(); }
-    x.strokeStyle = '#050505'; x.lineWidth = 8; x.beginPath(); x.arc(0, 0, R * 0.984, 0, 7); x.stroke();
-    x.strokeStyle = '#4c4a48'; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, R * 0.994, 0, 7); x.stroke();
+    c.width = c.height = lado; const x = c.getContext('2d'), R = lado / 2; x.translate(R, R); x.fillStyle = '#151110'; x.beginPath(); x.arc(0, 0, R, 0, 7); x.fill();
+    x.strokeStyle = 'rgba(255,255,255,.13)'; x.lineWidth = Math.max(1, lado / 260); for (const g of [0.935, 0.86, 0.78, 0.7, 0.62, 0.55]) { x.beginPath(); x.arc(0, 0, R * g, 0, 7); x.stroke(); }
   }
   const pieza = clase => `<g class="${clase}"><rect x="-11.500" y="-46" width="23" height="24" rx="5"/><rect x="-3.500" y="-24" width="7" height="30"/><path class="tubo" d="M0 6V140C0 168-3.500 178-10 195L-17 212"/><g transform="translate(-17 211) rotate(22)"><path d="M-5 -6h10l4.500 9v27a5.500 5.500 0 0 1-5.500 5.500h-8a5.500 5.500 0 0 1-5.500-5.500V3z"/><path class="una" d="M8 9l11-3"/></g></g>`;
 
   function monta(donde) {
     donde.innerHTML = `<div class="gd"><div class="gd-plato"><svg viewBox="0 0 352 352"><circle cx="176" cy="176" r="171" fill="none" stroke="#f7e7ce" stroke-opacity=".62" stroke-width="3" stroke-linecap="round" stroke-dasharray=".1 8.8535"/></svg></div>
-      <div class="gd-disco"><div class="gd-vin"><canvas></canvas><div class="gd-gal"></div></div><div class="gd-luz"></div></div><div class="gd-eje"></div>
-      <svg class="gd-brazo" viewBox="0 0 390 404"><defs><filter id="gdS" x="-60%" y="-30%" width="240%" height="170%"><feGaussianBlur stdDeviation="4.500"/></filter></defs>
+      <div class="gd-disco"><div class="gd-vin"><div class="gd-gal"></div></div><div class="gd-luz"></div></div><div class="gd-eje"></div>
+      <svg class="gd-brazo" viewBox="0 0 390 404">
         <circle class="gd-base" cx="${PX}" cy="${PY}" r="30"/>
-        <g class="gd-som" filter="url(#gdS)"><g class="gd-g" transform-origin="${PX} ${PY}"><g transform="translate(${PX} ${PY})">${pieza('negra')}</g></g></g>
+        <g class="gd-som"><g class="gd-g" transform-origin="${PX} ${PY}"><g transform="translate(${PX} ${PY})">${pieza('negra')}</g></g></g>
         <g class="gd-lev"><g class="gd-g"><g transform="translate(${PX} ${PY})"><rect class="gd-azul" x="-11.500" y="-46" width="23" height="24" rx="5"/><rect class="gd-hueso" x="-11.500" y="-37" width="23" height="5"/>
           <path class="gd-tubo" d="M0 -23V140C0 168-3.500 178-10 195L-17 212"/>
           <g transform="translate(-17 211) rotate(22)"><path class="gd-una" d="M8 9l12-3.200"/><path class="gd-azul" d="M-6 -8h12a3 3 0 0 1 2.700 1.700l1.800 4.300v29a6 6 0 0 1-6 6h-9a6 6 0 0 1-6-6v-29l1.800-4.300A3 3 0 0 1-6 -8z"/><rect class="gd-cap" x="-6.500" y="14" width="13" height="13" rx="3"/></g></g></g></g>
         <circle class="gd-azul" cx="${PX}" cy="${PY}" r="20"/><circle class="gd-hueso" cx="${PX}" cy="${PY}" r="9"/><circle class="gd-azul" cx="${PX}" cy="${PY}" r="2.600"/>
         <circle class="gd-mano" r="40" fill="#000" fill-opacity="0"/></svg><output class="gd-bur"></output></div>`;
     caja = donde.firstElementChild; disco = caja.querySelector('.gd-disco'); vin = caja.querySelector('.gd-vin'); gal = caja.querySelector('.gd-gal'); brazo = [...caja.querySelectorAll('.gd-g')]; burbuja = caja.querySelector('.gd-bur');
-    surcos(vin.querySelector('canvas'));
     if (vin.animate) { anim = vin.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 3800, iterations: Infinity }); anim.pause(); }
     gira(REPOSO); mano(); gestos();
   }
@@ -61,7 +55,7 @@ const Disco = (() => {
   /** Cambia el disco: el que hay sale por un lado y el nuevo entra por el otro */
   function cambia(html, dir) {
     if (!caja || !dir || !disco.animate || matchMedia('(prefers-reduced-motion: reduce)').matches || caja.getBoundingClientRect().width < 10) return etiqueta(html);
-    const viejo = disco.cloneNode(true), c0 = vin.querySelector('canvas'), c1 = viejo.querySelector('canvas'); c1.width = c0.width; c1.height = c0.height; c1.getContext('2d').drawImage(c0, 0, 0);
+    const viejo = disco.cloneNode(true);
     viejo.querySelector('.gd-vin').style.transform = getComputedStyle(vin).transform; const x0 = disco.style.transform || 'none';
     disco.after(viejo); etiqueta(html); gira(REPOSO);
     viejo.animate([{ transform: x0 }, { transform: `translateX(${-dir * 125}%) rotate(${-dir * 16}deg)` }], { duration: 340, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' }).onfinish = () => viejo.remove();

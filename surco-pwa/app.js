@@ -595,13 +595,14 @@ document.addEventListener('click', e => {
 const cabDe = s => { const { t, a } = partes(s); return { cv: cover(s.cover, s.song), t, s: a || 'Desconocido' }; };
 function songMenu(e, r, ctx = {}) {
   const it = r.it || (r.s && mia(r.s)), s = r.s || it, q = () => it ? qFromItem(it) : qFromSong(s), fav = it && isFav(it.id), propia = ctx.list && listOf(ctx.list);
-  menu(e, [ctx.extra,
+  menu(e, [
     { label: fav ? 'Quitar de Favoritas' : 'Añadir a Favoritas', icon: 'heart', lleno: fav, run: () => alternaFav(it ? qFromItem(it) : s) },
     { label: 'Añadir a una lista', icon: 'alista', run: () => it ? enListas(it) : saveSong(s) },
     ...(ctx.sinCola ? [] : [{ label: 'Poner a continuación', icon: 'next', run: () => { addNext(q()); toast('Sonará a continuación'); } }, { label: 'Añadir a la cola', icon: 'cola', run: () => { addCola([q()]); toast('Añadida a la cola'); } }]),
     { label: 'Poner su radio', nota: 'Suena y siguen otras parecidas', icon: 'radio', run: () => playRadio({ song: s.song, artist: s.artist, cover: s.cover, video: it?.video || s.video }) },
     { label: 'Enviar a un amigo', icon: 'avion', run: () => mandaCancion({ ...s, video: it?.video || s.video }) },
     '-',
+    ctx.extra,
     { label: 'Ver el artista', icon: 'persona', run: () => { cierraTodo(); router.go('artistName', artistas1(s.artist)[0] || s.artist); } },
     { label: 'Ver el disco', icon: 'disco', run: () => verDisco(s) },
     it && it.cloud && { label: 'Descargar', nota: 'Para oírla sin internet', icon: 'down', run: () => downloadCloud(it) },

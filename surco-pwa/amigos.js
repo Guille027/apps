@@ -51,7 +51,7 @@ const quitaAmigo = (a, t = 'Ya no sois amigos') => surco.pide('/api/amigos/quita
 
 // ---------- páginas
 /** Un amigo con lo que tiene puesto: su disco (girando si suena) y su cara */
-const vivo = a => { const s = a.ult?.[0]; return `<button class="vivo" data-am="${esc(a.id)}"><span class="par ${a.suena ? 'suena1' : ''}">${avaDe(a)}${s ? cover(s.cover, s.song, '', a.suena ? '<span class="ondas"><i></i><i></i><i></i></span>' : '') : ''}</span><b>${esc(a.nombre)}</b><small>${s ? esc(partes(s).t) : 'Sin música'}</small></button>`; };
+const vivo = a => { const s = a.ult?.[0]; return `<button class="vivo" data-am="${esc(a.id)}"><span class="par ${a.suena ? 'suena1' : ''}">${avaDe(a)}${s && a.suena ? cover(s.cover, s.song, '', a.suena ? '<span class="ondas"><i></i><i></i><i></i></span>' : '') : ''}</span><b>${esc(a.nombre)}</b><small>${s ? esc(partes(s).t) : 'Sin música'}</small></button>`; };
 /** El hueco del final: un disco por llenar */
 /** Más gente: por su nombre, o con una invitación si aún no tiene Surco */
 function anadeAlguien(e) { e?.stopPropagation?.(); if (!surco.yo()) return toast('Primero entra en tu cuenta'); surco.yo().admin ? menu(e, [{ label: 'Añadir a un amigo', nota: 'Por su nombre de Surco', icon: 'mas-amigo', run: anadeAmigo }, { label: 'Invitar a alguien nuevo', nota: 'Le mandas un mensaje y, al entrar, ya sois amigos', icon: 'avion', run: () => invita() }], 'Más gente') : anadeAmigo(); }
@@ -116,7 +116,7 @@ const Ch = { id: null, m: [] };
 const junto = (a, b) => a && b && a.mio === b.mio && Math.abs(a.t - b.t) < 5 * 60000, cerca = (a, b) => a && b && Math.abs(a.t - b.t) < 5 * 60000;
 function globo(m, i) {
   const ant = Ch.m[i - 1], sig = Ch.m[i + 1], h = new Date(m.t).toLocaleTimeString('es-ES', { hour: 'numeric', minute: '2-digit' });
-  return `<div class="glo ${m.mio ? 'mio' : ''} ${junto(ant, m) ? 'sig' : ''} ${m.s && !m.x ? 'solo1' : ''}">${m.s ? `<button class="gsc tinte" data-gs="${i}" data-tinte="${esc(m.s.cover || '')}">${cover(m.s.cover, m.s.song)}<span class="txt"><b class="rotulo">${esc(partes(m.s).t)}</b><small>${esc(partes(m.s).a)}</small></span><span class="redondo peq">${ic('play')}</span></button>` : ''}${m.l ? `<button class="gs" data-gl="${i}">${mosaic(m.l.c.slice(0, 12).map(s => s.cover), m.l.n)}<span class="txt"><b>${esc(m.l.n)}</b><small>${nc(m.l.c.length)}</small></span>${ic('right')}</button>` : ''}${m.x ? `<p>${esc(m.x)}</p>` : ''}</div>${cerca(m, sig) ? '' : `<time class="ghora ${m.mio ? 'mio' : ''}">${h}</time>`}`;
+  return `<div class="glo ${m.mio ? 'mio' : ''} ${junto(ant, m) ? 'sig' : ''} ${m.s && !m.x ? 'solo1' : ''}">${m.s ? `<button class="gsc" data-gs="${i}">${cover(m.s.cover, m.s.song)}<span class="txt"><b class="rotulo">${esc(partes(m.s).t)}</b><small>${esc(partes(m.s).a)}</small></span><span class="redondo peq">${ic('play')}</span></button>` : ''}${m.l ? `<button class="gs" data-gl="${i}">${mosaic(m.l.c.slice(0, 12).map(s => s.cover), m.l.n)}<span class="txt"><b>${esc(m.l.n)}</b><small>${nc(m.l.c.length)}</small></span>${ic('right')}</button>` : ''}${m.x ? `<p>${esc(m.x)}</p>` : ''}</div>${cerca(m, sig) ? '' : `<time class="ghora ${m.mio ? 'mio' : ''}">${h}</time>`}`;
 }
 function pintaChat(abajo) {
   const c = $('#chL'); if (!c) return; const v = $('#view'), fin = abajo || v.scrollHeight - v.scrollTop - v.clientHeight < 120; let d = '';

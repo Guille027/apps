@@ -42,7 +42,7 @@ const DJ = {
   },
   ideas() {
     const h = new Date().getHours(), a = barajar(artistas().filter(x => x.p > 1).slice(0, 12), Math.random)[0]?.n, l = barajar(LIB.lists.filter(x => !x.album && x.ids.length > 9 && x.name !== 'Favoritas'), Math.random)[0]?.name;
-    return [h < 6 ? 'Algo tranquilo para dormir' : h < 12 ? 'Algo para espabilar' : h < 19 ? 'Algo para estudiar' : 'Algo para venirse arriba', a && 'Más de ' + a, 'Lo que hace tiempo que no pongo', l && 'De tu lista ' + l, 'Sorpréndeme'].filter(Boolean).slice(0, 5);
+    return [h < 6 ? 'Algo tranquilo para dormir' : h < 12 ? 'Algo para espabilar' : h < 19 ? 'Algo para estudiar' : 'Algo para venirse arriba', a && 'Más de ' + a, 'Lo que hace tiempo que no pongo', l && `De tu lista «${l}»`, 'Sorpréndeme'].filter(Boolean).slice(0, 5);
   },
   pinta() { raiz.classList.toggle('enDJ', this.on); if (this.on) { const b = this.bloques.get(P.cur?.bl); $('#nowFrom').textContent = b ? 'Modo DJ: ' + b.titulo.charAt(0).toLowerCase() + b.titulo.slice(1) : 'Modo DJ'; } },
   /** Lo que está diciendo, escrito como la letra: se enciende palabra a palabra según lo dice */

@@ -239,15 +239,15 @@ function vigila(key) {
   vigila.t = setInterval(async () => {
     if (P.loadingKey !== key || !cargando || audio.currentTime > a + 0.3) { clearInterval(vigila.t); return nota(''); }
     const s = (Date.now() - t0) / 1000;
-    if (s > 1.6) nota(!surco.enLinea() ? 'Conectando con el servidor…' : P.puesta === key ? 'Cargando…' : 'Buscando el audio…');
+    if (s > 1.6) nota(!surco.local && !surco.enLinea() ? 'Conectando con el servidor…' : P.puesta === key ? 'Cargando…' : 'Buscando el audio…');
     if (s > 32) { clearInterval(vigila.t); if (!await surco.vive()) return sinServidor(); if (P.loadingKey !== key || !cargando) return; toast(`«${P.cur.song}» no arranca. Paso a la siguiente`); siguienteTrasFallo(); }
   }, 400);
 }
 /** Lo que pasa ahora mismo con la canción, a la vista en el reproductor y en la miniatura */
 function nota(t) { if (P.nota === t) return; P.nota = t; const s = $('#np small'); if (s && P.cur) s.textContent = t || partes(P.cur).a || 'Desconocido'; updateTime(); }
 function sinServidor() {
-  const s = !surco.yo() ? 'Entra en tu cuenta para escuchar sin descargar' : !surco.srv().hay ? 'Para escuchar sin descargar hace falta el servidor' : 'El servidor no responde. Suenan solo las descargadas';
-  toast(s); siguienteTrasFallo(); if (audio.paused) nota(surco.srv().hay ? 'El servidor no responde' : 'Hace falta el servidor');
+  const s = surco.local ? 'Sin conexión. Suenan solo las descargadas' : !surco.yo() ? 'Entra en tu cuenta para escuchar sin descargar' : !surco.srv().hay ? 'Para escuchar sin descargar hace falta el servidor' : 'El servidor no responde. Suenan solo las descargadas';
+  toast(s); siguienteTrasFallo(); if (audio.paused) nota(surco.local ? 'Sin conexión' : surco.srv().hay ? 'El servidor no responde' : 'Hace falta el servidor');
 }
 /** Pasa a la siguiente que se pueda oír; si ninguna se puede, se para */
 function siguienteTrasFallo() {
@@ -823,7 +823,7 @@ $('#fDatos').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
     const r = surco.dataImport(JSON.parse(await f.text())); await reload();
-    cuenta('Datos importados', `${r.lists} ${r.lists === 1 ? 'lista' : 'listas'} y ${nc(r.added)} ${r.added === 1 ? 'nueva' : 'nuevas'}.${surco.srv().hay ? '' : ' Para oír las que no tengas en archivo hará falta el servidor.'}`);
+    cuenta('Datos importados', `${r.lists} ${r.lists === 1 ? 'lista' : 'listas'} y ${nc(r.added)} ${r.added === 1 ? 'nueva' : 'nuevas'}.${surco.local || surco.srv().hay ? '' : ' Para oír las que no tengas en archivo hará falta el servidor.'}`);
   } catch (x) { toast(x instanceof SyntaxError ? 'Ese archivo no se puede leer' : x.message); }
 };
 async function comparte(nombre, o) {

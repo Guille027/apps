@@ -78,6 +78,7 @@ $('#gInsB').onclick = instalaYa;
   await surco.abre();
   const instalada = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (!instalada && /iPhone|iPad/.test(navigator.userAgent)) $('#gIns').classList.remove('hidden');
+  if (surco.local && !surco.ls.get('apk', false)) { surco.ls.set('apk', true); if (!surco.yo()) surco.setSolo(true); }   // la APK va sin cuenta mientras no pidas entrar
   if (!surco.yo() && !surco.solo()) await puerta();
   else surco.conecta();
   CFG = surco.cfgGet(); pintaTinte();

@@ -3,7 +3,7 @@ const http = require('http'), https = require('https'), fs = require('fs'), path
 const D = require('./datos'), social = require('./social'), audio = require('./audio'), yt = require('./yt'), juntos = require('./juntos'), dj = require('./dj');
 const VERSION = require('./package.json').version;
 
-const ORIGENES = (process.env.SURCO_ORIGENES || 'https://guille027.github.io').split(',').map(s => s.trim());
+const ORIGENES = (process.env.SURCO_ORIGENES || 'https://guille027.github.io,http://127.0.0.1:47822').split(',').map(s => s.trim());
 const VIDEO = /^[A-Za-z0-9_-]{11}$/;
 
 // ---------- freno: demasiados intentos seguidos → a esperar

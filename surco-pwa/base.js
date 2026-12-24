@@ -108,7 +108,7 @@ let hojaOn = null;
 /** El color de lo que hay detrás: el disco si estás en el reproductor, o el de la página */
 const tinteAqui = () => (!$('#now').classList.contains('off') && P.tinte) || router.tinte || null;
 /** Tiñe un elemento con el color de un disco o, si no hay ninguno, con el de la casa. En Ajustes se puede dejar uno fijo */
-function tine(e, t) { t = CFG.tinte || t; Tinte.pon(e, t || Tinte.BASE); e.classList.toggle('casa', !t); }
+function tine(e, t) { t = CFG.tinte || t; Tinte.pon(e, t || Tinte.BASE); e.classList.toggle('casa', !t); if (e === document.body) { const m = $('#mini'), c = t || Tinte.BASE; if (m) { m.style.setProperty('--hp', c.h); m.style.setProperty('--kp', c.k); } } }
 function abreHoja(h) { tine(h, tinteAqui()); if (hojaOn && hojaOn !== h) hojaOn.classList.remove('on'); hojaOn = h; const enc = hayModal(); h.classList.toggle('encima', enc); $('#velo').classList.toggle('encima', enc); h.style.transform = ''; void h.offsetHeight; h.classList.add('on'); $('#velo').classList.add('on'); }
 function cierraHoja() { if (!hojaOn) return; hojaOn.style.transform = ''; hojaOn.classList.remove('on'); hojaOn = null; $('#velo').classList.remove('on'); }
 /** Tirar hacia abajo para cerrar. «puede» dice si en ese punto se puede tirar */

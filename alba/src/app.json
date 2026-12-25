@@ -1,0 +1,40 @@
+{
+  "configVersion": "v3",
+  "app": {
+    "appId": 1094217,
+    "appName": "Alba",
+    "appType": "app",
+    "version": { "code": 1, "name": "1.0.0" },
+    "icon": "icon.png",
+    "vender": "Gille",
+    "description": "Alarma por fases de sueño con hora limite"
+  },
+  "permissions": [
+    "data:user.hd.sleep",
+    "device:os.alarm",
+    "device:os.local_storage",
+    "device:os.bg_service"
+  ],
+  "runtime": { "apiVersion": { "compatible": "4.0", "target": "4.0", "minVersion": "3.6" } },
+  "targets": {
+    "activo": {
+      "module": {
+        "page": { "pages": ["page/index", "page/despertar", "page/registro"] },
+        "app-service": { "services": ["app-service/vigia"] }
+      },
+      "platforms": [
+        { "name": "active2r", "deviceSource": 8913152 },
+        { "name": "active2r", "deviceSource": 8913153 },
+        { "name": "active2r", "deviceSource": 8913155 },
+        { "name": "active2r", "deviceSource": 8913159 },
+        { "name": "active2r", "deviceSource": 10092800 },
+        { "name": "active2r", "deviceSource": 10092801 },
+        { "name": "active2r", "deviceSource": 10092803 },
+        { "name": "active2r", "deviceSource": 10092807 }
+      ],
+      "designWidth": 466
+    }
+  },
+  "i18n": { "en-US": { "appName": "Alba" }, "es-ES": { "appName": "Alba" } },
+  "defaultLanguage": "en-US"
+}

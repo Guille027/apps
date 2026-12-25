@@ -10,6 +10,8 @@ const CACHE = process.env.SURCO_CACHE || path.join(DIR, 'audio');
 const TOPE = (parseFloat(process.env.SURCO_CACHE_GB) || 6) * 1e9;
 fs.mkdirSync(CACHE, { recursive: true });
 for (const f of fs.readdirSync(CACHE)) if (!f.endsWith('.m4a')) fs.rmSync(path.join(CACHE, f), { force: true });
+/** Borra sin quejarse: en Windows un archivo puede seguir cogido un momento */
+const quita = f => fs.rm(f, { force: true, maxRetries: 8, retryDelay: 400 }, () => {});
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const ffmpeg = a => new Promise((res, rej) => execFile('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...a], { timeout: 600000, windowsHide: true }, (e, _o, err) => e ? rej(new Error('ffmpeg: ' + String(err).slice(0, 200))) : res()));
 
@@ -95,7 +97,7 @@ async function hacer(video, final, c) {
     catch (e) {
       c.error = e; avisa(c); c.listaCab();
       if (e.fatal) throw e;
-      const f2 = c.file + '2'; fs.rmSync(f2, { force: true });
+      const f2 = c.file + '2'; quita(f2);
       await yt.ytdlp(video, f2); c.otro = f2;
     }
     const crudo = c.otro || c.file;
@@ -107,9 +109,9 @@ async function hacer(video, final, c) {
     } catch { await ffmpeg(['-i', crudo, '-vn', '-map', '0:a:0', '-c:a', 'aac', '-b:a', '160k', ...out]); }
     fs.renameSync(tmp, final);
   } finally {
-    libre(); fs.rmSync(tmp, { force: true }); if (c.otro) fs.rmSync(c.otro, { force: true });
+    libre(); quita(tmp); if (c.otro) quita(c.otro);
     // quien la esté oyendo por trozos los necesita un rato más
-    setTimeout(() => { if (crudos.get(video) === c) crudos.delete(video); fs.rm(c.file, { force: true }, () => {}); }, c.error ? 0 : 3 * 3600e3).unref();
+    setTimeout(() => { if (crudos.get(video) === c) crudos.delete(video); quita(c.file); }, c.error ? 0 : 3 * 3600e3).unref();
   }
   limpiar(final);
   return final;

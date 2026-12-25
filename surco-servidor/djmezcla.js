@@ -4,6 +4,7 @@
 // Las reglas son las de cabina: de entre las que hay se cogen las que casan en pulso y en tono; se cambia en el principio de una frase; los golpes van
 // clavados y el tempo pasa poco a poco del de una al de la otra; nunca dos bajos ni dos voces a la vez (se separa el ritmo del resto y se mezcla con eso);
 // y si el pulso está lejos, no se fuerza: bucle que se va acortando hasta el tempo de la otra, subida, y entra de golpe en su mejor parte.
+const { plazo } = require('./tiempos');
 const os = require('os'), { spawn, fork } = require('child_process');
 const FS = 44100;
 
@@ -246,13 +247,14 @@ function arranca() {
   hijo = fork(__filename, [], { env: { ...process.env, SURCO_MEZCLA: '1' }, windowsHide: true, execArgv: ['--max-old-space-size=512'] }); const h = hijo;
   try { os.setPriority(h.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch {}
   h.on('message', m => { const e = esp.get(m.n); if (!e) return; esp.delete(m.n); m.error ? e.x(new Error(m.error)) : e.s({ ...m.r, malas: m.malas }); });
-  const cae = () => { if (hijo === h) hijo = null; for (const q of esp.values()) q.x(new Error('la mezcla se ha parado')); esp.clear(); }; h.on('error', cae); h.on('exit', cae); h.unref(); h.channel?.unref();
+  const cae = c => { if (hijo === h) hijo = null; for (const q of esp.values()) q.x(Object.assign(new Error('la mezcla se ha parado' + (h.lenta ? ': tardaba demasiado' : typeof c === 'number' ? ` (${c})` : '')), { otra: !h.lenta })); esp.clear(); }; h.on('error', cae); h.on('exit', cae); h.unref(); h.channel?.unref();
 }
 function mezcla(t) {
-  const p = cola.then(() => new Promise((s, x) => {
-    clearTimeout(quieto); if (!hijo) arranca(); const n = ++nT, tope = setTimeout(() => { if (hijo) hijo.kill(); }, 240000); const fin = f => v => { clearTimeout(tope); f(v); };
+  const una = () => new Promise((s, x) => {
+    clearTimeout(quieto); if (!hijo) arranca(); const n = ++nT, tope = plazo(360000, () => { if (hijo) { hijo.lenta = true; hijo.kill(); } }); const fin = f => v => { tope.para(); f(v); };
     hijo.channel?.ref(); esp.set(n, { s: fin(s), x: fin(x) }); hijo.send({ ...t, n });
-  })).finally(() => { if (hijo && !esp.size) hijo.channel?.unref(); quieto = setTimeout(() => { if (hijo && !esp.size) { hijo.kill(); hijo = null; } }, 90000); quieto.unref(); });
+  });
+  const p = cola.then(una).catch(e => { if (!e.otra) throw e; return una(); }).finally(() => { if (hijo && !esp.size) hijo.channel?.unref(); quieto = setTimeout(() => { if (hijo && !esp.size) { hijo.kill(); hijo = null; } }, 90000); quieto.unref(); });
   cola = p.catch(() => {}); return p;
 }
 module.exports = { mezcla, cierra: () => { if (hijo) hijo.kill(); hijo = null; }, analiza, enlace, ordena, entrada, salida, pcm, compas, razon, monta, late, tonoLejos, golpeEn, separa };

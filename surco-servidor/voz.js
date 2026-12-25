@@ -2,6 +2,7 @@
 //  - la buena, Supertonic 3 (diez voces, 44,1 kHz), con el motor propio de cada sistema: ordenadores con Windows, Linux o Mac.
 //  - la de antes, Piper (WebAssembly), donde no hay motor propio (Android con Termux) o mientras se baja la buena.
 // La primera vez hay que bajar el motor y la voz (unos 85 MB); solo se hace si lo pide el administrador desde la app.
+const { plazo } = require('./tiempos');
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads'), { fork } = require('child_process');
 
@@ -105,15 +106,16 @@ function crea(DIR) {
   const mueve = async (a, b) => { for (let k = 0; ; k++) try { return fs.renameSync(a, b); } catch (e) { if (k > 20) throw e; await new Promise(r => setTimeout(r, 500)); } };
   const proceso = (d, b) => { const h = fork(__filename, [], { env: { ...process.env, SURCO_VOZ: JSON.stringify({ dir: d, buena: b }) }, serialization: 'advanced', windowsHide: true, execArgv: [] }); try { require('os').setPriority(h.pid, 5); } catch {} return h; };
   const prueba = d => new Promise((s, x) => { const w = proceso(d, true), t = setTimeout(() => w.kill(), 90000); let bien = false; w.on('message', m => { if (m.listo) return w.send({ n: 1, texto: 'Hola.', quien: 1 }); bien = !m.error; w.kill(); }); w.on('error', () => {}); w.on('exit', () => { clearTimeout(t); bien ? s() : x(new Error('la voz nueva no arranca en este ordenador')); }); });
-  const cierra = () => { if (hilo) { const h = hilo; hilo = null; h.kill(); } for (const [, x] of espera) x.x(new Error('la voz se ha parado')); espera = new Map(); };
+  const cierra = lenta => { if (hilo) { const h = hilo; hilo = null; h.kill(); } for (const [, x] of espera) x.x(Object.assign(new Error('la voz se ha parado'), { lenta: lenta === true })); espera = new Map(); };
   function abre() {
     if (hilo && conBuena !== buena()) cierra(); if (hilo) return; conBuena = buena(); const h = hilo = proceso(conBuena ? nueva : vieja, conBuena); h.unref(); h.channel?.unref(); h.on('exit', () => { if (hilo === h) cierra(); });
-    hilo.on('message', m => { const x = espera.get(m.n); if (!x) return; espera.delete(m.n); m.error ? x.x(new Error(m.error)) : x.s({ wav: Buffer.from(m.wav), secs: m.secs }); }); hilo.on('error', e => { console.error('Voz del DJ: ' + e.message); cierra(); });
+    hilo.on('message', m => { const x = espera.get(m.n); if (!x) return; espera.delete(m.n); for (const y of espera.values()) y.otra(); m.error ? x.x(new Error(m.error)) : x.s({ wav: Buffer.from(m.wav), secs: m.secs }); }); hilo.on('error', e => { console.error('Voz del DJ: ' + e.message); cierra(); });
   }
   /** Texto → { wav, secs }. El motor se queda en memoria unos minutos por si viene otra frase, y luego se quita */
-  function habla(texto, quien = 1) {
-    if (!hay()) return Promise.reject(new Error('sin voz')); abre(); clearTimeout(ocio); ocio = setTimeout(cierra, 4 * 60000); ocio.unref();
-    return new Promise((s, x) => { const k = ++n, t = setTimeout(() => { espera.delete(k); x(new Error('la voz tarda demasiado')); }, 60000); espera.set(k, { s: v => { clearTimeout(t); s(v); }, x: e => { clearTimeout(t); x(e); } }); hilo.send({ n: k, texto: conBuena ? natural(texto) : pronuncia(texto), quien: conBuena ? quien : quien >= 5 ? 0 : 1 }); });
+  const habla = (texto, quien) => dice(texto, quien).catch(e => { if (!e.lenta) throw e; return dice(texto, quien); });   // si se atasca, se abre otra vez y se repite
+  function dice(texto, quien = 1) {
+    if (!hay()) return Promise.reject(new Error('sin voz')); abre(); clearTimeout(ocio); ocio = setTimeout(() => cierra(), 4 * 60000); ocio.unref();
+    return new Promise((s, x) => { const k = ++n, h = hilo, t = plazo(90000, () => { espera.delete(k); if (hilo === h) cierra(true); x(Object.assign(new Error('la voz tarda demasiado'), { lenta: true })); }); espera.set(k, { otra: t.otra, s: v => { t.para(); s(v); }, x: e => { t.para(); x(e); } }); hilo.send({ n: k, texto: conBuena ? natural(texto) : pronuncia(texto), quien: conBuena ? quien : quien >= 5 ? 0 : 1 }); });
   }
   return { hay, instala, habla, cierra, buena, puede: !!SIS, estado: () => ({ buena: buena(), voz: hay() ? 'lista' : E.bajando ? 'bajando' : 'falta', p: +E.p.toFixed(2), fallo: E.fallo }) };
 }

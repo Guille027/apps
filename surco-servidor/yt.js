@@ -1,5 +1,6 @@
 // (copiado de surco-pc/src/yt.js, adaptado al servidor)
 // YouTube: búsqueda, enlace de audio (los mismos «clientes» que la app del móvil) y yt-dlp de respaldo.
+const { plazo, mata } = require('./tiempos');
 const { execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -185,7 +186,11 @@ function ytdlp(video, dest) {
   return new Promise((res, rej) => {
     const { spawn } = require('child_process');
     const p = spawn(ytdlpPath(), [...ytdlpArgsBase(), '-f', 'bestaudio[ext=m4a]/bestaudio', '--max-filesize', '250M', '-o', dest, 'https://www.youtube.com/watch?v=' + video], { env: ytdlpEnv(), windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] });
-    const t = setTimeout(() => p.kill('SIGKILL'), 150000); p.on('close', () => clearTimeout(t));
+    // mientras siga llegando algo se le deja; solo se corta si se queda parado
+    const pesa = () => { for (const f of [dest + '.part', dest]) try { return fs.statSync(f).size; } catch {} return 0; };
+    let n = 0; const corta = () => { quita(); mata(p); rej(new Error('yt-dlp: YouTube no mandaba nada')); }, t = plazo(90000, corta), tope = plazo(900000, corta);
+    const mira = setInterval(() => { const k = pesa(); if (k !== n) { n = k; t.otra(); } }, 2000);
+    const quita = () => { t.para(); tope.para(); clearInterval(mira); }; p.on('close', quita); p.on('error', quita);
     let err = ''; p.stderr.on('data', d => { err = (err + d).slice(-2000); });
     p.on('close', c => c === 0 && fs.existsSync(dest) ? res(dest) : rej(new Error('yt-dlp: ' + (err.split('\n').find(l => l.startsWith('ERROR')) || 'código ' + c).slice(0, 220))));
     p.on('error', rej);

@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '2.8.0';
+  const VERSION = '2.9.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -170,12 +170,26 @@ const surco = (() => {
       finally { srv.buscando = null; di('conexion'); }
     })();
   }
+  /** Con mala cobertura una pregunta puede perderse: solo se da por caído si falla dos veces seguidas */
+  let mirando = null;
+  function sigueAhi() {
+    return mirando || (mirando = (async () => { const b = srv.base; if (!b) return false; for (const ms of [6000, 9000]) { try { const j = await (await conTiempo(b + '/api/hola', ms)).json(); if (j.surco === 1) return true; } catch {} await new Promise(r => setTimeout(r, 700)); if (srv.base !== b) return !!srv.base; } cae(); return false; })().finally(() => { mirando = null; }));
+  }
+  /** Caído: se busca otra vez solo, cada vez más espaciado, hasta que vuelva */
+  let vuelve = null;
+  function cae() {
+    srv.base = null; di('conexion'); if (vuelve || !yo) return; let k = 0;
+    const otra = () => { vuelve = setTimeout(async () => { if (srv.base || (!document.hidden || k < 6) && navigator.onLine !== false && await conecta()) { vuelve = null; return; } k++; otra(); }, Math.min(20000, 800 * 2 ** k)); }; otra();
+  }
   class Fallo extends Error { constructor(t, c) { super(t); this.codigo = c; } }
   async function pide(ruta, cuerpo, ms = 30000, reintento = true) {
     if (!srv.base && !await conecta()) throw new Fallo(hayServidor ? 'No se puede conectar con el servidor' : 'Todavía no hay servidor', 0);
     let r;
     try { r = await conTiempo(srv.base + ruta, ms, { method: cuerpo ? 'POST' : 'GET', headers: { ...(yo ? { Authorization: 'Bearer ' + yo.token } : {}), ...(cuerpo ? { 'Content-Type': 'application/json' } : {}) }, body: cuerpo ? JSON.stringify(cuerpo) : undefined }); }
-    catch (e) { srv.base = null; di('conexion'); if (reintento && e.name !== 'AbortError') return pide(ruta, cuerpo, ms, false); throw new Fallo('No se puede conectar con el servidor', 0); }
+    catch (e) {
+      if (e.name === 'AbortError') { sigueAhi(); throw new Fallo('El servidor tarda demasiado', 0); }
+      if (reintento && await sigueAhi() || reintento && await conecta()) return pide(ruta, cuerpo, ms, false); throw new Fallo('No se puede conectar con el servidor', 0);
+    }
     let j = null; try { j = await r.json(); } catch {}
     if (r.ok) return j;
     if (r.status === 401 && yo && !/entrar|registrar/.test(ruta)) di('sesion');
@@ -185,7 +199,7 @@ const surco = (() => {
   const conectado = () => LOCAL ? navigator.onLine : !!(srv.base && yo && srv.pase);
   async function listo() { if (LOCAL) return navigator.onLine; if (!yo) return false; if (!srv.base) await conecta(); if (srv.base && (!srv.pase || Date.now() - srv.paseT > 12 * 3600e3)) { try { await refresca(); } catch {} } return conectado(); }
   const audioUrl = v => LOCAL ? `${location.origin}/api/audio/${v}?l=1` : `${srv.base}/api/audio/${v}?k=${srv.pase}`;
-  addEventListener('online', () => conecta()); addEventListener('offline', () => { srv.base = null; di('conexion'); });
+  addEventListener('online', () => conecta()); addEventListener('offline', () => cae());
   document.addEventListener('visibilitychange', () => { if (!document.hidden && (!srv.base || Date.now() - srv.t > 600000)) conecta(); else if (!document.hidden) sincLuego(500); });
   setInterval(() => { if (!srv.base && yo && !document.hidden && navigator.onLine) conecta(); }, 45000);
 
@@ -334,11 +348,11 @@ const surco = (() => {
   /** Todo lo que hace falta para empezar a oír una canción, en una sola pregunta: { id, hls } */
   const abrir = (o, hls) => LOCAL ? mio(`/api/yt/abrir?v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}&s=${Math.round(o.secs || 0)}`) : vigilada(pide(`/api/yt/abrir?hls=${hls ? 1 : 0}&v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}&s=${Math.round(o.secs || 0)}`, null, 40000));
   /** ¿Sigue ahí el servidor? */
-  async function vive() { if (LOCAL) return navigator.onLine; if (!srv.base) return conecta(); try { const j = await (await conTiempo(srv.base + '/api/hola', 6000)).json(); if (j.surco === 1) return true; } catch {} srv.base = null; di('conexion'); return conecta(); }
+  async function vive() { if (LOCAL) return navigator.onLine; if (!srv.base) return conecta(); return await sigueAhi() || conecta(); }
   /** Una respuesta que puede tardar: cada poco se comprueba que el servidor no se haya apagado, para no esperar en balde */
   function vigilada(p) {
     let fin = false; p.finally(() => { fin = true; }).catch(() => {});
-    return Promise.race([p, (async () => { for (;;) { await new Promise(r => setTimeout(r, 5000)); if (fin || !srv.base) return p; try { await conTiempo(srv.base + '/api/hola', 6000); } catch { if (fin) return p; srv.base = null; di('conexion'); throw new Fallo('El servidor no responde', 0); } } })()]);
+    return Promise.race([p, (async () => { for (;;) { await new Promise(r => setTimeout(r, 5000)); if (fin || !srv.base) return p; if (!await sigueAhi()) { if (fin) return p; throw new Fallo('El servidor no responde', 0); } } })()]);
   }
   /** Las que se ven en pantalla: el servidor las busca (y las va bajando si audio). Devuelve sus vídeos */
   const calentar = async (os, audio) => LOCAL ? (await mio(`/api/yt/calentar?audio=${audio ? 1 : 0}&c=${q(JSON.stringify(os.map(o => [o.video || '', o.song, o.artist || '', Math.round(o.secs || 0), o.r ? 1 : 0])))}`, 30000)).ids : (await pide('/api/yt/calentar', { audio, canciones: os.map(o => ({ v: o.video || undefined, t: o.song, a: o.artist, s: Math.round(o.secs || 0) || undefined, r: o.r ? 1 : undefined })) }, 30000)).ids;

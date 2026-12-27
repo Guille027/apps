@@ -44,7 +44,7 @@ const O = {
   async invitar(x) { const admin = x === 'admin'; const o = await local('POST', '/api/admin/invitar', { usos: admin ? 1 : +x || 1, admin }); console.log(`Código de invitación${admin ? ' de ADMINISTRADOR' : ''}: ${o.codigo}   (vale 14 días)`); },
   async clave(u, nueva) { if (!u || !nueva) throw new Error('Uso: surco clave USUARIO CONTRASEÑA_NUEVA'); await local('POST', '/api/admin/clave', { id: u, nueva }); console.log('Contraseña cambiada.'); },
   async borrar(u) { await local('POST', '/api/admin/borrar', { id: u }); console.log('Cuenta borrada.'); },
-  async restaurar(f) { if (!f) throw new Error('Uso: surco restaurar ARCHIVO'); const era = pid(); if (era) await O.apagar(); require('./datos').restaurar(JSON.parse(fs.readFileSync(f, 'utf8'))); console.log('Copia restaurada. Cada uno tendrá que volver a entrar.'); if (era) await O.encender(); },
+  async restaurar(f) { if (!f) throw new Error('Uso: surco restaurar ARCHIVO'); const o = JSON.parse(fs.readFileSync(f, 'utf8')); if (o.surcoCopia !== 1) throw new Error('Ese archivo no es una copia de Surco'); const era = pid(); if (era) await O.apagar(); require('./datos').restaurar(o); console.log('Copia restaurada. Cada uno tendrá que volver a entrar.'); if (era) await O.encender(); },
   async registro() { let t = ''; try { t = fs.readFileSync(LOG, 'utf8'); } catch {} console.log(t.split('\n').slice(-40).join('\n')); },
   async actualizar() { await require('./red').corre('bash', [path.join(__dirname, 'instalar.sh'), '--solo-actualizar']).then(o => console.log(o)); if (pid()) await O.reiniciar(); },
 };

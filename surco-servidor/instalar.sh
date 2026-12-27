@@ -19,8 +19,11 @@ fi
 [ -n "${PREFIX:-}" ] && [ -d "$PREFIX/bin" ] || { echo "Esto se ejecuta dentro de Termux."; exit 1; }
 di "1/4 Instalando programas (unos minutos)…"
 export DEBIAN_FRONTEND=noninteractive
-pkg update -y -o Dpkg::Options::="--force-confold"
+# primero se pone al día lo que trae Termux: con sus bibliotecas viejas, ffmpeg no arranca
+pkg upgrade -y -o Dpkg::Options::="--force-confold" || true
+dpkg --force-confold --configure -a </dev/null || true
 pkg install -y -o Dpkg::Options::="--force-confold" nodejs-lts python python-pip ffmpeg cloudflared openssl-tool curl git
+ffmpeg -version >/dev/null 2>&1 || { echo "ffmpeg no arranca. Haz una foto de lo que salga con: ffmpeg -version"; exit 1; }
 pip install -q -U --no-deps yt-dlp yt-dlp-ejs
 
 di "2/4 Bajando Surco…"

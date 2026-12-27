@@ -33,7 +33,11 @@ class Yt {
     static String trae(String u, String ua, int ms) throws IOException {
         HttpURLConnection c = con(u, ua, ms); c.setRequestProperty("Accept-Language", "es-ES,es"); if (c.getResponseCode() >= 400) throw new IOException("HTTP " + c.getResponseCode()); return new String(lee(c.getInputStream()), StandardCharsets.UTF_8);
     }
+    /** YouTube a veces dice que no sin motivo: las búsquedas se repiten un par de veces */
     static String manda(String u, String ua, JSONObject b, int ms, String... cab) throws IOException {
+        for (int k = 0; ; k++) try { return manda1(u, ua, b, ms, cab); } catch (IOException e) { if (k >= 3 || !u.contains("/search") || !String.valueOf(e.getMessage()).startsWith("HTTP ")) throw e; try { Thread.sleep(200L * (k + 1)); } catch (InterruptedException x) { throw e; } }
+    }
+    static String manda1(String u, String ua, JSONObject b, int ms, String... cab) throws IOException {
         HttpURLConnection c = con(u, ua, ms); c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json");
         for (int i = 0; i + 1 < cab.length; i += 2) if (cab[i + 1] != null) c.setRequestProperty(cab[i], cab[i + 1]);
         try (OutputStream o = c.getOutputStream()) { o.write(b.toString().getBytes(StandardCharsets.UTF_8)); }
@@ -121,15 +125,15 @@ class Yt {
         JSONArray d = new JSONObject(trae("https://api.deezer.com/search?limit=15&q=" + java.net.URLEncoder.encode((a.split(",")[0] + " " + p.n).trim(), "UTF-8"), WEB, 3000)).optJSONArray("data"); Elige.Pide z = new Elige.Pide(); z.n = p.n; z.tipos = p.tipos; z.as = p.as;
         for (int i = 0; d != null && i < d.length(); i++) { JSONObject x = d.getJSONObject(i), ar = x.optJSONObject("artist"); Elige.Cand c = new Elige.Cand(); c.titulo = x.optString("title"); c.sub = ar == null ? "" : ar.optString("name"); Elige.nota(z, c); if (!c.mal && c.n >= 70 && Elige.llano(x.optString("title_short", c.titulo)).equals(p.n)) return x.optInt("duration"); } return 0;
     }
-    static <T> T espera(Future<T> f, T si) { try { return f.get(13, TimeUnit.SECONDS); } catch (Exception e) { return si; } }
+    static <T> T espera(Future<T> f, T si, long fin) { try { return f.get(Math.max(1, fin - System.currentTimeMillis()), TimeUnit.MILLISECONDS); } catch (Exception e) { return si; } }
     /** Candidatas para una canción, de mejor a peor. rapido = se para en cuanto hay una segura */
     static List<Elige.Cand> candidatas(String t, String a, int secs, boolean rapido) {
         String q = (a.split(",")[0].trim() + " " + t).trim(); Elige.Pide p = Elige.pide(t, a, secs); List<Elige.Cand> no = new ArrayList<>();
         Future<List<Elige.Cand>> w = HILOS.submit(() -> normal(q)), m = HILOS.submit(() -> musica(q, null)), s = HILOS.submit(() -> musica(q, "EgWKAQIIAWoMEA4QChADEAQQCRAF")); Future<Integer> d = HILOS.submit(() -> duracion(p, a));
-        Map<String, Elige.Cand> u = new LinkedHashMap<>(); int du = espera(d, 0); if (du > 20) p.secs.add(du);
-        for (List<Elige.Cand> l : Arrays.asList(espera(s, no), espera(m, no))) une(u, l);
+        Map<String, Elige.Cand> u = new LinkedHashMap<>(); int du; long fin = System.currentTimeMillis() + 10000; du = espera(d, 0, fin - 6500); if (du > 20) p.secs.add(du);
+        for (List<Elige.Cand> l : Arrays.asList(espera(s, no, fin - 2500), espera(m, no, fin - 2500))) une(u, l);
         if (rapido) { List<Elige.Cand> l = Elige.ordena(p, new ArrayList<>(u.values())); if (!l.isEmpty() && !l.get(0).mal && l.get(0).tipo.equals("ATV") && l.get(0).n >= 95) return l; }
-        une(u, espera(w, no)); return Elige.ordena(p, new ArrayList<>(u.values()));
+        une(u, espera(w, no, fin)); return Elige.ordena(p, new ArrayList<>(u.values()));
     }
     static void une(Map<String, Elige.Cand> u, List<Elige.Cand> l) { for (Elige.Cand c : l) { Elige.Cand y = u.get(c.id); if (y == null) u.put(c.id, c); else { if (y.secs == 0) y.secs = c.secs; if (y.tipo.equals("UGC")) y.tipo = c.tipo; y.oficial |= c.oficial; } } }
     /** La versión normal de «artista - canción» */
@@ -139,9 +143,9 @@ class Yt {
         if (id != null) { if (vistos.size() > 5000) vistos.clear(); vistos.put(k, id); } return id;
     }
     /** ¿El vídeo que tenía apuntado es otra versión? Devuelve el bueno, o el mismo si ya estaba bien */
-    static String revisa(String v, String t, String a, int secs) {
-        String mejor = encuentra(t, a, secs); if (mejor == null || mejor.equals(v)) return v;
-        try { for (Elige.Cand c : normal("\"" + v + "\"")) if (c.id.equals(v)) { Elige.nota(Elige.pide(t, a, 0), c); return c.mal ? mejor : v; } } catch (Exception e) { /* se queda como estaba */ } return v;
+    static String revisa(String v, String t, String a, int secs) throws Exception {
+        String mejor = encuentra(t, a, secs); if (mejor == null) throw new IOException("sin resultados"); if (mejor.equals(v)) return v;
+        for (Elige.Cand c : normal("\"" + v + "\"")) if (c.id.equals(v)) { Elige.nota(Elige.pide(t, a, 0), c); return c.mal ? mejor : v; } return v;
     }
     static JSONArray versiones(String t, String a, int secs) throws JSONException { JSONArray o = new JSONArray(); for (Elige.Cand c : candidatas(t, a, secs, false)) { if (o.length() >= 12) break; o.put(new JSONObject().put("id", c.id).put("titulo", c.titulo).put("canal", c.sub).put("secs", c.secs).put("oficial", !c.tipo.equals("UGC"))); } return o; }
     static String otra(String q, String no, String t, String a, int secs) {

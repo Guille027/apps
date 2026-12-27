@@ -6,6 +6,7 @@ const D = require('./datos'), audio = require('./audio'), yt = require('./yt'), 
 const CAJA = path.join(D.DIR, 'dj'); fs.rmSync(CAJA, { recursive: true, force: true }); fs.mkdirSync(CAJA, { recursive: true });
 const ffmpeg = a => new Promise((s, x) => execFile('ffmpeg', ['-nostdin', '-v', 'error', '-y', ...a], { timeout: 120000, windowsHide: true }, (e, _o, err) => e ? x(new Error('ffmpeg: ' + String(err).slice(0, 200))) : s()));
 const hechos = new Map(), VIDEO = /^[\w-]{11}$/;
+let calor = 0;   // al entrar en el modo DJ se va cargando la voz, para que el saludo no espere
 const PAUSA = 0.9;   // lo que suena la canción sola antes de que entre la voz
 /** El volumen de la canción: baja en medio segundo, se queda abajo mientras habla y vuelve poco a poco */
 const curva = (a, b) => `volume='if(lt(t,${a}),1-0.8*max(0,(t-${(a - 0.5).toFixed(2)})/0.5),if(lt(t,${b}),0.2,min(1,0.2+0.8*(t-${b})/1.4)))':eval=frame`;
@@ -55,7 +56,7 @@ const archivo = id => { const f = path.join(CAJA, id + '.m4a'); if (!/^[0-9a-f]{
 
 async function rutas(p, post, yo, cuerpo, frena, q) {
   if (p === '/api/dj/set' && !post) return mira(String((q && q.get('id')) || ''));
-  if (p === '/api/dj' && !post) return V.estado();
+  if (p === '/api/dj' && !post) { if (!V.hay()) V.instala(); else if (Date.now() - calor > 3 * 60000) { calor = Date.now(); V.habla('Hola.', 1).catch(() => {}); } return V.estado(); }   // en un servidor nuevo, la voz se baja sola
   if (!post) return null;
   if (p === '/api/dj/instala') { if (!yo.admin) throw D.error(403, 'Solo el administrador puede bajar la voz al servidor'); V.instala(); return { ok: true }; }
   if (p === '/api/dj/set') { frena('djs:' + yo.id, 40, 10 * 60000); return tanda(await cuerpo(20000)); }

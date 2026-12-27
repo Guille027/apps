@@ -179,11 +179,11 @@ async function duracion(p, title, artist) {
 /** Candidatas para una canción, de mejor a peor. rapido = se para en cuanto hay una segura */
 async function candidatas(title, artist, dura, rapido) {
   const q = ((artist || '').split(',')[0].trim() + ' ' + title).trim(), p = elige.pide(title, artist, dura), nada = () => [];
-  const web = search(q).then(vs => vs.map(deVideo), nada), todo = musica(q).catch(nada), solo = musica(q, SOLO_CANCIONES).catch(nada), dz = duracion(p, title, artist).catch(() => 0);
+  const solo = musica(q, SOLO_CANCIONES).catch(nada), dz = duracion(p, title, artist).catch(() => 0);   // lo primero, el catálogo oficial: casi siempre basta y son la mitad de preguntas
   const une = ls => { const m = new Map(); for (const c of ls.flat()) { const y = m.get(c.id); if (!y) m.set(c.id, { ...c }); else { if (!y.secs) y.secs = c.secs; if (y.tipo === 'UGC') y.tipo = c.tipo; y.oficial = y.oficial || c.oficial; } } return [...m.values()]; };
-  const [a, b, s] = await Promise.all([solo, todo, dz]); if (s) p.secs.push(s);
-  if (rapido) { const l = elige.ordena(p, une([a, b])); if (l[0] && !l[0].mal && l[0].tipo === 'ATV' && l[0].n >= 95) return l; }
-  return elige.ordena(p, une([a, b, await web]));
+  const [a, s] = await Promise.all([solo, dz]); if (s) p.secs.push(s);
+  if (rapido) { const l = elige.ordena(p, une([a])); if (l[0] && !l[0].mal && l[0].tipo === 'ATV' && l[0].n >= 95) return l; }
+  return elige.ordena(p, une([a, ...await Promise.all([musica(q).catch(nada), search(q).then(vs => vs.map(deVideo), nada)])]));
 }
 /** La versión normal de «artista - canción» */
 const findCache = new Map();
@@ -193,14 +193,14 @@ async function find(title, artist, dura) {
   if (!f) { f = candidatas(title, artist, dura, true).then(l => l[0] ? l[0].id : null, () => null); if (findCache.size > 5000) findCache.clear(); findCache.set(k, f); f.then(id => { if (!id) findCache.delete(k); }); }
   return f;
 }
-/** ¿El vídeo que tenía apuntado una canción es otra versión? Devuelve el bueno, o el mismo si ya estaba bien */
+/** ¿El vídeo que tenía apuntado una canción es otra versión? Devuelve el bueno, o el mismo si ya estaba bien. Si no se ha podido mirar, falla, y la app lo repite otro día */
 const revisados = new Map();
 async function revisa(video, title, artist, dura) {
   const k = video + '|' + (artist + '|' + title).toLowerCase(); if (revisados.has(k)) return revisados.get(k);
   const f = (async () => {
     const oe = () => withTimeout(fetch('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + video)), 5000).then(r => r.ok ? r.json() : null).then(o => o && deVideo({ id: video, title: o.title || '', channel: o.author_name || '', secs: 0 }));
-    const [mejor, info] = await Promise.all([find(title, artist, dura), search('"' + video + '"').then(vs => { const v = vs.find(x => x.id === video); return v ? deVideo(v) : oe(); }).catch(() => null)]);
-    if (!mejor || mejor === video || !info) return video;
+    const [mejor, info] = await Promise.all([find(title, artist, dura), search('"' + video + '"').then(vs => { const v = vs.find(x => x.id === video); return v ? deVideo(v) : oe(); })]);
+    if (!mejor) throw new Error('sin resultados'); if (mejor === video || !info) return video;
     return elige.nota(elige.pide(title, artist, 0), info).mal ? mejor : video;
   })();
   if (revisados.size > 5000) revisados.clear(); revisados.set(k, f); f.catch(() => revisados.delete(k)); return f;

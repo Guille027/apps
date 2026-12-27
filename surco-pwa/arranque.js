@@ -86,7 +86,8 @@ $('#gInsB').onclick = instalaYa;
   router.go('home');
   recuperaCola(); socTrae();
   if (surco.ls.get('version') !== surco.VERSION) { avisa('v' + surco.VERSION, 'Surco estrena diseño, modo DJ, jams, fusiones y listas entre varios', 'amigos'); surco.ls.set('version', surco.VERSION); }
-  const red = () => raiz.classList.toggle('sinservidor', !!surco.yo() && surco.srv().hay && !surco.enLinea() && !surco.buscando());
+  // un corte de unos segundos no se anuncia: se arregla solo
+  let caido = 0; const red = () => { const no = !!surco.yo() && surco.srv().hay && !surco.enLinea(); clearTimeout(red.t); if (!no) { caido = 0; return raiz.classList.remove('sinservidor'); } if (!caido) caido = Date.now(); const q = 7000 - (Date.now() - caido); if (q > 0) red.t = setTimeout(red, q); else raiz.classList.add('sinservidor'); };
   surco.on('conexion', red); el('sinred', async () => { toast('Conectando…'); toast(await surco.conecta() ? 'Conectado' : 'Sigue sin responder'); });
   surco.on('conexion', () => { if (surco.conectado()) { calientaVista(); if (P.cur && audio.paused) calienta([P.cur], 1); } });
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

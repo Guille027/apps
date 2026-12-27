@@ -13,10 +13,11 @@ const DJ = {
     const s = ++this.sesion; toque(); toast('El DJ se está preparando…'); this.usadas = new Set(surco.ls.get('djusadas', []).slice(-60)); this.tipos = []; this.bloques.clear(); this.tandas.clear(); this.puentes.clear(); this.saltos = 0;
     await this.miraVoz(); const b = pedido ? await this.pedido(pedido) : await this.bloque(true); if (s !== this.sesion) return; if (!b) return toast('Ahora mismo no sé qué ponerte. Prueba dentro de un rato');
     // para empezar pronto, la primera tanda es corta: mientras saluda, el servidor ya la está mezclando
-    const saluda = pedido ? b.texto : this.saludo(b), cola = b.songs, habla = this.conVoz ? this.clip(saluda, 9000).catch(() => null) : null, lista = (async () => { await Promise.race([habla, sleep(5000)]); return s === this.sesion && this.encarga(b, null, 3); })(); b.hecha = lista; this.ultimo = b; let voz = null;   // primero la voz, que es lo que se espera
+    const saluda = pedido ? b.texto : this.saludo(b), cola = b.songs, habla = this.conVoz ? this.clip(saluda, 16000).catch(() => null) : null, lista = (async () => { await Promise.race([habla, sleep(5000)]); return s === this.sesion && this.encarga(b, null, 3); })(); b.hecha = lista; this.ultimo = b; let voz = null;   // primero la voz, que es lo que se espera
     if (habla) voz = await habla; else if (this.mezcla) await Promise.race([lista, sleep(6000)]); if (s !== this.sesion) return;
     if (voz) cola.unshift(voz); else cola[0].dice = saluda; delete cola[voz ? 1 : 0].dj;
     play(cola, 0, 'Modo DJ', 'dj'); this.coloca(b); P.ir = { page: 'home' }; openNow(true); this.pinta(); this.sigue();
+    if (this.voz === 'bajando' && surco.ls.get('djvoz', true)) this.esperaVoz();
     if (this.voz === 'falta' && surco.ls.get('djvoz', true) && !surco.ls.get('djpreg')) setTimeout(() => this.ofreceVoz(), 1800);
   },
   /** Siempre hay un bloque preparado por delante */
@@ -66,7 +67,7 @@ const DJ = {
     const ideas = this.ideas();
     modal(`<h3>¿Qué te pongo?</h3><form id="djF" class="linea" style="margin:0"><input class="f" id="djT" placeholder="Algo tranquilo para el bus" maxlength="120" autocomplete="off" enterkeyhint="go"><button class="ib env" aria-label="Pedir" disabled>${ic('enviar')}</button></form><div class="ideas">${ideas.map(i => `<button data-idea="${esc(i)}">${esc(i)}</button>`).join('')}</div><button class="aj ${surco.ls.get('djvoz', true) ? 'on' : ''}" id="djV" role="switch" aria-checked="${surco.ls.get('djvoz', true)}"><span class="txt"><b>El DJ habla entre canciones</b>${this.voz === 'lista' ? '' : `<small>${this.voz === 'bajando' ? 'El servidor se está bajando la voz' : 'De momento, por escrito'}</small>`}</span><i class="llave"></i></button>${this.buena ? `<div id="djQ" style="margin:4px 0 14px">${seg('voz', this.VOCES.map(v => v[1]), Math.max(0, this.VOCES.findIndex(v => v[0] === surco.ls.get('djquien', 1))))}</div>` : ''}${surco.sabe('djmezcla') ? `<button class="aj ${surco.ls.get('djmezcla', true) ? 'on' : ''}" id="djM" role="switch" aria-checked="${surco.ls.get('djmezcla', true)}"><span class="txt"><b>Mezclar las canciones</b><small>Enlaza una con otra al mismo ritmo. Sin esto suenan enteras</small></span><i class="llave"></i></button>` : ''}`, m => {
       const va = async t => { t = t.trim(); if (!t) return; closeModal(); if (!this.on) return this.empieza(t); toast('Voy a ello…'); const s = this.sesion, b = await this.pedido(t); if (s !== this.sesion || !this.on) return; if (!b) return toast('De eso no encuentro nada. Pídemelo de otra manera');
-        let voz = null; const lista = this.encarga(b, null); if (this.conVoz) { try { voz = await this.clip(b.texto, 9000); } catch {} } else if (this.mezcla) await Promise.race([lista, sleep(5000)]); if (s !== this.sesion || !this.on) return; if (voz) b.songs.unshift(voz); else b.songs[0].dice = b.texto; delete b.songs[voz ? 1 : 0].dj; b.songs.forEach((q, i) => { q.ini = !i; }); P.order = P.order.slice(0, P.pos + 1); this.mete(b, true); P.dir = 1; P.pos++; load(true); renderQueue(); };
+        let voz = null; const lista = this.encarga(b, null); if (this.conVoz) { try { voz = await this.clip(b.texto, 16000); } catch {} } else if (this.mezcla) await Promise.race([lista, sleep(5000)]); if (s !== this.sesion || !this.on) return; if (voz) b.songs.unshift(voz); else b.songs[0].dice = b.texto; delete b.songs[voz ? 1 : 0].dj; b.songs.forEach((q, i) => { q.ini = !i; }); P.order = P.order.slice(0, P.pos + 1); this.mete(b, true); P.dir = 1; P.pos++; load(true); renderQueue(); };
       $('#djT').oninput = () => { $('#djF .env').disabled = !$('#djT').value.trim(); }; $('#djF').onsubmit = e => { e.preventDefault(); $('#djT').blur(); va($('#djT').value); }; $$('[data-idea]', m).forEach(b => b.onclick = () => va(b.dataset.idea));
       if ($('#djQ')) requestAnimationFrame(() => ponSeg($('#djQ')));
       $$('#djQ [data-voz]').forEach(x => { x.onclick = () => { const v = this.VOCES[+x.dataset.voz]; surco.ls.set('djquien', v[0]); $$('#djQ [data-voz]').forEach(y => { y.classList.toggle('on', y === x); y.setAttribute('aria-pressed', y === x); }); ponSeg($('#djQ')); toque(); }; });
@@ -100,7 +101,9 @@ const DJ = {
 
   // ============================================================ la voz
   VOCES: [[1, 'Vera'], [2, 'Nora'], [8, 'Leo'], [5, 'Bruno']],
-  async miraVoz() { if (!surco.conectado() || !surco.sabe('dj')) { this.voz = null; return; } try { const r = await surco.pide('/api/dj', null, 6000); this.voz = r.voz; this.buena = !!r.buena; this.p = r.p; } catch { this.voz = null; } },
+  async miraVoz() { if (!surco.conectado() || !surco.sabe('dj')) { this.voz = null; return; } try { const r = await surco.pide('/api/dj', null, 9000); this.voz = r.voz; this.buena = !!r.buena; this.p = r.p; } catch { /* se queda con lo que sabía */ } },
+  /** En un servidor nuevo la voz se baja sola: se avisa y se espera */
+  async esperaVoz() { if (this.esp) return; this.esp = true; toast('Bajando la voz del DJ. Hablará en unos minutos'); for (let k = 0; k < 90 && this.voz === 'bajando'; k++) { await sleep(5000); await this.miraVoz(); } this.esp = false; if (this.voz === 'lista') toast('El DJ ya tiene voz'); },
   ofreceVoz() {
     if (hayModal() || !this.on) return; surco.ls.set('djpreg', 1);
     if (!surco.yo()?.admin) return cuenta('El DJ aún no tiene voz', 'De momento te lo presenta por escrito. Para que hable, quien lleva el servidor tiene que poner el modo DJ y bajar la voz una vez.');

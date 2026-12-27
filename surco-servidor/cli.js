@@ -4,16 +4,18 @@ const local = require('./local');
 const DIR = process.env.SURCO_DATOS || path.join(process.env.HOME, '.surco');
 const LOG = path.join(DIR, 'registro.txt'), CFG = path.join(DIR, 'config.json'), PID = path.join(DIR, 'vigilante.pid');
 const cfg = () => { try { return JSON.parse(fs.readFileSync(CFG, 'utf8')); } catch { return {}; } };
-const pid = () => { try { const p = +fs.readFileSync(PID, 'utf8'); process.kill(p, 0); return p; } catch { return 0; } };
+const pid = () => { try { const p = +fs.readFileSync(PID, 'utf8'); if (!(p > 1)) return 0; process.kill(p, 0); return p; } catch { return 0; } };
 const espera = ms => new Promise(r => setTimeout(r, ms));
 const [orden, ...a] = process.argv.slice(2);
 
 const O = {
   async encender() {
-    if (pid()) return console.log('Surco ya está encendido.');
+    if (pid()) { for (let i = 0; i < 4; i++) { try { await local('GET', '/api/admin/todo'); return console.log('Surco ya está encendido.'); } catch { await espera(1200); } } const p = pid(); if (p > 1) try { process.kill(p, 'SIGKILL'); } catch {} }   // apuntado pero sin contestar: se empieza de cero
     fs.mkdirSync(DIR, { recursive: true, mode: 0o700 });
     if (!fs.existsSync(CFG)) fs.writeFileSync(CFG, '{}', { mode: 0o600 });
     try { if (fs.statSync(LOG).size > 5e6) fs.renameSync(LOG, LOG + '.viejo'); } catch {}
+    // restos de otra vez (Android puede cerrar solo una parte): ocuparían el puerto o la dirección
+    if (process.platform !== 'win32' && !process.env.SURCO_DATOS) { for (const x of [path.join(__dirname, 'servidor.js'), path.join(__dirname, 'vigilante.js'), 'cloudflared tunnel --no-autoupdate']) await new Promise(r => spawn('pkill', ['-f', x], { stdio: 'ignore' }).on('close', r).on('error', r)); await espera(700); }
     const f = fs.openSync(LOG, 'a', 0o600);
     try { spawn('termux-wake-lock', { stdio: 'ignore' }).on('error', () => {}); } catch {}
     spawn(process.execPath, [path.join(__dirname, 'vigilante.js')], { detached: true, stdio: ['ignore', f, f] }).unref();
@@ -45,6 +47,7 @@ const O = {
   async clave(u, nueva) { if (!u || !nueva) throw new Error('Uso: surco clave USUARIO CONTRASEÑA_NUEVA'); await local('POST', '/api/admin/clave', { id: u, nueva }); console.log('Contraseña cambiada.'); },
   async borrar(u) { await local('POST', '/api/admin/borrar', { id: u }); console.log('Cuenta borrada.'); },
   async restaurar(f) { if (!f) throw new Error('Uso: surco restaurar ARCHIVO'); const o = JSON.parse(fs.readFileSync(f, 'utf8')); if (o.surcoCopia !== 1) throw new Error('Ese archivo no es una copia de Surco'); const era = pid(); if (era) await O.apagar(); require('./datos').restaurar(o); console.log('Copia restaurada. Cada uno tendrá que volver a entrar.'); if (era) await O.encender(); },
+  async diagnostico() { try { console.log((await local('GET', '/api/admin/diagnostico')).texto); } catch { console.log(await require('./diagnostico')('apagado')); } },
   async registro() { let t = ''; try { t = fs.readFileSync(LOG, 'utf8'); } catch {} console.log(t.split('\n').slice(-40).join('\n')); },
   async actualizar() { await require('./red').corre('bash', [path.join(__dirname, 'instalar.sh'), '--solo-actualizar']).then(o => console.log(o)); if (pid()) await O.reiniciar(); },
 };
@@ -52,6 +55,7 @@ const O = {
   if (!orden || !Object.hasOwn(O, orden)) {
     console.log(`Órdenes:
   surco encender | apagar | reiniciar | estado | registro
+  surco diagnostico      todo lo que hace falta para saber qué falla
   surco invitar          código para un amigo (surco invitar 5 = vale para 5)
   surco invitar admin    código para tu cuenta de administrador
   surco clave USUARIO NUEVA    si alguien olvida su contraseña

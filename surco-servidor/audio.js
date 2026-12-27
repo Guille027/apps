@@ -118,10 +118,10 @@ async function hacer(video, final, c) {
 }
 
 // ---------- turnos: lo que alguien quiere oír ya pasa delante de lo que se prepara por si acaso
-let activos = 0; const cola = [];
-function turno(c) { return new Promise(r => { c.pasa = () => { activos++; c.pasa = null; r(); }; if (activos < (c.prisa ? 5 : 2)) c.pasa(); else cola.push(c); }); }
+let activos = 0; const cola = [], MOVIL = process.platform === 'android', A = MOVIL ? 4 : 5, B = MOVIL ? 1 : 2;   // en un móvil, menos cosas a la vez
+function turno(c) { return new Promise(r => { c.pasa = () => { activos++; c.pasa = null; r(); }; if (activos < (c.prisa ? A : B)) c.pasa(); else cola.push(c); }); }
 function libre() { activos--; siguiente(); }
-function siguiente() { let i = cola.findIndex(c => c.prisa); if (i < 0) i = 0; const c = cola[i]; if (c && activos < (c.prisa ? 5 : 2)) { cola.splice(i, 1); c.pasa(); } }
+function siguiente() { let i = cola.findIndex(c => c.prisa); if (i < 0) i = 0; const c = cola[i]; if (c && activos < (c.prisa ? A : B)) { cola.splice(i, 1); c.pasa(); } }
 let nCrudo = 0;
 function empezar(video, prisa) {
   const final = path.join(CACHE, video + '.m4a');
@@ -133,7 +133,7 @@ function empezar(video, prisa) {
     e = { c, prom: hacer(video, final, c).finally(() => enCurso.delete(video)) };
     e.prom.catch(() => {});
     enCurso.set(video, e);
-  } else if (prisa && !e.c.prisa) { e.c.prisa = true; if (cola.includes(e.c)) { cola.splice(cola.indexOf(e.c), 1); activos < 5 ? e.c.pasa() : cola.unshift(e.c); } }
+  } else if (prisa && !e.c.prisa) { e.c.prisa = true; if (cola.includes(e.c)) { cola.splice(cola.indexOf(e.c), 1); activos < A ? e.c.pasa() : cola.unshift(e.c); } }
   return e;
 }
 const hay = video => { const f = path.join(CACHE, video + '.m4a'); if (!fs.existsSync(f)) return null; const t = new Date(); fs.utimes(f, t, t, () => {}); return f; };

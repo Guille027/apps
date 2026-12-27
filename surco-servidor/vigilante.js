@@ -12,11 +12,11 @@ let srv = null, parando = false, caidas = 0;
 function servidor() {
   const desde = Date.now();
   srv = fork(path.join(__dirname, 'servidor.js'), [], { env: { ...process.env, SURCO_PUERTO: String(PUERTO) } });
-  srv.on('exit', c => {
+  srv.on('exit', (c, s2) => {
     if (parando) return;
     caidas = Date.now() - desde > 60000 ? 0 : caidas + 1;
-    const s = Math.min(300, 2 * 2 ** caidas);
-    log(`El servidor se ha parado (${c}); se reinicia en ${s} s`); setTimeout(servidor, s * 1000);
+    const s = Math.min(30, 2 ** Math.min(5, caidas));
+    log(`El servidor se ha parado (${c === null ? 'lo ha cerrado el móvil: ' + s2 : c}); se reinicia en ${s} s`); setTimeout(servidor, s * 1000);
   });
 }
 servidor();
@@ -24,16 +24,16 @@ servidor();
 const pub = () => seguro('Dirección', () => publicar(cfg));
 const tun = cfg.tunel === false ? null : tunel(cfg, PUERTO, pub);
 const cert = async () => { const n = await seguro('Certificado', () => certificado(cfg, DIR)); if (n && srv) srv.send('certificado'); red.txtPuesto = null; pub(); };
-pub(); setTimeout(cert, 20000);
+pub(); setTimeout(cert, 6 * 60000);   // el certificado ocupa un par de minutos el sitio donde se apunta la dirección: primero, que la app nos encuentre
 setInterval(pub, 5 * 60000);
 
-// el túnel puede quedarse colgado sin cerrarse: cada 10 min se comprueba y, si falla dos veces, se reabre
+// el túnel puede quedarse colgado sin cerrarse: cada 3 min se comprueba y, si falla dos veces, se reabre
 let mal = 0;
 setInterval(async () => {
   if (!tun || !red.tunel) return;
   try { const r = await fetch(red.tunel + '/api/hola', { signal: AbortSignal.timeout(20000) }); mal = r.ok ? 0 : mal + 1; } catch { mal++; }
   if (mal >= 2) { mal = 0; log('El túnel no responde: se abre otro'); tun.reabrir(); }
-}, 10 * 60000);
+}, 3 * 60000);
 
 async function diario() {
   await cert();

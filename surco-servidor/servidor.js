@@ -155,6 +155,7 @@ async function rutas(req, res) {
     if (p === '/api/admin/borrar' && post) { const b = await cuerpo(req, 1000); if (b.id === yo.id) throw D.error(400, 'No puedes borrarte a ti mismo'); D.borrar(b.id); return json(res, { ok: true }); }
     if (p === '/api/admin/clave' && post) { const b = await cuerpo(req, 5000); await D.cambiarPass(b.id, b.nueva); return json(res, { ok: true }); }
     if (p === '/api/admin/copia') return json(res, D.copia());
+    if (p === '/api/admin/diagnostico') return json(res, { texto: await require('./diagnostico')(VERSION) });
   }
   throw D.error(404, 'No existe');
 }
@@ -185,6 +186,7 @@ function arrancar({ puerto = 8080, puertoSeguro = 8443, cert } = {}) {
 }
 module.exports = { arrancar, VERSION };
 if (require.main === module) {
+  if (process.send) process.on('disconnect', () => process.exit(0));   // si se cierra quien lo encendió, no se queda suelto ocupando el puerto
   const s = arrancar({ puerto: +process.env.SURCO_PUERTO || 8080, puertoSeguro: +process.env.SURCO_PUERTO_SEGURO || 8443, cert: path.join(D.DIR, 'cert') });
   process.on('message', m => { if (m === 'certificado') { try { s.conCertificado(); } catch (e) { console.error('Certificado: ' + e.message); } } });
 }

@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '2.7.0';
+  const VERSION = '2.8.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -58,7 +58,7 @@ const surco = (() => {
   function lib() {
     const ls_ = vivos('lists').map(([id, l]) => ({ id, name: l.name, album: !!l.album, cover: l.cover || null, desc: l.desc || '', folder: l.folder || null, c: l.c || 0, u: l.u, ids: [...new Set(l.ids || [])].filter(song), junta: l.sh ? juntaDe(l.sh) : null }));
     const de = new Map(); for (const l of ls_) for (const i of l.ids) if (!de.has(i)) de.set(i, l.name);
-    const items = vivos('songs').map(([id, s]) => { const f = FILES.has(id); return { id, song: s.song || '¿?', artist: s.artist || '', cover: s.cover || null, secs: s.secs || 0, added: s.added || 0, video: s.video || null, list: de.get(id) || null, local: f, cloud: !f, path: f ? id : null }; });
+    const items = vivos('songs').map(([id, s]) => { const f = FILES.has(id); return { id, song: s.song || '¿?', artist: s.artist || '', cover: s.cover || null, secs: s.secs || 0, added: s.added || 0, video: s.video || null, vr: s.vr || 0, list: de.get(id) || null, local: f, cloud: !f, path: f ? id : null }; });
     const plays = {}; for (const m of Object.values(S.st.plays)) for (const [i, n] of Object.entries(m)) plays[i] = (plays[i] || 0) + n;
     const recent = Object.entries(S.st.recent).sort((a, b) => b[1] - a[1]).map(x => x[0]);
     return { items, lists: ls_, loose: items.filter(i => !de.has(i.id)).map(i => i.id), plays, recent, recentT: S.st.recent, recs: S.recs };
@@ -326,12 +326,13 @@ const surco = (() => {
   const q = encodeURIComponent;
   const yt = f => async (...a) => { if (!yo && !LOCAL) return null; try { return await f(...a); } catch { return null; } };
   const pideYt = (ruta, ms = 30000) => LOCAL ? mio(ruta, ms) : pide(ruta, null, ms);
-  const ytFind = yt(async (t, a) => (await pideYt(`/api/yt/encontrar?t=${q(t)}&a=${q(a || '')}`)).id);
-  const ytAlt = yt(async (b, no) => (await pideYt(`/api/yt/otra?q=${q(b)}&no=${q(no)}`, 45000)).id);
+  const ytFind = yt(async (t, a, s) => (await pideYt(`/api/yt/encontrar?t=${q(t)}&a=${q(a || '')}&s=${Math.round(s || 0)}`)).id);
+  const versiones = (t, a, s) => pideYt(`/api/yt/versiones?t=${q(t)}&a=${q(a || '')}&s=${Math.round(s || 0)}`);
+  const ytAlt = yt(async (o, no) => (await pideYt(`/api/yt/otra?q=${q((o.artist + ' ' + o.song).trim())}&no=${q(no)}&t=${q(o.song)}&a=${q(o.artist || '')}&s=${Math.round(o.secs || 0)}`, 45000)).id);
   const ytSearch = async s => (await yt(() => pideYt('/api/yt/buscar?q=' + q(s)))()) || [];
 
   /** Todo lo que hace falta para empezar a oír una canción, en una sola pregunta: { id, hls } */
-  const abrir = (o, hls) => LOCAL ? mio(`/api/yt/abrir?v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}`) : vigilada(pide(`/api/yt/abrir?hls=${hls ? 1 : 0}&v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}`, null, 40000));
+  const abrir = (o, hls) => LOCAL ? mio(`/api/yt/abrir?v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}&s=${Math.round(o.secs || 0)}`) : vigilada(pide(`/api/yt/abrir?hls=${hls ? 1 : 0}&v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}&s=${Math.round(o.secs || 0)}`, null, 40000));
   /** ¿Sigue ahí el servidor? */
   async function vive() { if (LOCAL) return navigator.onLine; if (!srv.base) return conecta(); try { const j = await (await conTiempo(srv.base + '/api/hola', 6000)).json(); if (j.surco === 1) return true; } catch {} srv.base = null; di('conexion'); return conecta(); }
   /** Una respuesta que puede tardar: cada poco se comprueba que el servidor no se haya apagado, para no esperar en balde */
@@ -340,7 +341,7 @@ const surco = (() => {
     return Promise.race([p, (async () => { for (;;) { await new Promise(r => setTimeout(r, 5000)); if (fin || !srv.base) return p; try { await conTiempo(srv.base + '/api/hola', 6000); } catch { if (fin) return p; srv.base = null; di('conexion'); throw new Fallo('El servidor no responde', 0); } } })()]);
   }
   /** Las que se ven en pantalla: el servidor las busca (y las va bajando si audio). Devuelve sus vídeos */
-  const calentar = async (os, audio) => LOCAL ? (await mio(`/api/yt/calentar?audio=${audio ? 1 : 0}&c=${q(JSON.stringify(os.map(o => [o.video || '', o.song, o.artist || ''])))}`, 30000)).ids : (await pide('/api/yt/calentar', { audio, canciones: os.map(o => ({ v: o.video || undefined, t: o.song, a: o.artist })) }, 30000)).ids;
+  const calentar = async (os, audio) => LOCAL ? (await mio(`/api/yt/calentar?audio=${audio ? 1 : 0}&c=${q(JSON.stringify(os.map(o => [o.video || '', o.song, o.artist || '', Math.round(o.secs || 0), o.r ? 1 : 0])))}`, 30000)).ids : (await pide('/api/yt/calentar', { audio, canciones: os.map(o => ({ v: o.video || undefined, t: o.song, a: o.artist, s: Math.round(o.secs || 0) || undefined, r: o.r ? 1 : undefined })) }, 30000)).ids;
   const hlsUrl = v => `${srv.base}/api/hls/${v}.m3u8?k=${srv.pase}`;
 
   // ---------- caché: lo que ya ha sonado (o está a punto) se queda un tiempo para que arranque al instante
@@ -404,7 +405,7 @@ const surco = (() => {
     try {
       const s = song(id); if (!s) throw new Error('Ya no está');
       j.status = 'Buscando…'; avisa(true);
-      if (!s.video) { const v = await ytFind(s.song, s.artist); if (!v) throw new Error(conectado() ? 'No está en YouTube' : 'Sin conexión con el servidor'); toca('songs', id, { video: v }); }
+      if (!s.video) { const v = await ytFind(s.song, s.artist, s.secs); if (!v) throw new Error(conectado() ? 'No está en YouTube' : 'Sin conexión con el servidor'); toca('songs', id, { video: v }); }
       j.status = 'Descargando…'; avisa(true);
       const b = await baja(song(id).video, p => { j.p = p; avisa(); }, [0, 96, 64][(ls.get('cfg', {}).calidad) || 0]);
       if (!song(id)) throw new Error('Ya no está');
@@ -486,7 +487,7 @@ const surco = (() => {
 
   return {
     ls, limpio, listSet, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
-    enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, trae, djUrl: id => `${srv.base}/api/dj/audio/${id}.m4a?k=${srv.pase}`, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, sabe: x => (srv.sabe || []).includes(x), local: LOCAL, spotify: u => pideYt('/api/spotify?u=' + q(u)),
+    enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, trae, djUrl: id => `${srv.base}/api/dj/audio/${id}.m4a?k=${srv.pase}`, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, versiones, sabe: x => (LOCAL && x === 'versiones') || (srv.sabe || []).includes(x), local: LOCAL, spotify: u => pideYt('/api/spotify?u=' + q(u)),
     VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },
     download, jobs: () => [...jobs.values()], ytSearch, ytFind, ytAlt, json, baja, blob, audioUrl, listo, conectado, addFiles, espacio, dataExport, dataImport,

@@ -102,7 +102,7 @@ const verJam = (j, yo) => ({ id: j.id, v: j.v, de: j.de, codigo: j.codigo, solo:
 async function prepara(j) {
   const c = j.cola[j.pos]; clearTimeout(j.fin); if (!c) { j.suena = false; j.prepara = false; return cambia(j); }
   j.prepara = true; j.agotada = false; j.p0 = 0; cambia(j);
-  const listo = async x => { if (!x.video) x.video = await yt.find(x.song, x.artist); if (!x.video) throw new Error('no está'); await audio.archivo(x.video, true); x.hecha = true; };
+  const listo = async x => { if (!x.video) x.video = await yt.find(x.song, x.artist, x.secs); if (!x.video) throw new Error('no está'); await audio.archivo(x.video, true); x.hecha = true; };
   if (c.video && c.hecha && todosListos(j, c)) return arranca(j, c, 350);   // la tienen ya en el móvil: casi sin hueco entre una y otra
   try { await Promise.race([listo(c), new Promise((_, n) => setTimeout(() => n(new Error('tarda')), 45000))]); }
   catch { if (jams.get(j.id) !== j || j.cola[j.pos] !== c) return; c.mal = true; if (j.pos + 1 < j.cola.length) { j.pos++; return prepara(j); } j.suena = false; j.prepara = false; return cambia(j); }
@@ -118,7 +118,7 @@ const esperados = j => Object.entries(j.gente).filter(([, g]) => g.oye && g.avis
 const todosListos = (j, c) => { const q = esperados(j); return q.length > 0 && q.every(u => c.listos?.has(u)); };
 function arranca(j, c, hueco) {
   clearTimeout(j.fin); j.prepara = false; j.p0 = 0; j.t0 = Date.now() + hueco; if (c.secs && j.suena) j.fin = setTimeout(() => acaba(j, c.i), (c.secs + 12) * 1000 + hueco); cambia(j);
-  for (const x of j.cola.slice(j.pos + 1, j.pos + 3)) (async () => { const tenia = x.video; if (!x.video) x.video = await yt.find(x.song, x.artist); if (!x.video) return; await audio.archivo(x.video, true); x.hecha = true; if (!tenia && jams.get(j.id) === j) cambia(j); })().catch(() => {});
+  for (const x of j.cola.slice(j.pos + 1, j.pos + 3)) (async () => { const tenia = x.video; if (!x.video) x.video = await yt.find(x.song, x.artist, x.secs); if (!x.video) return; await audio.archivo(x.video, true); x.hecha = true; if (!tenia && jams.get(j.id) === j) cambia(j); })().catch(() => {});
 }
 function acaba(j, i) { const c = j.cola[j.pos]; if (jams.get(j.id) !== j || !c || c.i !== i) return; if (j.pos + 1 < j.cola.length) { j.pos++; prepara(j); } else { j.suena = false; j.p0 = 0; j.agotada = true; clearTimeout(j.fin); cambia(j); } }
 let nc = 0;

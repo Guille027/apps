@@ -33,18 +33,20 @@ class Servidor {
     }
     static String q(Map<String, String> m, String k) { String v = m.get(k); return v == null ? "" : v.length() > 200 && !k.equals("c") && !k.equals("r") && !k.equals("u") ? v.substring(0, 200) : v; }
     static boolean video(String v) { return v.matches("[A-Za-z0-9_-]{11}"); }
+    static int num(Map<String, String> m) { try { return Integer.parseInt(q(m, "s")); } catch (NumberFormatException e) { return 0; } }
     static Object n(Object x) { return x == null ? JSONObject.NULL : x; }
 
     Object api(String p, Map<String, String> m) throws Exception {
         switch (p) {
             case "/api/deezer": { String r = q(m, "r"); if (!r.matches("(?i)[a-z0-9/_-]+(\\?[^\\s#]*)?") || r.contains("//")) throw new Yt.Error("Consulta incorrecta"); return new JSONObject(Yt.trae("https://api.deezer.com/" + r, Yt.WEB, 10000)); }
             case "/api/yt/buscar": return Yt.busca(q(m, "q"));
-            case "/api/yt/encontrar": return new JSONObject().put("id", n(Yt.encuentra(q(m, "t"), q(m, "a"))));
-            case "/api/yt/otra": return new JSONObject().put("id", n(Yt.otra(q(m, "q"), q(m, "no"))));
-            case "/api/yt/abrir": { String v = q(m, "v"); if (!video(v)) v = Yt.encuentra(q(m, "t"), q(m, "a")); if (v != null) Yt.enlace(v, false, false); return new JSONObject().put("id", n(v)); }
+            case "/api/yt/encontrar": return new JSONObject().put("id", n(Yt.encuentra(q(m, "t"), q(m, "a"), num(m))));
+            case "/api/yt/otra": return new JSONObject().put("id", n(Yt.otra(q(m, "q"), q(m, "no"), q(m, "t"), q(m, "a"), num(m))));
+            case "/api/yt/versiones": return Yt.versiones(q(m, "t"), q(m, "a"), num(m));
+            case "/api/yt/abrir": { String v = q(m, "v"); if (!video(v)) v = Yt.encuentra(q(m, "t"), q(m, "a"), num(m)); if (v != null) Yt.enlace(v, false, false); return new JSONObject().put("id", n(v)); }
             case "/api/yt/calentar": {
                 JSONArray c = new JSONArray(q(m, "c")), ids = new JSONArray(); boolean au = "1".equals(m.get("audio")); List<Future<String>> f = new ArrayList<>();
-                for (int i = 0; i < Math.min(12, c.length()); i++) { JSONArray x = c.getJSONArray(i); f.add(Yt.HILOS.submit(() -> video(x.optString(0)) ? x.optString(0) : Yt.encuentra(x.optString(1), x.optString(2)))); }
+                for (int i = 0; i < Math.min(12, c.length()); i++) { JSONArray x = c.getJSONArray(i); f.add(Yt.HILOS.submit(() -> video(x.optString(0)) ? (x.optInt(4) == 1 ? Yt.revisa(x.optString(0), x.optString(1), x.optString(2), x.optInt(3)) : x.optString(0)) : Yt.encuentra(x.optString(1), x.optString(2), x.optInt(3)))); }
                 for (Future<String> x : f) { String v = null; try { v = x.get(); } catch (ExecutionException e) { /* esa no */ } ids.put(n(v)); }
                 if (au) for (int i = 0; i < Math.min(3, ids.length()); i++) { String v = ids.optString(i); if (video(v)) Yt.HILOS.execute(() -> { try { Yt.enlace(v, false, false); } catch (Exception e) { /* ya se verá al ponerla */ } }); }
                 return new JSONObject().put("ids", ids);

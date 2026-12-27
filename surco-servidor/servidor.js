@@ -75,7 +75,7 @@ async function rutas(req, res) {
     res.setHeader('Access-Control-Max-Age', '86400');
   }
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam', 'jam2', 'dj', 'djmezcla', 'djelige', 'djpuente'], t: Date.now() });
+  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam', 'jam2', 'dj', 'djmezcla', 'djelige', 'djpuente', 'versiones'], t: Date.now() });
 
   const ip = ipDe(req);
   if (p.startsWith('/api/audio/') && ['GET', 'HEAD'].includes(req.method)) {
@@ -121,19 +121,21 @@ async function rutas(req, res) {
   }
   if (p === '/api/sinc' && post) { const b = await cuerpo(req); return json(res, D.sincronizar(yo.id, b.cambios, +b.desde || 0, b.id)); }
   if (p === '/api/deezer') return json(res, await deezer(q.get('r') || ''));
+  const txt = k => String(q.get(k) || '').slice(0, 200), dura = +q.get('s') || 0;
   if (p === '/api/yt/buscar') return json(res, await yt.search(String(q.get('q') || '').slice(0, 200)));
-  if (p === '/api/yt/encontrar') return json(res, { id: await yt.find(String(q.get('t') || '').slice(0, 200), String(q.get('a') || '').slice(0, 200)) });
-  if (p === '/api/yt/otra') { const no = q.get('no'); if (VIDEO.test(no || '')) yt.forget(no); return json(res, { id: await yt.alternative(String(q.get('q') || '').slice(0, 200), no) }); }
+  if (p === '/api/yt/encontrar') return json(res, { id: await yt.find(txt('t'), txt('a'), dura) });
+  if (p === '/api/yt/otra') { const no = q.get('no'); if (VIDEO.test(no || '')) yt.forget(no); return json(res, { id: await yt.alternative(txt('q'), no, txt('t'), txt('a'), dura) }); }
+  if (p === '/api/yt/versiones') return json(res, await yt.versiones(txt('t'), txt('a'), dura));
   // poner una canción: buscarla, empezar a bajarla y decir cómo se escucha, todo en una sola pregunta
   if (p === '/api/yt/abrir') {
-    const v = VIDEO.test(q.get('v') || '') ? q.get('v') : await yt.find(String(q.get('t') || '').slice(0, 200), String(q.get('a') || '').slice(0, 200));
+    const v = VIDEO.test(q.get('v') || '') ? q.get('v') : await yt.find(txt('t'), txt('a'), dura);
     if (!v) return json(res, { id: null });
     return json(res, { id: v, ...(await audio.abrir(v, q.get('hls') === '1')) });
   }
   // las que se ven en pantalla: se buscan y se van dejando listas sin prisa
   if (p === '/api/yt/calentar' && post) {
     const b = await cuerpo(req, 40000), cs = (Array.isArray(b.canciones) ? b.canciones : []).slice(0, 12);
-    const ids = await Promise.all(cs.map(async c => { try { return VIDEO.test(c.v || '') ? c.v : await yt.find(String(c.t || '').slice(0, 200), String(c.a || '').slice(0, 200)); } catch { return null; } }));
+    const ids = await Promise.all(cs.map(async c => { const t = String(c.t || '').slice(0, 200), a = String(c.a || '').slice(0, 200), s = +c.s || 0; try { return VIDEO.test(c.v || '') ? (c.r ? await yt.revisa(c.v, t, a, s) : c.v) : await yt.find(t, a, s); } catch { return null; } }));
     if (b.audio !== false) for (const v of new Set(ids.filter(Boolean))) audio.calentar(v);
     return json(res, { ids });
   }

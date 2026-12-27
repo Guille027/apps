@@ -390,3 +390,4 @@ input.f, textarea.f { width: 100%; height: 54px; padding: 0 18px; border: 0; bor
 .nuevaC .cv { border: 1.500px dashed var(--s3); background: none; }
 
 .firma button { color: inherit; font: inherit; opacity: .75; padding: 12px 18px; margin-top: 2px; }
+#vL .fila > .cv { border-radius: 4px; } #vL .fila b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; line-height: 1.2; }

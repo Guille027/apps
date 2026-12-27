@@ -179,7 +179,7 @@ const Now = {
     const di = t => { if (gen === this.gen) { this.chordMsg = t; this.paintBar(); } };
     di('Preparando…');
     try {
-      if (!q.path && !videoSabido(q)) apuntaVideo(q, await surco.ytFind(q.song, q.artist));
+      if (!q.path && !videoSabido(q)) apuntaVideo(q, await surco.ytFind(q.song, q.artist, q.secs));
       const datos = q.path ? await surco.blob(q.path) : await surco.cacheLee(q.video) || await surco.baja(q.video, p => di(`Escuchando la canción… ${Math.round(p * 100)} %`));
       if (gen !== this.gen) return; di('Sacando los acordes…');
       const dec = await new OfflineAudioContext(1, 1, 44100).decodeAudioData(await datos.arrayBuffer());

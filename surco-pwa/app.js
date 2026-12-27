@@ -129,7 +129,7 @@ const marcaYa = () => P.tramo && P.cur && P.puesta === P.cur.key ? P.tramo.set.m
 /** Segundo de la canción que suena (no del audio, que en una mezcla del DJ lleva varias) y dónde acaba */
 const tAhora = () => { const m = marcaYa(); return m ? Math.max(0, m.off + audio.currentTime - m.t) : audio.currentTime; };
 const durAudio = () => { const m = marcaYa(); return m ? m.fin : audio.duration; };
-const qFromItem = it => ({ key: it.id, id: it.id, song: it.song, artist: it.artist, cover: it.cover, path: it.path || null, video: it.video || null, secs: it.secs || 0, cloud: !!it.cloud });
+const qFromItem = it => ({ key: it.id, id: it.id, song: it.song, artist: it.artist, cover: it.cover, path: it.path || null, video: it.video || null, vr: it.vr, secs: it.secs || 0, cloud: !!it.cloud });
 const qFromSong = s => ({ key: 'dz:' + norm(s.artist) + '|' + norm(s.song) + ':' + Math.random().toString(36).slice(2, 7), song: s.song, artist: s.artist, cover: s.cover, video: s.video || null, secs: s.secs || 0, temp: true, artistId: s.artistId });
 const qDe = r => r.it ? qFromItem(r.it) : qFromSong(r.s);
 
@@ -192,14 +192,21 @@ setInterval(() => {
 }, 300);
 const claveDe = q => norm(q.artist) + '|' + norm(q.song);
 const VID = surco.ls.get('vids', {});   // canción → vídeo ya encontrado
+/** Desde el servidor 1.8 se comprueba que cada vídeo sea la versión normal; los apuntados antes se repasan una vez */
+function sabeVer() { if (!surco.sabe('versiones')) return false; if (!sabeVer.ya) { sabeVer.ya = 1; if (surco.ls.get('vidsV', 0) < 2) { for (const k in VID) delete VID[k]; surco.ls.set('vids', {}); surco.ls.set('vidsV', 2); } } return true; }
+const porRepasar = q => !!q && !!q.video && !q.voz && !q.vr && sabeVer() && !BY.get(q.id)?.vr && VID[claveDe(q)] !== q.video;
+async function repasa(q) { const v = q.video, [x] = await surco.calentar([{ ...q, r: 1 }], false); if (x && q.video === v) { if (x !== v && P.puesta === q.key) return apuntaVideo({ ...q }, x);   /* ya está sonando: la buena, para la próxima */ if (x !== v) { abiertas.delete(claveDe(q)); if (q.path) q.path = null; } apuntaVideo(q, x); } }
+/** Lo descargado era otra versión: se quita y se baja la buena */
+async function rebaja(it) { try { await surco.fileDelete(it.id); await surco.download({ song: it.song, artist: it.artist, cover: it.cover, video: it.video, secs: it.secs, list: it.list, cloudId: it.id }); } catch {} }
 function apuntaVideo(q, v) {
   q.video = v; if (!v) return;
-  if (q.id) { const it = BY.get(q.id); if (it && it.video !== v) { it.video = v; surco.cloudSetVideo(q.id, v); } }
+  if (sabeVer()) q.vr = 1;
+  if (q.id) { const it = BY.get(q.id); if (it && (it.video !== v || (q.vr && !it.vr))) { const otra = it.video && it.video !== v; it.video = v; it.vr = q.vr || it.vr || 0; surco.metaSet(q.id, { video: v, ...(it.vr ? { vr: it.vr } : {}) }); if (otra && it.path) rebaja(it); } }
   const k = claveDe(q); if (VID[k] === v) return; VID[k] = v; const ks = Object.keys(VID); if (ks.length > 2000) for (const x of ks.slice(0, 500)) delete VID[x];
   clearTimeout(apuntaVideo.t); apuntaVideo.t = setTimeout(() => surco.ls.set('vids', VID), 1500);
 }
 const videoSabido = q => q.video || (q.video = VID[claveDe(q)] || null);
-async function videoDe(q) { if (!videoSabido(q)) apuntaVideo(q, await surco.ytFind(q.song, q.artist)); return q.video; }
+async function videoDe(q) { if (!videoSabido(q)) apuntaVideo(q, await surco.ytFind(q.song, q.artist, q.secs)); return q.video; }
 const HLS = !!audio.canPlayType('application/vnd.apple.mpegurl') && !/Chrome|Android/.test(navigator.userAgent);
 
 // Abrir una canción cuesta una pregunta al servidor: se hace ya al poner el dedo, y el toque la aprovecha
@@ -217,6 +224,7 @@ const TIEMPOS = [];   // cuánto han tardado en sonar las últimas (Ajustes → 
 async function srcFor(q) {
   P.modo = null;
   if (q.voz || q.dj) { const u = await DJ.audio(q).catch(() => null); if (u) { P.modo = 'DJ'; return u; } if (q.voz) return null; }
+  if (porRepasar(q) && surco.conectado()) await Promise.race([repasa(q).catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
   if (q.path) { const b = await surco.blob(q.path).catch(() => null); if (b) { P.modo = 'Guardada'; const u = URL.createObjectURL(b); Lista.suena(u); return u; } }
   const v = videoSabido(q);
   if (v) { const b = await surco.cacheLee(v); if (b) { P.modo = 'Precargada'; const u = URL.createObjectURL(b); Lista.suena(u); return u; } }
@@ -232,21 +240,21 @@ async function srcFor(q) {
 const Cal = { hechas: new Map(), t: 0, n: 0 };
 async function calienta(qs, traer = 3) {
   if (CFG.ahorro || !surco.conectado()) return;
-  const ya = Date.now(), lista = qs.filter(q => q && !q.path && !(videoSabido(q) && surco.enCache(q.video)) && !(ya - (Cal.hechas.get(claveDe(q)) || 0) < 20 * 60000)).slice(0, 8);
+  const ya = Date.now(), lista = qs.filter(q => q && (porRepasar(q) || (!q.path && !(videoSabido(q) && surco.enCache(q.video)))) && !(ya - (Cal.hechas.get(claveDe(q)) || 0) < 20 * 60000)).slice(0, 8);
   if (!lista.length) return;
   lista.forEach(q => Cal.hechas.set(claveDe(q), ya)); if (Cal.hechas.size > 600) Cal.hechas.clear();
   const n = ++Cal.n;
   try {
-    const ids = await surco.calentar(lista, true);
+    const ids = await surco.calentar(lista.map(q => porRepasar(q) ? { ...q, r: 1 } : q), true);
     lista.forEach((q, i) => { if (ids[i]) apuntaVideo(q, ids[i]); });
     for (const q of lista.slice(0, traer)) {
       if (!await aHueco(() => n === Cal.n)) return;   // ya estás mirando otra cosa
-      if (q.video && !surco.enCache(q.video)) { try { await surco.cacheGuarda(q.video, await surco.baja(q.video)); } catch {} }
+      if (q.video && !q.path && !surco.enCache(q.video)) { try { await surco.cacheGuarda(q.video, await surco.baja(q.video)); } catch {} }
     }
   } catch { lista.forEach(q => Cal.hechas.delete(claveDe(q))); }
 }
 const qDeFila = e => { const t = e.dataset.i != null && filaDe(e); if (t) return qSolo(t.r); return e.dataset.it && BY.has(e.dataset.it) ? qFromItem(BY.get(e.dataset.it)) : e._q ? e._q() : null; };
-const qSolo = r => r.it ? qFromItem(r.it) : { song: r.s.song, artist: r.s.artist, video: r.s.video || null };
+const qSolo = r => r.it ? qFromItem(r.it) : { song: r.s.song, artist: r.s.artist, video: r.s.video || null, secs: r.s.secs || 0 };
 /** Filas que se ven ahora mismo */
 function calientaVista() {
   clearTimeout(Cal.t);
@@ -258,7 +266,7 @@ function calientaVista() {
 // al poner el dedo (antes de que levantes) ya se va pidiendo
 document.addEventListener('pointerdown', e => {
   const f = e.target.closest('.tr[data-i], [data-it]'); if (!f || e.target.closest('button[data-a]') || !surco.conectado()) return;
-  const q = qDeFila(f); if (q && !q.path && !(videoSabido(q) && surco.enCache(q.video))) abre(q).catch(() => {});
+  const q = qDeFila(f); if (q && !q.path && !porRepasar(q) && !(videoSabido(q) && surco.enCache(q.video))) abre(q).catch(() => {});
 }, { passive: true });
 /** Poco a poco, se apunta qué vídeo es cada canción guardada (así solo queda pedir el audio) */
 async function buscaVideos() {
@@ -360,6 +368,7 @@ async function warmNext() {
   try {
     if (st) { if (!surco.ls.get('djcopia', true) || !await aHueco(vale)) return; const x = await surco.trae(() => surco.djUrl(st.set.id)); if (vale()) Lista.pon(n.key, x, st.set); return; }
     const dj = n.voz || n.dj ? await DJ.audio(n).catch(() => null) : null; if (dj) { const r = await fetch(dj); if (r.ok) { const x = await r.blob(); if (Lista.haciendo === n.key) Lista.pon(n.key, x); } return; }
+    if (porRepasar(n) && surco.conectado()) await repasa(n).catch(() => {});
     let b = n.path ? await surco.blob(n.path) : null;
     if (!b && videoSabido(n)) b = await surco.cacheLee(n.video);
     if (!b) {
@@ -367,7 +376,7 @@ async function warmNext() {
       try { b = await surco.baja(n.video); }
       catch (e) {   // esa versión no va: se busca otra ahora, que todavía hay tiempo
         if (!surco.conectado()) throw e;
-        const alt = await surco.ytAlt((n.artist + ' ' + n.song).trim(), n.video); if (!alt) throw e;
+        const alt = await surco.ytAlt(n, n.video); if (!alt) throw e;
         apuntaVideo(n, alt); b = await surco.baja(alt);
       }
     }
@@ -380,7 +389,7 @@ async function warmNext() {
 /** Las dos de después se dejan también en el móvil: así un corte de internet, o darle varias veces a siguiente, no se nota */
 async function masAdelante() {
   if (CFG.ahorro || P.repeat === 2 || masAdelante.va) return; masAdelante.va = true;
-  try { for (let k = 2; k < 4; k++) { const q = P.queue[P.order[P.pos + k]], p = P.pos; if (!q || q.voz || q.path || DJ.tanda(q)) continue; if (videoSabido(q) && surco.enCache(q.video)) continue; if (!await surco.listo() || !await videoDe(q) || !await aHueco(() => P.pos === p)) break; await surco.cacheGuarda(q.video, await surco.baja(q.video)); } } catch {} finally { masAdelante.va = false; }
+  try { for (let k = 2; k < 4; k++) { const q = P.queue[P.order[P.pos + k]], p = P.pos; if (!q || q.voz || q.path || DJ.tanda(q)) continue; if (videoSabido(q) && surco.enCache(q.video) && !porRepasar(q)) continue; if (porRepasar(q)) await repasa(q).catch(() => {}); if (!await surco.listo() || !await videoDe(q) || !await aHueco(() => P.pos === p)) break; await surco.cacheGuarda(q.video, await surco.baja(q.video)); } } catch {} finally { masAdelante.va = false; }
 }
 function next(auto) {
   if (!P.queue.length) return;
@@ -450,7 +459,7 @@ audio.addEventListener('error', async () => {
   setPlayIcon('loading'); vigila(key);
   abiertas.delete(claveDe(q));
   if (!surco.conectado() || !await surco.listo()) { await surco.conecta(); }
-  else if (P.modo !== 'Al vuelo') { const alt = await surco.ytAlt((q.artist + ' ' + q.song).trim(), q.video); if (alt) apuntaVideo(q, alt); }
+  else if (P.modo !== 'Al vuelo') { const alt = await surco.ytAlt(q, q.video); if (alt) apuntaVideo(q, alt); }
   if (P.loadingKey !== key) return;
   if (!await surco.listo()) return sinServidor();
   if (!q.video) return siguienteTrasFallo();
@@ -707,12 +716,27 @@ function songMenu(e, r, ctx = {}) {
     ctx.extra,
     { label: 'Ver el artista', icon: 'persona', run: () => { cierraTodo(); router.go('artistName', artistas1(s.artist)[0] || s.artist); } },
     { label: 'Ver el disco', icon: 'disco', run: () => verDisco(s) },
+    surco.sabe('versiones') && { label: 'No es esta versión', nota: 'Elige otra de YouTube', icon: 'search', run: () => eligeVersion(q()) },
     it && it.cloud && { label: 'Descargar', nota: 'Para oírla sin internet', icon: 'down', run: () => downloadCloud(it) },
     it && it.path && { label: 'Quitar la descarga', icon: 'sinbajar', run: () => confirmBox('¿Quitar la descarga?', 'La canción sigue en tus listas, pero para oírla hará falta internet. Si era un archivo tuyo, se buscará en YouTube.', 'Quitar', async () => { await surco.fileDelete(it.id); reload(); }) },
     propia && { label: 'Mover a otra lista', icon: 'folder', run: () => pickList('Mover a otra lista', async l => { if (l === ctx.list) return; await surco.listAdd(l, [it.id]); await surco.listRemove(ctx.list, it.id); toast(`Movida a ${l}`); reload(); }) },
     propia && { label: 'Quitar de esta lista', icon: 'x', run: async () => { const antes = [...propia.ids]; await surco.listRemove(ctx.list, it.id); toast(`Quitada de ${ctx.list}`, () => { surco.listSet(ctx.list, { ids: antes }); reload(); }); reload(); } },
     ...(r.it ? ['-', { label: 'Quitar de tu biblioteca', icon: 'trash', rojo: true, run: () => confirmBox(`¿Quitar «${s.song}»?`, 'Sale de todas tus listas y se borra su descarga.', 'Quitar', async () => { await surco.songDelete(it.id); reload(); }) }] : []),
   ], cabDe(s));
+}
+/** Elegir a mano qué grabación de YouTube es la buena */
+function eligeVersion(q) {
+  videoSabido(q);
+  modal(`<h3>Elige la versión</h3><p class="apagado">${esc(q.song)}${q.artist ? ', de ' + esc(q.artist) : ''}. La que elijas se queda guardada.</p><div class="opts" id="vL"><p class="apagado">Buscando…</p></div>`, async m => {
+    const c = $('#vL', m); let l = null; try { l = await surco.versiones(q.song, q.artist, q.secs); } catch {}
+    if (!c.isConnected) return; if (!l?.length) { c.innerHTML = `<p class="apagado">${l ? 'No he encontrado otras' : 'No se ha podido buscar. Prueba otra vez'}</p>`; return; }
+    c.innerHTML = l.map((v, i) => `<button class="fila red ${v.id === q.video ? 'si' : ''}" data-i="${i}">${cover(`https://i.ytimg.com/vi/${v.id}/hqdefault.jpg`, v.titulo)}<span class="txt"><b>${esc(v.titulo)}</b><small>${esc([v.secs ? fmt(v.secs) : '', v.oficial ? 'Oficial' : '', String(v.canal || '').replace(/^(Vídeo|Canción) • /, '').split(' • ')[0]].filter(Boolean).join(', '))}</small></span>${v.id === q.video ? `<span class="marca" style="margin:0">${ic('check')}</span>` : ''}</button>`).join('');
+    c.onclick = async e => {
+      const b = e.target.closest('[data-i]'); if (!b) return; const v = l[+b.dataset.i]; toque(); closeModal(); abiertas.delete(claveDe(q)); q.path = null; if (v.secs) q.secs = v.secs;
+      if (q.id && v.secs) surco.metaSet(q.id, { secs: v.secs }); for (const x of P.queue) if (claveDe(x) === claveDe(q)) { x.video = v.id; x.vr = 1; x.path = null; } apuntaVideo(q, v.id);
+      toast('Versión cambiada'); if (P.cur && claveDe(P.cur) === claveDe(q)) load(true); else play([q], 0, 'Surco');
+    };
+  });
 }
 async function verDisco(s) {
   let id = s.albumId;

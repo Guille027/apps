@@ -14,9 +14,11 @@ const curva = (a, b) => `volume='if(lt(t,${a}),1-0.8*max(0,(t-${(a - 0.5).toFixe
 if (V.puede && V.hay() && !V.buena()) setTimeout(() => V.instala(), 15000).unref();
 const LIMPIA_ = 'aresample=44100,highpass=f=85,equalizer=f=220:t=q:w=1:g=2.5,equalizer=f=3400:t=q:w=1.2:g=2,acompressor=threshold=-20dB:ratio=3:attack=6:release=120:makeup=2', BUENA = 'aresample=44100,highpass=f=70,equalizer=f=180:t=q:w=1:g=1.5,equalizer=f=5200:t=q:w=1.2:g=1.5,acompressor=threshold=-18dB:ratio=2.2:attack=8:release=140:makeup=1.6', limpia = () => V.buena() ? BUENA : LIMPIA_;
 
+/** Con lo que tarda apuntado, para el diagnóstico */
+const habla = async (t, q) => { const a = Date.now(), v = await V.habla(t, q); console.log(`DJ: voz de ${v.secs.toFixed(0)} s hecha en ${((Date.now() - a) / 1000).toFixed(1)} s`); return v; };
 async function hacer({ texto, video, quien }, id) {
   const wav = path.join(CAJA, id + '.wav'), tmp = path.join(CAJA, id + '.tmp'), out = path.join(CAJA, id + '.m4a');
-  const [v, cancion] = await Promise.all([V.habla(texto, quien), video ? audio.archivo(video, true) : null]);
+  const [v, cancion] = await Promise.all([habla(texto, quien), video ? audio.archivo(video, true) : null]);
   fs.writeFileSync(wav, v.wav);
   try {
     if (cancion) await ffmpeg(['-i', cancion, '-i', wav, '-filter_complex', `[1:a]${limpia()},adelay=${PAUSA * 1000}:all=1,pan=stereo|c0=c0|c1=c0[v];[0:a]aresample=44100,aformat=channel_layouts=stereo,${curva(PAUSA, PAUSA + v.secs)}[m];[m][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.96:level=0[o]`, '-map', '[o]', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', '-f', 'mp4', tmp]);
@@ -42,9 +44,9 @@ function tanda(b) {
     h.p = (async () => {
       // se piden más de las que hacen falta para poder elegir las que casan; por las que tarden no se espera
       let listas = 0; const basta = cs.length > cuantas ? cuantas + 3 : 99, todas = cs.map(async c => { try { c.video = c.video || await yt.find(c.song, c.artist, c.secs); const f = await Promise.race([audio.archivo(c.video, true), new Promise((_, x) => setTimeout(() => x(new Error('tarda')), 40000).unref())]); if (fs.statSync(f).size <= 16e6) { c.file = f; listas++; } } catch {} });
-      const [voz] = await Promise.all([texto && V.hay() ? V.habla(texto, quien).then(v => { fs.writeFileSync(wav, v.wav); return { file: wav, filtro: limpia() }; }).catch(() => null) : null,
+      const [voz] = await Promise.all([texto && V.hay() ? habla(texto, quien).then(v => { fs.writeFileSync(wav, v.wav); return { file: wav, filtro: limpia() }; }).catch(() => null) : null,
         Promise.race([Promise.all(todas), (async () => { await Promise.all(todas.slice(0, fija)); const t = Date.now(); while (listas < basta && (listas < cuantas || Date.now() - t < 12000)) await new Promise(r => setTimeout(r, 300)); })()])]);
-      const r = await X.mezcla({ canciones: cs.filter(c => c.file).map(c => ({ k: c.k, file: c.file })), voz: cs[0].file ? voz : null, cuantas, puente, fija, sale: tmp }); fs.renameSync(tmp, path.join(CAJA, id + '.m4a')); h.r = { id, secs: r.secs, marcas: r.marcas, habla: r.habla, desde: r.desde, videos: Object.fromEntries(cs.filter(c => c.video).map(c => [c.k, c.video])) };
+      const tm = Date.now(), r = await X.mezcla({ canciones: cs.filter(c => c.file).map(c => ({ k: c.k, file: c.file })), voz: cs[0].file ? voz : null, cuantas, puente, fija, sale: tmp }); fs.renameSync(tmp, path.join(CAJA, id + '.m4a')); console.log(`DJ: mezcla de ${(r.secs / 60).toFixed(0)} min hecha en ${((Date.now() - tm) / 1000).toFixed(0)} s`); h.r = { id, secs: r.secs, marcas: r.marcas, habla: r.habla, desde: r.desde, videos: Object.fromEntries(cs.filter(c => c.video).map(c => [c.k, c.video])) };
     })().catch(e => { console.error('DJ, tanda: ' + e.message); h.mal = true; setTimeout(() => { if (hechos.get(id) === h) hechos.delete(id); }, 60000).unref(); }).finally(() => { fs.rmSync(wav, { force: true }); fs.rmSync(tmp, { force: true }); });
   }
   h.t = Date.now(); return h.r || { id, falta: true };

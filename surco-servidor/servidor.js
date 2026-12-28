@@ -128,9 +128,13 @@ async function rutas(req, res) {
   if (p === '/api/yt/versiones') return json(res, await yt.versiones(txt('t'), txt('a'), dura));
   // poner una canción: buscarla, empezar a bajarla y decir cómo se escucha, todo en una sola pregunta
   if (p === '/api/yt/abrir') {
-    const v = VIDEO.test(q.get('v') || '') ? q.get('v') : await yt.find(txt('t'), txt('a'), dura);
-    if (!v) return json(res, { id: null });
-    return json(res, { id: v, ...(await audio.abrir(v, q.get('hls') === '1')) });
+    let v = VIDEO.test(q.get('v') || '') ? q.get('v') : await yt.find(txt('t'), txt('a'), dura);
+    // si YouTube no deja con uno (bloqueado, con edad mínima…), se prueba con el siguiente que sea la misma canción
+    for (let k = 0; v; k++) {
+      try { return json(res, { id: v, ...(await audio.abrir(v, q.get('hls') === '1')) }); }
+      catch (e) { console.error(new Date().toISOString(), `«${txt('t')}» no se puede con ${v}: ${e.message}`.slice(0, 260)); if (k > 1 || !txt('t') || res.destroyed) throw e; yt.forget(v); v = await yt.alternative((txt('a') + ' ' + txt('t')).trim(), v, txt('t'), txt('a'), dura); }
+    }
+    return json(res, { id: null });
   }
   // las que se ven en pantalla: se buscan y se van dejando listas sin prisa
   if (p === '/api/yt/calentar' && post) {

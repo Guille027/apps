@@ -43,7 +43,7 @@ class Servidor {
             case "/api/yt/encontrar": return new JSONObject().put("id", n(Yt.encuentra(q(m, "t"), q(m, "a"), num(m))));
             case "/api/yt/otra": return new JSONObject().put("id", n(Yt.otra(q(m, "q"), q(m, "no"), q(m, "t"), q(m, "a"), num(m))));
             case "/api/yt/versiones": return Yt.versiones(q(m, "t"), q(m, "a"), num(m));
-            case "/api/yt/abrir": { String v = q(m, "v"); if (!video(v)) v = Yt.encuentra(q(m, "t"), q(m, "a"), num(m)); if (v != null) Yt.enlace(v, false, false); return new JSONObject().put("id", n(v)); }
+            case "/api/yt/abrir": { String v = q(m, "v"); if (!video(v)) v = Yt.encuentra(q(m, "t"), q(m, "a"), num(m)); for (int k = 0; v != null; k++) try { Yt.enlace(v, false, false); break; } catch (Exception e) { if (k > 1 || q(m, "t").isEmpty()) throw e; v = Yt.otra((q(m, "a") + " " + q(m, "t")).trim(), v, q(m, "t"), q(m, "a"), num(m)); } return new JSONObject().put("id", n(v)); }
             case "/api/yt/calentar": {
                 JSONArray c = new JSONArray(q(m, "c")), ids = new JSONArray(); boolean au = "1".equals(m.get("audio")); List<Future<String>> f = new ArrayList<>();
                 for (int i = 0; i < Math.min(12, c.length()); i++) { JSONArray x = c.getJSONArray(i); f.add(Yt.HILOS.submit(() -> video(x.optString(0)) ? (x.optInt(4) == 1 ? Yt.revisa(x.optString(0), x.optString(1), x.optString(2), x.optInt(3)) : x.optString(0)) : Yt.encuentra(x.optString(1), x.optString(2), x.optInt(3)))); }

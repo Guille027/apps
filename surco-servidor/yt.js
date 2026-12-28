@@ -21,7 +21,7 @@ const WEB_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KH
 let visitor = null;
 const cache = new Map();      // video → {url, ua, at}
 const inflight = new Map();
-const bad = new Set();
+const bad = new Map(); bad.add = function (k) { this.set(k, Date.now()); }; { const h = bad.has.bind(bad); bad.has = k => h(k) && (Date.now() - bad.get(k) < 6 * 3600e3 || (bad.delete(k), false)); }   // los que han fallado, unas horas
 const TTL = 4 * 3600 * 1000;
 const MAX_BYTES = 250e6;   // unas 4 horas de audio
 
@@ -100,7 +100,7 @@ async function link(video, fresh = false) {
 
 /** Este es el enlace que ha llegado hasta el final */
 function usa(video, l) { cache.set(video, { ...l, cab: null, mas: [] }); }
-function forget(video) { bad.add(video); cache.delete(video); }
+function forget(video) { bad.add(video); cache.delete(video); for (const [k, f] of findCache) f.then(id => { if (id === video) findCache.delete(k); }, () => {}); }
 
 function text(x) {
   if (!x) return '';
@@ -182,7 +182,7 @@ async function candidatas(title, artist, dura, rapido) {
   const solo = musica(q, SOLO_CANCIONES).catch(nada), dz = duracion(p, title, artist).catch(() => 0);   // lo primero, el catálogo oficial: casi siempre basta y son la mitad de preguntas
   const une = ls => { const m = new Map(); for (const c of ls.flat()) { const y = m.get(c.id); if (!y) m.set(c.id, { ...c }); else { if (!y.secs) y.secs = c.secs; if (y.tipo === 'UGC') y.tipo = c.tipo; y.oficial = y.oficial || c.oficial; } } return [...m.values()]; };
   const [a, s] = await Promise.all([solo, dz]); if (s) p.secs.push(s);
-  if (rapido) { const l = elige.ordena(p, une([a])); if (l[0] && !l[0].mal && l[0].tipo === 'ATV' && l[0].n >= 95) return l; }
+  if (rapido) { const l = elige.ordena(p, une([a])).filter(c => !bad.has(c.id)); if (l[0] && !l[0].mal && l[0].tipo === 'ATV' && l[0].n >= 95) return l; }
   return elige.ordena(p, une([a, ...await Promise.all([musica(q).catch(nada), search(q).then(vs => vs.map(deVideo), nada)])]));
 }
 /** La versión normal de «artista - canción» */
@@ -190,7 +190,7 @@ const findCache = new Map();
 async function find(title, artist, dura) {
   const k = ((artist || '').split(',')[0].trim() + ' ' + title).trim().toLowerCase(); if (!k) return null;
   let f = findCache.get(k);
-  if (!f) { f = candidatas(title, artist, dura, true).then(l => l[0] ? l[0].id : null, () => null); if (findCache.size > 5000) findCache.clear(); findCache.set(k, f); f.then(id => { if (!id) findCache.delete(k); }); }
+  if (!f) { f = candidatas(title, artist, dura, true).then(l => (l.find(c => !bad.has(c.id)) || l[0] || { id: null }).id, () => null); if (findCache.size > 5000) findCache.clear(); findCache.set(k, f); f.then(id => { if (!id) findCache.delete(k); }); }
   return f;
 }
 /** ¿El vídeo que tenía apuntado una canción es otra versión? Devuelve el bueno, o el mismo si ya estaba bien. Si no se ha podido mirar, falla, y la app lo repite otro día */

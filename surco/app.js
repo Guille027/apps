@@ -84,7 +84,7 @@ document.addEventListener('error', e => { const u = e.target.tagName === 'IMG' &
 // ============================================================ Deezer
 /** Deezer deja unas 50 preguntas cada 5 segundos: si dice que son demasiadas, se espera y se repite */
 const dz = async (path, n = 0) => { const r = await surco.json('https://api.deezer.com/' + path); if (r?.error?.code === 4 && n < 4) { await sleep(1500 + n * 1500); return dz(path, n + 1); } return r; };
-const dzSong = o => ({ song: o.title_short || o.title, artist: o.artist?.name || '', artistId: o.artist?.id, cover: o.album?.cover_medium || o.album?.cover || null, secs: o.duration || 0, album: o.album?.title, albumId: o.album?.id });
+const dzSong = o => ({ song: o.title_short || o.title, artist: o.artist?.name || '', artistId: o.artist?.id, cover: o.album?.cover_medium || o.album?.cover || null, secs: o.duration || 0, rank: o.rank || 0, album: o.album?.title, albumId: o.album?.id });
 
 const Similar = {
   ids: new Map(),
@@ -831,6 +831,41 @@ const bloque = (t, html, { ir = '', b = '', sub = '' } = {}) => `<section class=
 const tira = (h, cls = '') => `<div class="tira ${cls}">${h}</div>`;
 
 let verDe = 0;   // Todo, Canciones, Discos, Artistas
+// ---------- qué sale arriba: compiten artista, disco y canción por el nombre y por lo conocidos que son
+const FANS = new Map();   // disco → fans
+const sinArt = t => t.replace(/^(the|el|la|los|las|a|un|una) (?=.)/, '');
+/** Una letra de más, de menos o cambiada */
+function casiIgual(a, b) { if (Math.abs(a.length - b.length) > 1 || Math.min(a.length, b.length) < 5) return false; let i = 0; while (i < a.length && a[i] === b[i]) i++; const x = a.slice(i), y = b.slice(i); return x.slice(1) === y || x === y.slice(1) || x.slice(1) === y.slice(1) || (x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2)); }
+/** De 0 a 1,1: cuánto se parece a lo escrito. A medio escribir cuenta casi como entero; si además pones el artista, manda */
+function parecido(nq, nombre, de = '') {
+  nq = sinArt(nq); const n = sinArt(norm(nombre)), a = norm(de); if (!n || !nq) return 0; if (n === nq) return 1;
+  const corto = sinArt(norm(sinCola(nombre))); if (corto && corto === nq) return 0.99; if (n.startsWith(nq)) return 0.86 + 0.12 * nq.length / (corto || n).length; if (corto && nq.startsWith(corto) && nq.length - corto.length < 3) return 0.95;
+  const w = nq.split(' '), en = t => w.filter(x => (' ' + t).includes(' ' + x)).length;
+  if (a && w.length > 1 && en(n) && en(a) && w.every(x => (' ' + n + ' ' + a).includes(' ' + x)) && en(corto || n) >= Math.min(w.length - 1, (corto || n).split(' ').length)) return 1.1;
+  return w.every(x => (' ' + n).includes(' ' + x)) ? 0.55 : casiIgual(nq, corto || n) ? 0.75 : 0;
+}
+/** «Abbey Road (Remastered 2009)» → «Abbey Road» */
+const sinCola = t => String(t || '').replace(/\s*[([][^)\]]*[)\]]/g, '').replace(/\s+-\s+.*(remaster|deluxe|edition|edici|version|mix|anniversary|aniversario|bonus).*$/i, '').trim() || String(t || '');
+/** Un disco solo una vez: el normal antes que la reedición o la edición de lujo */
+function sinRepes(albums, nq) {
+  if (/deluxe|remaster|mix|edition|edicion|anniversary|live/.test(nq)) return albums;
+  const m = new Map(), feo = a => /deluxe|mix|anniversary|aniversario|live|edition|edici|expanded|instrumental|karaoke/i.test(a.title.slice(sinCola(a.title).length)) ? 2 : sinCola(a.title) !== a.title ? 1 : 0;
+  for (const a of albums) { const k = norm(sinCola(a.title)) + '|' + (a.artist?.id || ''), y = m.get(k); if (!y) m.set(k, a); else if (feo(a) < feo(y)) m.set(k, a); }
+  return [...m.values()];
+}
+async function elMejor(q, nq, songs, artists, albums) {
+  const mios = new Set(artistas().map(a => norm(a.n))), c = [], L = Math.log10, pon = (t, x, m, fama, art) => { if (m && (fama > 0.3 || m > 1)) c.push({ t, x, k: t + (x.id || x.song + '|' + x.artist), n: m + fama * 1.3 + (mios.has(norm(art)) ? 0.12 : 0) }); };
+  for (const a of artists) pon('ar', a, parecido(nq, a.name), Math.min(1, L((a.nb_fan || 0) + 1) / 7), a.name);
+  for (const s of songs) pon('so', s, parecido(nq, s.song, s.artist), Math.min(1, (s.rank || 0) / 1e6) * 0.92, s.artist);
+  // de los discos solo se sabe si son conocidos preguntando uno a uno: se pregunta por los cinco que más pintan
+  const ds = albums.map(a => [a, parecido(nq, a.title, a.artist?.name)]).filter(x => x[1]).map((x, i) => [...x, x[1] - i * 0.03]).sort((x, y) => y[2] - x[2]).slice(0, 5);   // Deezer ya los trae más o menos por conocidos
+  await Promise.race([Promise.all(ds.map(async ([a]) => { if (!FANS.has(a.id)) { const f = (await dz('album/' + a.id).catch(() => null))?.fans; if (f != null) FANS.set(a.id, f); } })), sleep(1200)]);
+  for (const [a, m] of ds) pon('al', a, m, Math.min(1, L((FANS.get(a.id) || 0) + 1) / 6.2) * (a.record_type === 'single' ? 0.85 : 1), a.artist?.name);
+  c.sort((x, y) => y.n - x.n); let g = c[0] || null;
+  // mientras escribes, lo de arriba no va saltando: solo cambia si lo nuevo gana con claridad
+  const an = elMejor.antes; if (g && an && nq !== an.q && nq.startsWith(an.q)) { const y = c.find(x => x.k === an.k); if (y && g.n - y.n < 0.08) g = y; }
+  elMejor.antes = g && { q: nq, k: g.k }; const p = new Map(c.map(x => [x.x, x.n])); return { g, p };
+}
 Pages.searchQ = async (q, token) => {
   if ($('#q').value.trim() !== q) $('#q').value = q; $('#qx').classList.toggle('hidden', !q);
   if (!q) { verDe = 0; return recientesBusqueda(); }
@@ -838,7 +873,8 @@ Pages.searchQ = async (q, token) => {
   const [tr, ar, al] = await Promise.all([dz(`search?limit=40&q=${enc}`), dz(`search/artist?limit=20&q=${enc}`), dz(`search/album?limit=30&q=${enc}`)]);
   if (token !== router.token) return null;
   const songs = (tr?.data || []).map(dzSong), artists = ar?.data || [], albums = (al?.data || []).filter(a => a.record_type !== 'single' || norm(a.title) !== norm(songs[0]?.song || ''));
-  const topA = artists.filter(a => { const n = norm(a.name); return n && (n === nq || (nq.startsWith(n) && nq.length - n.length < 3)); }).sort((x, y) => (y.nb_fan || 0) - (x.nb_fan || 0))[0] || null, otrosA = artists.filter(a => a !== topA); let ys = null;
+  const { g: top, p: puntos } = await elMejor(q, nq, songs, artists, albums); if (token !== router.token) return null;
+  const topA = top?.t === 'ar' ? top.x : null, otrosA = artists.filter(a => a !== topA).sort((x, y) => (puntos.get(y) || 0) - (puntos.get(x) || 0)), discos = sinRepes(albums, nq).filter(a => !(top?.t === 'al' && norm(sinCola(a.title)) === norm(sinCola(top.x.title)) && a.artist?.id === top.x.artist?.id)); let ys = null;
   const filaA = a => `<button class="fila red" data-ar="${esc(a.name)}">${cover(a.picture_medium, a.name)}<span class="txt"><b>${esc(a.name)}</b><small>${gente(a.nb_fan || 0)} fans</small></span></button>`, filaD = a => `<button class="fila" data-al="${a.id}">${cover(a.cover_medium, a.title)}<span class="txt"><b>${esc(a.title)}</b><small>${a.record_type === 'album' ? '' : 'Sencillo, '}${esc(a.artist?.name || '')}</small></span></button>`;
   const monta = () => {
     ttN = 100; let h = `<div class="filtros">${['Todo', 'Canciones', 'Discos', 'Artistas'].map((t, i) => `<button data-ver="${i}" class="${verDe === i ? 'on' : ''}" aria-pressed="${verDe === i}">${t}</button>`).join('')}</div>`; const sin = h.length;
@@ -848,14 +884,17 @@ Pages.searchQ = async (q, token) => {
     else if (verDe === 2) h += albums.map(filaD).join('');
     else if (verDe === 1) { const rows = songs.map(s => ({ s })); h += mio(20) + (rows.length ? bloque('En internet', trackTable(rows, { play: i => playRadio(rows[i].s) }).html) : '') + deYt(20); }
     else {
-      if (topA) h += `<button class="fila red mejor" data-ar="${esc(topA.name)}">${cover(topA.picture_medium, topA.name)}<span class="txt"><b class="rotulo">${esc(topA.name)}</b><small>Artista, ${gente(topA.nb_fan || 0)} fans</small></span>${ic('right')}</button>`;
-      h += mio(2, true); const ya = new Set(mios.slice(0, 2).map(i => norm(i.song))), rows = songs.filter(s => !ya.has(norm(s.song)) && !(mios.length && mia(s))).slice(0, 6).map(s => ({ s })); if (rows.length) h += bloque(mios.length ? 'Más canciones' : 'Canciones', trackTable(rows, { play: i => playRadio(rows[i].s) }).html, songs.length > 6 ? { b: '<button data-ver="1">Ver todas</button>' } : {});
-      if (albums.length) h += bloque('Discos', tira(albums.slice(0, 10).map(a => fichaAlbum(a, a.artist?.name || '')).join('')), { b: '<button data-ver="2">Ver todos</button>' });
+      const x = top?.x; if (x) h += top.t === 'ar' ? `<button class="fila red mejor" data-ar="${esc(x.name)}">${cover(x.picture_medium, x.name)}<span class="txt"><b class="rotulo">${esc(x.name)}</b><small>Artista, ${gente(x.nb_fan || 0)} fans</small></span>${ic('right')}</button>`
+        : top.t === 'al' ? `<button class="fila mejor" data-al="${x.id}">${cover(x.cover_medium, x.title)}<span class="txt"><b class="rotulo">${esc(sinCola(x.title))}</b><small>${x.record_type === 'single' ? 'Sencillo' : 'Disco'} de ${esc(x.artist?.name || '')}</small></span>${ic('right')}</button>`
+        : `<button class="fila mejor" data-topso="1">${cover(x.cover, x.song)}<span class="txt"><b class="rotulo">${esc(x.song)}</b><small>Canción de ${esc(x.artist)}</small></span>${ic('play')}</button>`;
+      h += mio(2, true); const ya = new Set(mios.slice(0, 2).map(i => norm(i.song))), rows = songs.filter(s => s !== (top?.t === 'so' && top.x) && !ya.has(norm(s.song)) && !(mios.length && mia(s))).slice(0, 6).map(s => ({ s })), so = !rows.length ? '' : bloque(mios.length ? 'Más canciones' : 'Canciones', trackTable(rows, { play: i => playRadio(rows[i].s) }).html, songs.length > 6 ? { b: '<button data-ver="1">Ver todas</button>' } : {});
+      const di = !discos.length ? '' : bloque(top?.t === 'al' ? 'Más discos' : 'Discos', tira(discos.slice(0, 10).map(a => fichaAlbum(a, a.artist?.name || '')).join('')), { b: '<button data-ver="2">Ver todos</button>' });
+      h += top?.t === 'al' ? di + so : so + di;
       if (otrosA.length) h += bloque(topA ? 'Más artistas' : 'Artistas', tira(otrosA.slice(0, 9).map(a => fichaArtista(a.name, a.picture_medium)).join(''), 'chica')); h += deYt(8);
     }
     return h.length > sin ? h : h + (navigator.onLine ? vacio(q, 'Nada con ese nombre', 'Prueba con otras palabras o con el nombre del artista.') : vacio('sinred', 'Sin internet', 'Puedes buscar en lo que ya tienes guardado.'));
   };
-  const enlaza = v => { bindCards(v); const o = v.onclick; v.onclick = e => { const b = e.target.closest('[data-ver]'); if (e.target.closest('[data-mias]')) { busca = { n: 'mia', t: q }; return router.go('mia'); } if (!b) return o(e); toque(); verDe = +b.dataset.ver; router.pinta({ html: monta(), bind: enlaza }, true); v.scrollTop = 0; }; };
+  const enlaza = v => { bindCards(v); const o = v.onclick; v.onclick = e => { const b = e.target.closest('[data-ver]'); if (e.target.closest('[data-mias]')) { busca = { n: 'mia', t: q }; return router.go('mia'); } if (e.target.closest('[data-topso]')) { toque(); return playRadio(top.x); } if (!b) return o(e); toque(); verDe = +b.dataset.ver; router.pinta({ html: monta(), bind: enlaza }, true); v.scrollTop = 0; }; };
   yt.then(r => { if (r && r.length) { ys = r; if (token === router.token) router.pinta({ html: monta(), bind: enlaza }, true); } });
   return { html: monta(), bind: enlaza };
 };

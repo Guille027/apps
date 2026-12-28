@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '2.11.0';
+  const VERSION = '2.12.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -23,8 +23,8 @@ const surco = (() => {
   async function tx(st, modo, f) {
     for (let i = 0; ; i++) {
       try {
-        const d = await db();
-        return await new Promise((res, rej) => { const t = d.transaction(st, modo); const q = f(t.objectStore(st)); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => rej(t.error || new Error('almacén')); });
+        const lim = modo === 'readonly' ? 8000 : 20000, d = await Promise.race([db(), new Promise((_, x) => setTimeout(() => x(new Error('almacén')), lim))]);   // tras horas en segundo plano iOS puede no contestar nunca
+        return await new Promise((res, rej) => { setTimeout(() => rej(new Error('almacén')), lim); const t = d.transaction(st, modo); const q = f(t.objectStore(st)); t.oncomplete = () => res(q && q.result); t.onerror = t.onabort = () => rej(t.error || new Error('almacén')); });
       } catch (e) { dbP = null; if (i || e.name === 'QuotaExceededError') throw e; }   // iOS a veces cierra la base al volver a la app
     }
   }

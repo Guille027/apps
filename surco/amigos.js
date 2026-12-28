@@ -39,7 +39,7 @@ function cuentaAhora() {
     surco.pide('/api/amigos/ahora', { suena: su, s: paraMandar(q) }).catch(() => { ahK = ''; });
   }, 2500);
 }
-for (const e of ['playing', 'pause']) audio.addEventListener(e, () => { if (audio.src !== SILENCIO) cuentaAhora(); });
+for (const e of ['playing', 'pause']) audio.addEventListener(e, () => { if (!callado()) cuentaAhora(); });
 const paraMandar = s => ({ song: s.song, artist: s.artist || '', cover: /^https:/.test(s.cover || '') ? s.cover : null, video: s.video || null, secs: s.secs || 0 });
 
 function anadeAmigo() {

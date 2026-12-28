@@ -151,13 +151,23 @@ function shuffled(order, first) {
 
 /** iOS solo deja sonar solo a un reproductor que ya haya arrancado con un toque: se «estrena» con un silencio */
 const SILENCIO = 'data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA=';
+/** Un ruido que no se oye, en bucle: con el móvil bloqueado mantiene despierta la app mientras llega la siguiente canción */
+const Espera = {
+  url: null,
+  pon() {
+    if (!this.url) { const n = 8000 * 12, b = new DataView(new ArrayBuffer(44 + n * 2)), t = (o, s) => [...s].forEach((c, i) => b.setUint8(o + i, c.charCodeAt(0))); t(0, 'RIFF'); b.setUint32(4, 36 + n * 2, true); t(8, 'WAVEfmt '); b.setUint32(16, 16, true); b.setUint16(20, 1, true); b.setUint16(22, 1, true); b.setUint32(24, 8000, true); b.setUint32(28, 16000, true); b.setUint16(32, 2, true); b.setUint16(34, 16, true); t(36, 'data'); b.setUint32(40, n * 2, true); for (let i = 0; i < n; i++) b.setInt16(44 + i * 2, i % 2, true); this.url = URL.createObjectURL(new Blob([b.buffer], { type: 'audio/wav' })); }
+    if (audio.src !== this.url) { audio.loop = true; audio.src = this.url; } audio.play().catch(() => {});
+  },
+};
+const callado = () => audio.src === SILENCIO || (!!Espera.url && audio.src === Espera.url);
+audio.addEventListener('loadstart', () => { audio.loop = !!Espera.url && audio.src === Espera.url; });
 let estrenado = false;
 document.addEventListener('click', () => { if (estrenado) return; estrenado = true; if (!audio.src) { audio.src = SILENCIO; audio.play().catch(() => {}); } }, true);
 
 /** La canción siguiente se deja entera en memoria: con la pantalla bloqueada iOS duerme la web en cuanto
  *  hay silencio, así que al acabar una hay que poder arrancar la otra al instante, sin pedir nada a nadie. */
 const Lista = {
-  key: null, url: null, vieja: null, haciendo: null, set: null,
+  key: null, url: null, vieja: null, haciendo: null, desde: 0, set: null, mas: new Map(),   // mas: las dos o tres de después, también enteras
   pon(key, blob, set = null) { this.set = set; if (this.url && this.url !== audio.src) URL.revokeObjectURL(this.url); this.key = key; this.url = URL.createObjectURL(blob); },
   usa(q, set = null) { if ((!set && this.key !== q.key) || !this.url || this.set !== set) return null; const u = this.url; this.key = this.url = null; this.suena(u); return u; },
   suena(u) { const v = this.vieja; this.vieja = u; if (v && v !== u) setTimeout(() => URL.revokeObjectURL(v), 5000); },
@@ -185,6 +195,8 @@ const Copia = {
 const Pulso = { t: 0, key: null, quieta: 0, n: 0, antes: 0 };
 setInterval(() => {
   const p = Pulso, ya = Date.now(), d = Math.min(1500, ya - p.antes) / 1000, t = audio.currentTime; p.antes = ya;
+  // por si el aviso de «se ha acabado» se pierde (pasa con el móvil bloqueado): se mira aquí también
+  if (audio.ended && P.cur && P.puesta === P.cur.key && !P.jam) { if (p.fin !== P.puesta) { p.fin = P.puesta; p.finT = ya; } else if (p.finT && ya - p.finT > 1200) { p.finT = 0; next(true); } } else p.fin = null;
   if (audio.paused || !P.cur || P.puesta !== P.cur.key || p.key !== P.puesta) { p.key = P.puesta; p.t = t; p.quieta = p.n = seguida = 0; return; }
   if (t !== p.t) { p.t = t; seguida += d; if (p.quieta) { p.quieta = 0; if (seguida > 3) p.n = 0; } return; }
   p.quieta += d; seguida = 0; if (t < 0.5) return;   // aún no ha arrancado: de eso se ocupa vigila()
@@ -306,7 +318,7 @@ async function load(autoplay) {
   const key = q.key; P.loadingKey = key; const st = DJ.tanda(q); if (st) return ponTramo(q, st, autoplay); P.tramo = null;
   const ya = Lista.usa(q); P.puesta = null;   // qué canción tiene puesta de verdad el reproductor
   if (ya) { P.modo = 'Precargada'; P.puesta = key; audio.src = ya; if (autoplay) audio.play().catch(() => {}); }   // sin esperar a nada
-  else { audio.pause(); setPlayIcon('loading'); vigila(key); }
+  else { if (autoplay && document.hidden) Espera.pon(); else audio.pause(); setPlayIcon('loading'); vigila(key); }
   updateNow(); autoArm(); radioTopUp(); DJ.sigue();
   if (!ya) {
     const src = await srcFor(q);
@@ -351,7 +363,7 @@ function entraTramo() {
 function vigila(key) {
   clearInterval(vigila.t); vigila.dicho = false; const t0 = Date.now(), a = audio.currentTime;
   vigila.t = setInterval(async () => {
-    if (P.loadingKey !== key || !cargando || audio.currentTime > a + 0.3) { clearInterval(vigila.t); return nota(''); }
+    if (P.loadingKey !== key || !cargando || (audio.currentTime > a + 0.3 && !callado())) { clearInterval(vigila.t); return nota(''); }
     const s = (Date.now() - t0) / 1000;
     if (s > 1.6 && s < 32) nota(!surco.local && !surco.enLinea() ? 'Conectando con el servidor…' : P.puesta === key ? 'Cargando…' : 'Buscando el audio…');
     if (s > 9 && P.modo === 'Al vuelo' && P.puesta === key && P.cur.video && audio.currentTime < 0.3) { P.modo = 'Del servidor'; audio.src = surco.audioUrl(P.cur.video); audio.play().catch(() => {}); }
@@ -369,23 +381,29 @@ function siguienteTrasFallo() {
   if (P.jam) return;
   const con = surco.conectado();
   if (++fallos > 8 && con) { fallos = 0; return para(); }
-  for (let k = P.pos + 1; k < P.order.length; k++) if (con || P.queue[P.order[k]].path) { P.pos = k; P.dir = 1; load(true); return renderQueue(); }
-  para();
+  for (let k = P.pos + 1; k < P.order.length; k++) if (con || P.queue[P.order[k]].path || Lista.mas.has(P.queue[P.order[k]].key) || (videoSabido(P.queue[P.order[k]]) && surco.enCache(P.queue[P.order[k]].video))) { P.pos = k; P.dir = 1; load(true); return renderQueue(); }
+  if (!con && !surco.local && callado()) return insiste(); para();
+}
+/** Bloqueado y sin servidor: se sigue intentando un buen rato en vez de rendirse, y en cuanto vuelve, sigue la música */
+async function insiste() {
+  const q = P.cur, k = P.loadingKey = q.key, t0 = Date.now(); clearInterval(vigila.t); setPlayIcon('loading'); nota('Esperando al servidor…');
+  for (let n = 0; Date.now() - t0 < 20 * 60000; n++) { await sleep(Math.min(15000, 3000 + n * 2000)); if (P.loadingKey !== k || P.cur !== q) return; if (await surco.listo() || await surco.conecta() && await surco.listo()) { if (P.loadingKey === k) load(true); return; } }
+  if (P.loadingKey === k) para();
 }
 function para() { P.loadingKey = null; clearInterval(vigila.t); audio.pause(); setPlayIcon(); updateTime(); renderQueue(); }
 
 const siguiente = () => P.repeat === 2 ? null : P.queue[P.order[P.pos + 1]] || (P.repeat === 1 ? P.queue[P.order[0]] : null);
 async function warmNext() {
   if (P.jam) return; let n = siguiente(); if (P.tramo && P.repeat !== 2) { let k = P.pos + 1; const q = () => P.queue[P.order[k]]; while (q() && DJ.tanda(q())?.set === P.tramo.set) { Lyrics.fetch(q().artist, q().song, q().secs).catch(() => {}); k++; } n = q(); }
-  if (!n || (Lista.key === n.key && Lista.set === (DJ.tanda(n)?.set || null)) || Lista.haciendo === n.key) return;
-  Lista.haciendo = n.key; const vale = () => Lista.haciendo === n.key;
+  if (!n || (Lista.key === n.key && Lista.set === (DJ.tanda(n)?.set || null)) || (Lista.haciendo === n.key && Date.now() - Lista.desde < 60000)) return;
+  Lista.haciendo = n.key; const mia_ = Lista.desde = Date.now(), vale = () => Lista.haciendo === n.key && Lista.desde === mia_;   // si se queda colgada, al minuto se empieza otra vez
   if (!n.voz) Lyrics.fetch(n.artist, n.song, n.secs).catch(() => {});   // la letra también se deja lista
   const st = DJ.tanda(n);
   try {
     if (st) { if (!surco.ls.get('djcopia', true) || !await aHueco(vale)) return; const x = await surco.trae(() => surco.djUrl(st.set.id)); if (vale()) Lista.pon(n.key, x, st.set); return; }
-    const dj = n.voz || n.dj ? await DJ.audio(n).catch(() => null) : null; if (dj) { const r = await fetch(dj); if (r.ok) { const x = await r.blob(); if (Lista.haciendo === n.key) Lista.pon(n.key, x); } return; }
+    const dj = n.voz || n.dj ? await DJ.audio(n).catch(() => null) : null; if (dj) { const x = await surco.trae(() => dj); if (vale()) Lista.pon(n.key, x); return; }
     if (porRepasar(n) && surco.conectado()) await repasa(n).catch(() => {});
-    let b = n.path ? await surco.blob(n.path) : null;
+    let b = Lista.mas.get(n.key) || (n.path ? await surco.blob(n.path).catch(() => null) : null);
     if (!b && videoSabido(n)) b = await surco.cacheLee(n.video);
     if (!b) {
       if (!await surco.listo() || !await videoDe(n) || !await aHueco(vale)) return;
@@ -396,16 +414,30 @@ async function warmNext() {
         apuntaVideo(n, alt); b = await surco.baja(alt);
       }
     }
-    if (Lista.haciendo === n.key) Lista.pon(n.key, b);
+    if (vale()) Lista.pon(n.key, b);
     if (!n.path && n.video && !surco.enCache(n.video)) surco.cacheGuarda(n.video, b);
     if (vale()) masAdelante();
-  } catch {} finally { if (Lista.haciendo === n.key) { Lista.haciendo = null; if (!st && DJ.tanda(n)) warmNext(); } }
+  } catch {} finally { if (vale()) { Lista.haciendo = null; if (!st && DJ.tanda(n)) warmNext(); } }
 }
 
 /** Las dos de después se dejan también en el móvil: así un corte de internet, o darle varias veces a siguiente, no se nota */
+/** Las tres de después también se dejan enteras en memoria */
 async function masAdelante() {
-  if (CFG.ahorro || P.repeat === 2 || masAdelante.va) return; masAdelante.va = true;
-  try { for (let k = 2; k < 4; k++) { const q = P.queue[P.order[P.pos + k]], p = P.pos; if (!q || q.voz || q.path || DJ.tanda(q)) continue; if (videoSabido(q) && surco.enCache(q.video) && !porRepasar(q)) continue; if (porRepasar(q)) await repasa(q).catch(() => {}); if (!await surco.listo() || !await videoDe(q) || !await aHueco(() => P.pos === p)) break; await surco.cacheGuarda(q.video, await surco.baja(q.video)); } } catch {} finally { masAdelante.va = false; }
+  if (P.repeat === 2 || P.jam || (masAdelante.va && Date.now() - masAdelante.va < 180000)) return; const yo = masAdelante.va = Date.now(), T = CFG.ahorro ? 3 : 4;
+  const cerca = new Set(P.order.slice(P.pos, P.pos + 5).map(i => P.queue[i].key)); for (const k of Lista.mas.keys()) if (!cerca.has(k)) Lista.mas.delete(k);
+  try {
+    for (let k = 2; k < T; k++) {
+      const q = P.queue[P.order[P.pos + k]], p = P.pos; if (!q || q.voz || Lista.mas.has(q.key) || DJ.tanda(q)) continue; if (porRepasar(q)) await repasa(q).catch(() => {});
+      let b = q.path ? await surco.blob(q.path).catch(() => null) : null; if (!b && videoSabido(q)) b = await surco.cacheLee(q.video);
+      if (!b) { if (!await surco.listo() || !await videoDe(q) || !await aHueco(() => P.pos === p)) break; b = await surco.baja(q.video); surco.cacheGuarda(q.video, b); }
+      if (masAdelante.va !== yo) return; if (b && b.size < 25e6) Lista.mas.set(q.key, b);
+    }
+  } catch {} finally { if (masAdelante.va === yo) masAdelante.va = 0; }
+}
+/** Si la que toca aún no está lista y otra de las siguientes sí, pasa delante: mejor eso que un silencio, que con el móvil bloqueado lo para todo */
+function adelanta() {
+  const n = P.queue[P.order[P.pos + 1]]; if (!n || P.jam || P.source === 'dj' || n.voz || Lista.key === n.key || Lista.mas.has(n.key)) { if (n && Lista.key !== n.key && Lista.mas.has(n.key) && !DJ.tanda(n)) Lista.pon(n.key, Lista.mas.get(n.key)); return; }
+  if (!document.hidden) return; for (let k = P.pos + 2; k < Math.min(P.order.length, P.pos + 6); k++) { const q = P.queue[P.order[k]]; if (Lista.mas.has(q.key)) { P.order.splice(P.pos + 1, 0, ...P.order.splice(k, 1)); Lista.pon(q.key, Lista.mas.get(q.key)); return; } }
 }
 function next(auto) {
   if (!P.queue.length) return;
@@ -413,8 +445,9 @@ function next(auto) {
   P.dir = 1;
   if (!auto && P.cur && P.puesta === P.cur.key && !P.logged && audio.currentTime > 2) { P.salta = true; DJ.saltos++; }
   if (auto && P.repeat === 2) { audio.currentTime = marcaYa()?.limpio || 0; audio.play(); return; }
+  if (auto) adelanta();
   if (P.pos + 1 < P.order.length) { P.pos++; load(true); }
-  else if (P.radio && P.repeat !== 1) { P.radioWaiting = true; radioTopUp(); }
+  else if (P.radio && P.repeat !== 1) { P.radioWaiting = true; if (document.hidden) Espera.pon(); radioTopUp(); }
   else if (P.repeat === 1 || !auto) { P.pos = 0; load(true); }
   else para();
   renderQueue();
@@ -432,15 +465,15 @@ function toggle() {
 function seek(t) { if (!isFinite(t) || (P.jam && P.jam.salta(t))) return; const m = marcaYa(); audio.currentTime = m ? Math.max(m.t, Math.min(m.sale, m.t + t - m.off)) : t; updateTime(); }
 const duracion = () => P.cur && P.puesta === P.cur.key && !(P.jam && !P.jam.oye) && isFinite(audio.duration) && audio.duration > 0 ? durAudio() : P.cur?.secs || 0;
 
-audio.addEventListener('play', () => setPlayIcon());
-audio.addEventListener('pause', () => setPlayIcon());
+audio.addEventListener('play', () => { if (!callado()) setPlayIcon(); });
+audio.addEventListener('pause', () => { if (!callado()) setPlayIcon(); });
 audio.addEventListener('playing', () => {
-  if (audio.src === SILENCIO) return;
+  if (callado()) return;
   fallos = 0; setPlayIcon(); posicion(); nota(''); Copia.haz();
   if (P.t0 && P.cur) { TIEMPOS.unshift([P.cur.song, P.modo || '', Math.round(performance.now() - P.t0)]); TIEMPOS.length = Math.min(TIEMPOS.length, 12); P.t0 = 0; }
 });
 audio.addEventListener('seeked', () => posicion());
-audio.addEventListener('waiting', () => { if (audio.src === SILENCIO || audio.paused) return; setPlayIcon('loading'); vigila(P.loadingKey); });
+audio.addEventListener('waiting', () => { if (callado() || audio.paused) return; setPlayIcon('loading'); vigila(P.loadingKey); });
 audio.addEventListener('ended', () => { if (P.cur && P.puesta === P.cur.key) next(true); });
 audio.addEventListener('loadedmetadata', () => {
   if (P.sigue && P.cur && P.puesta === P.cur.key) { if (P.sigue < audio.duration - 5) audio.currentTime = P.sigue; } P.sigue = 0;
@@ -456,14 +489,14 @@ audio.addEventListener('timeupdate', () => {
   if (P.cur && P.puesta === P.cur.key && !audio.paused) {
     const t = audio.currentTime, d = t - (Esc.t ?? t); if (Esc.id !== idDe(P.cur)) { Esc.id = idDe(P.cur); Esc.ms = 0; } else if (d > 0 && d < 3) Esc.ms += d * 1000; Esc.t = t;
   }
-  if (cargando && !audio.paused && audio.src !== SILENCIO && audio.readyState > 2) setPlayIcon();
+  if (cargando && !audio.paused && !callado() && audio.readyState > 2) setPlayIcon();
   if (P.source === 'dj') { if (P.tramo) sigueTramo(); entraTramo(); } else if (P.tramo) sigueTramo(); updateTime(); DJ.subtitula();
   const q = P.cur;
   if (q && !q.voz && !P.logged && P.puesta === q.key && audio.currentTime - (marcaYa()?.t || 0) > 30) { P.logged = true; surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now();  }
-  if (P.cur && !Lista.key && !Lista.haciendo && Math.floor(audio.currentTime) % 20 === 10) warmNext();
+  if (P.cur && !Lista.key && (!Lista.haciendo || Date.now() - Lista.desde > 60000) && Math.floor(audio.currentTime) % 6 === 5) warmNext();
 });
 audio.addEventListener('error', async () => {
-  const q = P.cur; if (!q || !audio.src || audio.src === SILENCIO || !audio.getAttribute('src')) return;
+  const q = P.cur; if (!q || !audio.src || callado() || !audio.getAttribute('src')) return;
   if (P.jam) { const k = P.jam.k; return void setTimeout(() => { if (P.jam && P.jam.k === k) P.jam.repon(); }, 400); }
   if (P.tramo && P.tramo.suena !== P.tramo.set.url) { const T = P.tramo; return abreTramo(q, T.set, T.i, Math.max(audio.currentTime, T.en), true, true); }
   if (P.tramo) { P.tramo.set.malo = true; P.tramo = null; P.sigue = 0; return load(true); }
@@ -539,7 +572,7 @@ function updateTime() {
   Disco.estado({ on: mudo ? P.jam.s.suena : !audio.paused && !cargando, f, hay: !!q });
 }
 
-if ('mediaSession' in navigator) for (const [a, f] of [['play', () => { if (P.cur && P.puesta !== P.cur.key) load(true); else if (P.jam) toggle(); else audio.play().catch(() => {}); }], ['pause', () => P.jam ? toggle() : audio.pause()], ['nexttrack', () => next(false)], ['previoustrack', prev], ['seekto', d => seek(d.seekTime)]]) { try { navigator.mediaSession.setActionHandler(a, f); } catch {} }
+if ('mediaSession' in navigator) for (const [a, f] of [['play', () => { if (P.cur && P.puesta !== P.cur.key) load(true); else if (P.jam) toggle(); else audio.play().catch(() => {}); }], ['pause', () => P.jam ? toggle() : callado() ? para() : audio.pause()], ['nexttrack', () => next(false)], ['previoustrack', prev], ['seekto', d => seek(d.seekTime)]]) { try { navigator.mediaSession.setActionHandler(a, f); } catch {} }
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, textarea')) return;
   if (e.code === 'Space') { e.preventDefault(); toggle(); }
@@ -549,8 +582,8 @@ document.addEventListener('keydown', e => {
 
 // ---------- al acabar la última, canciones parecidas (de la radio de Deezer de sus artistas)
 async function radioTopUp() {
-  if (!P.radio || P.radioBusy || P.jam || P.pos < P.order.length - 1) return;
-  const q = P.cur; if (!q) return;
+  if (!P.radio || P.radioBusy || P.jam || P.pos < P.order.length - 2) return;   // con dos por delante, para que nunca pille a medias
+  const q = P.queue[P.order[P.order.length - 1]] || P.cur; if (!q) return; const otra = () => { clearTimeout(P.radioT); P.radioT = setTimeout(radioTopUp, 6000); };
   P.radioBusy = true;
   try {
     P.radioSeen.add(norm(q.song));
@@ -558,18 +591,18 @@ async function radioTopUp() {
     let ok = P.radioPool.filter(s => !P.radioSeen.has(norm(s.song)));
     if (!ok.length) { P.radioPool = await Similar.radio(await Similar.artistId(q.artist, q.song), 50); ok = P.radioPool.filter(s => !P.radioSeen.has(norm(s.song))); }
     const s = ok.slice(0, 12)[Math.floor(Math.random() * Math.min(12, ok.length))];
-    if (!s) { if (P.radioWaiting) setTimeout(() => { P.radioBusy = false; radioTopUp(); }, 3000); return; }
+    if (!s) return otra();
     P.radioPool = P.radioPool.filter(x => x !== s);
     P.radioSeen.add(norm(s.song));
     P.queue.push(qFromSong(s)); P.order.push(P.queue.length - 1);
     renderQueue();
     if (P.radioWaiting) { P.radioWaiting = false; P.pos++; load(true); }
     else warmNext();
-  } finally { P.radioBusy = false; }
+  } catch { otra(); } finally { P.radioBusy = false; }
 }
 /** Al llegar a la última de una lista (sin «repetir»): luego vendrán parecidas a las de esa lista */
 async function autoArm() {
-  if (P.radio || P.jam || P.source === 'dj' || P.repeat !== 0 || !P.order.length || P.pos < P.order.length - 1) return;
+  if (P.radio || P.jam || P.source === 'dj' || P.repeat !== 0 || !P.order.length || P.pos < P.order.length - 2) return;
   P.radio = true; P.radioWaiting = false;
   P.radioSeen = new Set(P.queue.map(q => norm(q.song)));
   P.radioBusy = true;

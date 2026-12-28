@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '2.10.0';
+  const VERSION = '2.11.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -346,7 +346,7 @@ const surco = (() => {
   const ytSearch = async s => (await yt(() => pideYt('/api/yt/buscar?q=' + q(s)))()) || [];
 
   /** Todo lo que hace falta para empezar a oír una canción, en una sola pregunta: { id, hls } */
-  const abrir = (o, hls) => LOCAL ? mio(`/api/yt/abrir?v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}&s=${Math.round(o.secs || 0)}`) : vigilada(pide(`/api/yt/abrir?hls=${hls ? 1 : 0}&v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}&s=${Math.round(o.secs || 0)}`, null, 40000));
+  const abrir = (o, hls) => LOCAL ? mio(`/api/yt/abrir?v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}&s=${Math.round(o.secs || 0)}`) : vigilada(pide(`/api/yt/abrir?hls=${hls ? 1 : 0}&v=${q(o.video || '')}&t=${q(o.song)}&a=${q(o.artist || '')}&s=${Math.round(o.secs || 0)}`, null, 80000));
   /** ¿Sigue ahí el servidor? */
   async function vive() { if (LOCAL) return navigator.onLine; if (!srv.base) return conecta(); return await sigueAhi() || conecta(); }
   /** Una respuesta que puede tardar: cada poco se comprueba que el servidor no se haya apagado, para no esperar en balde */

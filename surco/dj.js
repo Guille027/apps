@@ -13,7 +13,7 @@ const DJ = {
     const s = ++this.sesion; toque(); toast('El DJ se está preparando…'); this.usadas = new Set(surco.ls.get('djusadas', []).slice(-60)); this.tipos = []; this.bloques.clear(); this.tandas.clear(); this.puentes.clear(); this.saltos = 0;
     await this.miraVoz(); const b = pedido ? await this.pedido(pedido) : await this.bloque(true); if (s !== this.sesion) return; if (!b) return toast('Ahora mismo no sé qué ponerte. Prueba dentro de un rato');
     // para empezar pronto, la primera tanda es corta: mientras saluda, el servidor ya la está mezclando
-    const saluda = pedido ? b.texto : this.saludo(b), cola = b.songs, habla = this.conVoz ? this.clip(saluda, 16000).catch(() => null) : null, lista = (async () => { await Promise.race([habla, sleep(5000)]); return s === this.sesion && this.encarga(b, null, 3); })(); b.hecha = lista; this.ultimo = b; let voz = null;   // primero la voz, que es lo que se espera
+    const saluda = pedido ? b.texto : this.saludo(b), cola = b.songs, habla = this.conVoz ? this.clip(saluda, 14000).catch(() => null) : null, lista = (async () => { await Promise.race([habla, sleep(5000)]); return s === this.sesion && this.encarga(b, null, 3); })(); b.hecha = lista; this.ultimo = b; let voz = null;   // primero la voz, que es lo que se espera
     if (habla) voz = await habla; else if (this.mezcla) await Promise.race([lista, sleep(6000)]); if (s !== this.sesion) return;
     if (voz) cola.unshift(voz); else cola[0].dice = saluda; delete cola[voz ? 1 : 0].dj;
     play(cola, 0, 'Modo DJ', 'dj'); this.coloca(b); P.ir = { page: 'home' }; openNow(true); this.pinta(); this.sigue();
@@ -33,7 +33,7 @@ const DJ = {
   tanda(q) { const x = q && this.on && !P.jam && this.tandas.get(q.key); return x && !x.set.malo ? x : null; },
   /** «antes» es la tanda anterior: la nueva empieza con su última canción, para que entre una y otra también haya transición */
   async encarga(b, texto, cuantas = 5, antes = null) {
-    let une = null; if (antes && surco.sabe('djpuente')) { await antes.hecha?.catch(() => {}); const m = antes.set?.marcas, u = m && m[m.length - 1], q = u && P.queue.find(x => x.key === u.k); if (u && m.length > 1) une = { q, en: u.off + u.limpio - u.t }; }
+    let une = null; if (antes && surco.sabe('djpuente')) { await antes.hecha?.catch(() => {}); const m = antes.set?.marcas, u = m && m[m.length - 1], q = u && P.queue.find(x => x.key === u.k); if (u && q && m.length > 1) une = { q, en: u.off + u.limpio - u.t }; }
     const ok = await this.encargo(b, texto, cuantas, une); return ok || !une ? ok : this.encargo(b, texto, cuantas, null);
   },
   async encargo(b, texto, cuantas, une) {
@@ -45,7 +45,7 @@ const DJ = {
       if (s !== this.sesion || !r.marcas) return false; const set = { id: r.id, url: surco.djUrl(r.id), marcas: r.marcas };
       for (const q of qs) if (r.videos?.[q.key] && !q.video) apuntaVideo(q, r.videos[q.key]); if (r.habla) { const q = qs.find(x => x.key === r.marcas[une ? 1 : 0].k); if (q) q.djOk = { habla: r.habla, desde: r.desde }; }
       b.set = set; r.marcas.forEach((m, i) => (une && !i ? this.puentes : this.tandas).set(m.k, { set, i })); this.coloca(b); return true;
-    } catch (e) { console.error('DJ, mezcla:', e.message); return false; }
+    } catch (e) { console.error('DJ, mezcla:', e.message, String(e.stack).split('\n').slice(1, 4).join(' ')); return false; }
   },
   /** La cola, con las que ha elegido y en el orden en que las ha mezclado (lo que ya ha sonado no se toca) */
   coloca(b) {
@@ -82,7 +82,7 @@ const DJ = {
   pinta() { raiz.classList.toggle('enDJ', this.on); if (this.on) { const b = this.bloques.get(P.cur?.bl); $('#nowFrom').textContent = b ? 'Modo DJ: ' + b.titulo.charAt(0).toLowerCase() + b.titulo.slice(1) : 'Modo DJ'; } },
   /** Lo que está diciendo, escrito como la letra: se enciende palabra a palabra según lo dice */
   subtitula() {
-    const q = P.cur, t = q && (q.voz?.texto || q.dice || (q.djOk && q.dj)), hasta = q && (q.voz ? 1e9 : q.djOk ? q.djOk.habla + 0.6 : q.dice ? 9 : 0), si = !!t && this.on && P.puesta === q.key && audio.currentTime < hasta, n = $('#now'), c = $('#djDice');
+    const q = P.cur, dicho = q && q.djOk && (P.modo === 'DJ' || P.tramo), t = q && (q.voz?.texto || (dicho ? q.dj : !surco.ls.get('djvoz', true) && q.dice)), hasta = q && (q.voz ? 1e9 : dicho ? q.djOk.habla + 0.6 : q.dice ? 9 : 0), si = !!t && this.on && P.puesta === q.key && audio.currentTime < hasta, n = $('#now'), c = $('#djDice');
     if (n.classList.contains('habla') !== si) n.classList.toggle('habla', si); if (!si) return;
     if (c._t !== t) { c._t = t; c.innerHTML = limpiaDJ(t).split(' ').map(w => `<span>${esc(w)}</span>`).join(' '); c.scrollTop = 0; c._n = -1; this.pesos(c); this.paginas(c); }
     // sin voz se enseña entero, sin prisas; con voz, al ritmo al que habla (las comas y los puntos son pausas)
@@ -194,7 +194,7 @@ const DJ = {
   saludo(b) {
     const y = surco.yo()?.nombre || '', d = new Date(), h = d.getHours(), dia = d.getDate() + '/' + (d.getMonth() + 1), fiesta = { '24/12': 'Es Nochebuena, así que hoy se cena con buena música.', '25/12': 'Feliz Navidad, por cierto.', '31/12': 'Última sesión del año, hay que cerrarlo bien.', '1/1': 'Feliz año. Empezamos con buen pie.', '5/1': 'Noche de Reyes. Espero que te hayas portado bien.', '6/1': 'Feliz día de Reyes.', '14/2': 'San Valentín. No digo nada.', '31/10': 'Noche de Halloween, pero no te voy a asustar.' }[dia], hola = `${saludo(h)}${y ? ', ' + y : ''}.`, vez = surco.ls.get('djveces', 0); surco.ls.set('djveces', vez + 1);
     const p = b.songs[0], c = `«${this.di(p)}», de «${Lyrics.cleanArtist(p.artist) || p.artist}»`;
-    if (!vez) return `${hola} Soy tu DJ. Voy mezclando lo que más pones, lo que tienes olvidado y algo que no conozcas. Si no te cuadra, dale a otro rollo, y si quieres algo concreto, pídemelo. Empezamos con ${c}.`;
+    if (!vez) return `${hola} Soy tu DJ. Si algo no te cuadra, dale a otro rollo. Empezamos con ${c}.`;
     const v = [`Otra vez por aquí. Me gusta.`, `¿Qué tal va el ${['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'][d.getDay()]}?`, 'Ponte cómodo, que de la música me encargo yo.', 'A ver qué te tengo preparado hoy.', 'Vamos a ello.'][Math.floor(Math.random() * 5)];
     return `${hola} ${fiesta || v} Abro con ${c}.`;
   },

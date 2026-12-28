@@ -84,7 +84,7 @@ document.addEventListener('error', e => { const u = e.target.tagName === 'IMG' &
 // ============================================================ Deezer
 /** Deezer deja unas 50 preguntas cada 5 segundos: si dice que son demasiadas, se espera y se repite */
 const dz = async (path, n = 0) => { const r = await surco.json('https://api.deezer.com/' + path); if (r?.error?.code === 4 && n < 4) { await sleep(1500 + n * 1500); return dz(path, n + 1); } return r; };
-const dzSong = o => ({ song: o.title_short || o.title, artist: o.artist?.name || '', artistId: o.artist?.id, cover: o.album?.cover_medium || o.album?.cover || null, secs: o.duration || 0, rank: o.rank || 0, album: o.album?.title, albumId: o.album?.id });
+const dzSong = o => ({ song: o.title_short || o.title, artist: o.artist?.name || '', artistId: o.artist?.id, cover: o.album?.cover_medium || o.album?.cover || null, secs: o.duration || 0, rank: o.rank || 0, dz: o.id, album: o.album?.title, albumId: o.album?.id });
 
 const Similar = {
   ids: new Map(),
@@ -191,6 +191,21 @@ setInterval(() => {
   if (p.quieta > 1.1 && !p.n && Copia.key === p.key) { p.n = 1; Copia.rescata(false); } else if (p.quieta > 5 && p.n < 4) { p.n++; p.quieta = 0; Copia.rescata(true); }
 }, 300);
 const claveDe = q => norm(q.artist) + '|' + norm(q.song);
+/** Todos los artistas de cada canción. Deezer solo los dice preguntando una a una: se miran las que se ven y se quedan apuntadas */
+const Autores = {
+  va: 0, cola: [], vistas: new Set(),
+  mira(ss) { if (!navigator.onLine) return; for (const s of ss) { if (!s || !s.artist || !s.song || s.voz || /,/.test(s.artist)) continue; const k = claveDe(s); if (k in ARTS || this.vistas.has(k)) continue; this.vistas.add(k); this.cola.push([k, s]); } while (this.va < 3 && this.cola.length) this.una(); },
+  async una() {
+    const [k, s] = this.cola.pop(); this.va++;
+    try {
+      let id = s.dz; if (!id) { const t = Lyrics.cleanTitle(s.song) || s.song, a = Lyrics.cleanArtist(s.artist) || s.artist, d = await dz('search?limit=8&q=' + encodeURIComponent(a + ' ' + t)); if (!d?.data) throw 0; id = d.data.find(x => norm(x.title_short || x.title) === norm(t) && norm(x.artist?.name) === norm(a))?.id || d.data.find(x => Lyrics.same(x.title_short || x.title, t) && Lyrics.same(x.artist?.name, a))?.id; }
+      let v = 0; if (id) { const x = await dz('track/' + id); if (!x?.contributors) throw 0; const n = [...new Set(x.contributors.map(c => c.name))].filter(y => norm(y) !== norm(s.artist)); if (n.length) v = [s.artist, ...n.slice(0, 7)].join(', '); }
+      ARTS[k] = v; clearTimeout(this.g); this.g = setTimeout(() => { const l = Object.keys(ARTS); for (const x of l.slice(0, Math.max(0, l.length - 4000))) delete ARTS[x]; surco.ls.set('arts', ARTS); }, 2000);
+      if (v) { for (const f of $$('.tr[data-i]')) { const d = filaDe(f), y = d && (d.r.s || d.r.it); if (y && claveDe(y) === k) f.outerHTML = fila(d.r, d.i, d.ctx); } const c = $('[data-topso] [data-k]'); if (c && c.dataset.k === k) c.textContent = 'Canción de ' + v; if (P.cur && claveDe(P.cur) === k) updateNow(); }
+    } catch { this.vistas.delete(k); }
+    this.va--; if (this.cola.length) setTimeout(() => this.mira([]), 60);
+  },
+};
 const VID = surco.ls.get('vids', {});   // canción → vídeo ya encontrado
 /** Desde el servidor 1.8 se comprueba que cada vídeo sea la versión normal; los apuntados antes se repasan una vez */
 function sabeVer() { if (!surco.sabe('versiones')) return false; if (!sabeVer.ya) { sabeVer.ya = 1; if (surco.ls.get('vidsV', 0) < 2) { for (const k in VID) delete VID[k]; surco.ls.set('vids', {}); surco.ls.set('vidsV', 2); } } return true; }
@@ -260,7 +275,8 @@ function calientaVista() {
   clearTimeout(Cal.t);
   Cal.t = setTimeout(() => {
     const v = $('#view'), h = v.getBoundingClientRect(); if (!$('#now').classList.contains('off')) return;
-    calienta($$('.tr[data-i], [data-it]', v).filter(e => { const b = e.getBoundingClientRect(); return b.bottom > h.top && b.top < h.bottom && b.left < h.right; }).map(qDeFila));
+    const ven = $$('.tr[data-i], [data-it]', v).filter(e => { const b = e.getBoundingClientRect(); return b.bottom > h.top && b.top < h.bottom && b.left < h.right; });
+    Autores.mira(ven.map(e => { const d = e.dataset.it ? null : filaDe(e); return d ? d.r.s || d.r.it : BY.get(e.dataset.it); }).concat($('[data-topso]') ? [elMejor.cancion] : [])); calienta(ven.map(qDeFila));
   }, 500);
 }
 // al poner el dedo (antes de que levantes) ya se va pidiendo
@@ -333,13 +349,13 @@ function entraTramo() {
 }
 /** Mientras tarda se dice qué está pasando; y si no arranca, no se queda dando vueltas para siempre */
 function vigila(key) {
-  clearInterval(vigila.t); const t0 = Date.now(), a = audio.currentTime;
+  clearInterval(vigila.t); vigila.dicho = false; const t0 = Date.now(), a = audio.currentTime;
   vigila.t = setInterval(async () => {
     if (P.loadingKey !== key || !cargando || audio.currentTime > a + 0.3) { clearInterval(vigila.t); return nota(''); }
     const s = (Date.now() - t0) / 1000;
-    if (s > 1.6) nota(!surco.local && !surco.enLinea() ? 'Conectando con el servidor…' : P.puesta === key ? 'Cargando…' : 'Buscando el audio…');
+    if (s > 1.6 && s < 32) nota(!surco.local && !surco.enLinea() ? 'Conectando con el servidor…' : P.puesta === key ? 'Cargando…' : 'Buscando el audio…');
     if (s > 9 && P.modo === 'Al vuelo' && P.puesta === key && P.cur.video && audio.currentTime < 0.3) { P.modo = 'Del servidor'; audio.src = surco.audioUrl(P.cur.video); audio.play().catch(() => {}); }
-    if (s > 32) { clearInterval(vigila.t); if (!await surco.vive()) return sinServidor(); if (P.loadingKey !== key || !cargando) return; toast(`«${P.cur.song}» no arranca. Paso a la siguiente`); siguienteTrasFallo(); }
+    if (s > 32 && !vigila.dicho) { vigila.dicho = true; nota('Probando otra versión…'); } if (s > 75) { clearInterval(vigila.t); if (!await surco.vive()) return sinServidor(); if (P.loadingKey !== key || !cargando) return; toast(`«${P.cur.song}» no arranca. Paso a la siguiente`); siguienteTrasFallo(); }
   }, 400);
 }
 /** Lo que pasa ahora mismo con la canción, a la vista en el reproductor y en la miniatura */
@@ -483,7 +499,7 @@ const artistas1 = a => String(a || '').split(/\s*(?:,|&| x | feat\.? | ft\.? )\s
 function updateNow() {
   const q = P.cur;
   raiz.classList.toggle('sonando', !!q); if (!q) return;
-  const { t: ti, a: ar } = partes(q);
+  Autores.mira([q]); const { t: ti, a: ar } = partes(q);
   $('#np').innerHTML = `<span class="anillo" id="anillo">${disquito(q.cover, q.song, true)}</span><span><b class="una">${esc(ti)}</b><small class="una">${esc(P.nota || ar || 'Desconocido')}</small></span>`;
   pintaFav(); Ahora.disco(q);
   const key = q.key; (q.voz ? Promise.resolve(null) : tinteDe(q.cover, q.song)).then(t => { if (q.voz && P.cur?.key === key) { P.tinte = null; tine($('#now'), null); tine($('#mini'), null); } if (!P.cur || P.cur.key !== key || !t) return; P.tinte = t; tine($('#now'), t); tine($('#mini'), t); if (hojaOn) tine(hojaOn, tinteAqui()); pintaTinte(); });
@@ -714,7 +730,7 @@ function songMenu(e, r, ctx = {}) {
     { label: 'Enviar a un amigo', icon: 'avion', run: () => mandaCancion({ ...s, video: it?.video || s.video }) },
     '-',
     ctx.extra,
-    { label: 'Ver el artista', icon: 'persona', run: () => { cierraTodo(); router.go('artistName', artistas1(s.artist)[0] || s.artist); } },
+    { label: 'Ver el artista', icon: 'persona', run: () => { const l = artistas1(partes(s).a), va = n => { cierraTodo(); router.go('artistName', n); }; if (l.length > 1) setTimeout(() => menu(null, l.map(n => ({ label: n, icon: 'persona', run: () => va(n) })), 'Ver el artista'), 260); else va(l[0] || s.artist); } },
     { label: 'Ver el disco', icon: 'disco', run: () => verDisco(s) },
     surco.sabe('versiones') && { label: 'No es esta versión', nota: 'Elige otra de YouTube', icon: 'search', run: () => eligeVersion(q()) },
     it && it.cloud && { label: 'Descargar', nota: 'Para oírla sin internet', icon: 'down', run: () => downloadCloud(it) },
@@ -864,7 +880,7 @@ async function elMejor(q, nq, songs, artists, albums) {
   c.sort((x, y) => y.n - x.n); let g = c[0] || null;
   // mientras escribes, lo de arriba no va saltando: solo cambia si lo nuevo gana con claridad
   const an = elMejor.antes; if (g && an && nq !== an.q && nq.startsWith(an.q)) { const y = c.find(x => x.k === an.k); if (y && g.n - y.n < 0.08) g = y; }
-  elMejor.antes = g && { q: nq, k: g.k }; const p = new Map(c.map(x => [x.x, x.n])); return { g, p };
+  elMejor.cancion = g?.t === 'so' ? g.x : null; elMejor.antes = g && { q: nq, k: g.k }; const p = new Map(c.map(x => [x.x, x.n])); return { g, p };
 }
 Pages.searchQ = async (q, token) => {
   if ($('#q').value.trim() !== q) $('#q').value = q; $('#qx').classList.toggle('hidden', !q);
@@ -886,7 +902,7 @@ Pages.searchQ = async (q, token) => {
     else {
       const x = top?.x; if (x) h += top.t === 'ar' ? `<button class="fila red mejor" data-ar="${esc(x.name)}">${cover(x.picture_medium, x.name)}<span class="txt"><b class="rotulo">${esc(x.name)}</b><small>Artista, ${gente(x.nb_fan || 0)} fans</small></span>${ic('right')}</button>`
         : top.t === 'al' ? `<button class="fila mejor" data-al="${x.id}">${cover(x.cover_medium, x.title)}<span class="txt"><b class="rotulo">${esc(sinCola(x.title))}</b><small>${x.record_type === 'single' ? 'Sencillo' : 'Disco'} de ${esc(x.artist?.name || '')}</small></span>${ic('right')}</button>`
-        : `<button class="fila mejor" data-topso="1">${cover(x.cover, x.song)}<span class="txt"><b class="rotulo">${esc(x.song)}</b><small>Canción de ${esc(x.artist)}</small></span>${ic('play')}</button>`;
+        : `<button class="fila mejor" data-topso="1">${cover(x.cover, x.song)}<span class="txt"><b class="rotulo">${esc(x.song)}</b><small data-k="${esc(claveDe(x))}">Canción de ${esc(partes(x).a)}</small></span>${ic('play')}</button>`;
       h += mio(2, true); const ya = new Set(mios.slice(0, 2).map(i => norm(i.song))), rows = songs.filter(s => s !== (top?.t === 'so' && top.x) && !ya.has(norm(s.song)) && !(mios.length && mia(s))).slice(0, 6).map(s => ({ s })), so = !rows.length ? '' : bloque(mios.length ? 'Más canciones' : 'Canciones', trackTable(rows, { play: i => playRadio(rows[i].s) }).html, songs.length > 6 ? { b: '<button data-ver="1">Ver todas</button>' } : {});
       const di = !discos.length ? '' : bloque(top?.t === 'al' ? 'Más discos' : 'Discos', tira(discos.slice(0, 10).map(a => fichaAlbum(a, a.artist?.name || '')).join('')), { b: '<button data-ver="2">Ver todos</button>' });
       h += top?.t === 'al' ? di + so : so + di;

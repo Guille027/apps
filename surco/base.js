@@ -58,9 +58,10 @@ const sobre = (nombre, url, cls = '') => `<span class="cv sobre ${cls}" style="-
 const portadaDe = l => l.ids.slice(0, 40).map(i => BY.get(i)?.cover).find(Boolean);
 /** «Canción (feat. Fulano)»: el título, limpio, y los invitados, con el artista */
 const FEAT = /\s*[([]\s*(?:feat\.?|ft\.?|featuring|with|con)\s+([^)\]]+)[)\]]|\s+(?:feat\.?|ft\.?|featuring)\s+(.+)$/i, BANDA = /\s*[([]\s*(?:music\s+)?(?:from|de la película|original (?:motion|score|sound))\b[^)\]]*[)\]]\s*$/i, REMASTER = /\s*[-–([]\s*(?:\d{4}\s+)?(?:digital\s+)?remaster(?:ed|izad[oa])?(?:\s+\d{4})?(?:\s+version)?\s*[)\]]?\s*$/i;
+const ARTS = surco.ls.get('arts', {});   // canción → todos sus artistas (0 = solo uno)
 function partes(s) {
-  let t = s.song || '', a = s.artist || ''; const m = FEAT.exec(t);
-  if (m) { const f = (m[1] || m[2]).trim(); t = t.replace(m[0], ' ').replace(/\s+/g, ' ').trim() || t; if (!norm(a).includes(norm(f))) a = a ? `${a}, ${f}` : f; }
+  let t = s.song || '', a = s.artist || ''; const todos = ARTS[norm(a) + '|' + norm(t)]; if (todos) a = todos; const m = FEAT.exec(t);
+  if (m) { const f = (m[1] || m[2]).trim(); t = t.replace(m[0], ' ').replace(/\s+/g, ' ').trim() || t; if (!todos && !norm(a).includes(norm(f))) a = a ? `${a}, ${f}` : f; }
   t = t.replace(BANDA, '') || t; return { t: t.replace(REMASTER, '') || t, a };
 }
 const deArte = c => { const m = /^arte:(\d+)\.(\d+)$/.exec(c || ''); return m ? { fig: +m[1], pal: +m[2] } : null; };

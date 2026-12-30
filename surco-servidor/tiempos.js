@@ -11,4 +11,6 @@ function mata(p) {
   if (process.platform !== 'win32' || !p.pid) return p.kill('SIGKILL');
   spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on('error', () => p.kill());
 }
-module.exports = { plazo, mata };
+/** En un móvil todo va más justo: menos memoria, menos cosas a la vez y con pausas */
+const MOVIL = process.platform === 'android' || !!process.env.SURCO_MOVIL;
+module.exports = { MOVIL, plazo, mata };

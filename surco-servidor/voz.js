@@ -2,7 +2,7 @@
 //  - la buena, Supertonic 3 (diez voces, 44,1 kHz), con el motor propio de cada sistema: ordenadores con Windows, Linux o Mac.
 //  - la de antes, Piper (WebAssembly), donde no hay motor propio (Android con Termux) o mientras se baja la buena.
 // La primera vez hay que bajar el motor y la voz (unos 85 MB); solo se hace si lo pide el administrador desde la app.
-const { plazo } = require('./tiempos');
+const { plazo, MOVIL } = require('./tiempos');
 const fs = require('fs'), path = require('path'), zlib = require('zlib'), crypto = require('crypto');
 const { Worker, isMainThread, parentPort, workerData } = require('worker_threads'), { fork } = require('child_process');
 
@@ -114,7 +114,7 @@ function crea(DIR) {
   /** Texto → { wav, secs }. El motor se queda en memoria unos minutos por si viene otra frase, y luego se quita */
   const habla = (texto, quien) => dice(texto, quien).catch(e => { if (!e.lenta) throw e; return dice(texto, quien); });   // si se atasca, se abre otra vez y se repite
   function dice(texto, quien = 1) {
-    if (!hay()) return Promise.reject(new Error('sin voz')); abre(); clearTimeout(ocio); ocio = setTimeout(() => cierra(), 15 * 60000); ocio.unref();
+    if (!hay()) return Promise.reject(new Error('sin voz')); abre(); clearTimeout(ocio); ocio = setTimeout(() => cierra(), MOVIL ? 60000 : 15 * 60000); ocio.unref();
     return new Promise((s, x) => { const k = ++n, h = hilo, t = plazo(90000, () => { espera.delete(k); if (hilo === h) cierra(true); x(Object.assign(new Error('la voz tarda demasiado'), { lenta: true })); }); espera.set(k, { otra: t.otra, s: v => { t.para(); s(v); }, x: e => { t.para(); x(e); } }); hilo.send({ n: k, texto: conBuena ? natural(texto) : pronuncia(texto), quien: conBuena ? quien : quien >= 5 ? 0 : 1 }); });
   }
   return { hay, instala, habla, cierra, buena, puede: !!SIS, estado: () => ({ buena: buena(), voz: hay() ? 'lista' : E.bajando ? 'bajando' : 'falta', p: +E.p.toFixed(2), fallo: E.fallo }) };

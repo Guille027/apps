@@ -33,6 +33,7 @@ $('#npPrev').onclick = () => $('#bPrev').click(); $('#npNext').onclick = () => $
 $('#mPlay').onclick = $('#npPlay').onclick = $('#bPlay').onclick = () => { toque(); toggle(); };
 $('#mNext').onclick = $('#bNext').onclick = () => { toque(); next(false); };
 $('#bPrev').onclick = () => { toque(); prev(); };
+$('#npNo').onclick = () => { const q = P.cur; if (q && !q.voz) diNoGusta(q); };
 $('#npFav').onclick = () => P.cur && !P.cur.voz && alternaFav(P.cur);
 $('#npVer').onclick = () => { if (!Now.doc?.lines?.length) return toast('Esta canción no tiene letra'); toque(); Postal.verso(Math.max(0, Now.cur)); };
 $('#npAdd').onclick = () => { const q = P.cur; if (!q || q.voz) return; toque(); const it = q.id ? BY.get(q.id) : mia(q); it ? enListas(it) : saveSong(q); };

@@ -1,8 +1,8 @@
 // Surco web — páginas: Inicio, Buscar, Biblioteca, listas, el panel del perfil, estadísticas y ajustes.
 'use strict';
 const DIA = 864e5;
-const plays = it => LIB.plays[it.id] || 0;
-const ultima = it => LIB.recentT[it.id] || 0;
+const plays = it => it.oida ? it.n : LIB.plays[it.id] || 0;
+const ultima = it => it.oida ? it.t : LIB.recentT[it.id] || 0;
 const orden = (a, f) => [...a].sort((x, y) => f(y) - f(x));
 const cEscuchas = l => l.ids.reduce((s, i) => s + (LIB.plays[i] || 0), 0);
 const cUltima = l => l.ids.reduce((s, i) => Math.max(s, LIB.recentT[i] || 0), 0);
@@ -26,7 +26,7 @@ function avisa(id, txt, page) { const l = avisos(); if (l.some(a => a.id === id)
 surco.on('dl:fallo', t => avisa('dl' + t, `No se pudo descargar «${t}»`, 'downloads'));
 
 /** Lo que el DJ tiene hoy entre manos: dos de tus artistas, distintos cada día */
-function djHoy() { const a = barajar(artistas().filter(x => x.n && x.n.length < 15).slice(0, 14), dado('djhoy')).slice(0, 2).map(x => esc(x.n)); return a.length > 1 ? `Hoy mezcla ${a[0]} con ${a[1]}` : 'Una voz presenta tus canciones'; }
+function djHoy() { const a = barajar(artistas(true).filter(x => x.n && x.n.length < 15).slice(0, 14), dado('djhoy')).slice(0, 2).map(x => esc(x.n)); return a.length > 1 ? `Hoy mezcla ${a[0]} con ${a[1]}` : 'Una voz presenta tus canciones'; }
 function abreLado() {
   const y = surco.yo(), otras = surco.otras(), op = (i, t, p, x = '') => `<button class="op" data-ir="${p}">${ic(i)}<span class="txt">${t}</span>${x}</button>`;
   $('#lado').innerHTML = `<button class="quien" data-ir="perfil">${avatar('xl')}<span><b class="rotulo">${esc(y ? y.nombre : 'Sin cuenta')}</b><small>Ver perfil</small></span></button>
@@ -78,12 +78,13 @@ const fichaDisco = r => `<button class="ficha" data-al="${r.albumId}">${cover(r.
 /** Interruptor de varias posiciones */
 const seg = (k, ops, a) => `<div class="seg">${ops.map((t, i) => `<button data-${k}="${i}" class="${i === a ? 'on' : ''}" aria-pressed="${i === a}">${t}</button>`).join('')}</div>`;
 /** Tus artistas, por lo que los escuchas */
-function artistas() {
-  const c = LIB.items.filter(i => i.cover).length; if (artistas.lib === LIB && artistas.c === c) return artistas.v;
+function artistas(todo) {
+  const G = todo ? artistas.g = artistas.g || {} : artistas, I = todo ? gusto() : LIB.items;
+  const c = I.filter(i => i.cover).length + '/' + (todo ? Oidas.ver : 0); if (G.lib === LIB && G.i === I && G.c === c) return G.v;
   const m = new Map();
-  for (const it of LIB.items) { const n = Lyrics.cleanArtist(it.artist), k = norm(n); if (k.length < 2) continue; const e = m.get(k) || { n, k, its: [], p: 0, pic: null }; e.its.push(it); e.p += plays(it); if (!e.pic && it.cover && !esYt(it.cover)) e.pic = it.cover; m.set(k, e); }
-  artistas.lib = LIB; artistas.c = c; artistas.v = [...m.values()].sort((a, b) => b.p * 3 + b.its.length - a.p * 3 - a.its.length);
-  for (const a of artistas.v) Object.defineProperty(a, 'cara', { get() { return CARAS[a.k] || a.pic; } }); return artistas.v;
+  for (const it of I) { const n = Lyrics.cleanArtist(it.artist), k = norm(n); if (k.length < 2) continue; const e = m.get(k) || { n, k, its: [], p: 0, pic: null }; e.its.push(it); e.p += plays(it); if (!e.pic && it.cover && !esYt(it.cover)) e.pic = it.cover; m.set(k, e); }
+  G.lib = LIB; G.i = I; G.c = c; G.v = [...m.values()].sort((a, b) => b.p * 3 + b.its.length - a.p * 3 - a.its.length);
+  for (const a of G.v) Object.defineProperty(a, 'cara', { get() { return CARAS[a.k] || a.pic; } }); return G.v;
 }
 // ---------- la estantería: cada lista o disco, un lomo. Al tocarlo sale de la fila y enseña la portada
 const ABIERTO = {}, EST = {};
@@ -151,7 +152,7 @@ function bindCards(v) {
 const saludo = h => h < 6 ? 'Buenas noches' : h < 13 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
 Pages.home = () => {
   const h = new Date().getHours(), cab = `<div class="barra">${boton()}<h1>${saludo(h)}</h1>${campana()}</div>`;
-  if (!LIB.items.length) return { html: cab + vacio('empieza', 'Pon el primer disco', surco.local || surco.srv().hay ? 'Busca una canción y guárdala, o tráete lo que ya escuchas en Spotify.' : 'Trae las canciones que tengas en el iPhone o tus listas de otro Surco.', `<button class="bt pri" data-go="${surco.local || surco.srv().hay ? 'search' : 'library'}" ${surco.srv().hay ? '' : 'id="eFiles"'}>${surco.srv().hay ? 'Buscar música' : 'Añadir archivos'}</button><button class="bt sec" data-go="spotifyTodo">Traer de Spotify</button><button class="lnk" id="eImp">Importar datos de otro Surco</button>`),
+  if (!gusto().length) return { html: cab + vacio('empieza', 'Pon el primer disco', surco.local || surco.srv().hay ? 'Busca una canción y guárdala, o tráete lo que ya escuchas en Spotify.' : 'Trae las canciones que tengas en el iPhone o tus listas de otro Surco.', `<button class="bt pri" data-go="${surco.local || surco.srv().hay ? 'search' : 'library'}" ${surco.srv().hay ? '' : 'id="eFiles"'}>${surco.srv().hay ? 'Buscar música' : 'Añadir archivos'}</button><button class="bt sec" data-go="spotifyTodo">Traer de Spotify</button><button class="lnk" id="eImp">Importar datos de otro Surco</button>`),
     bind: v => { bindCards(v); el('eImp', e => { e.stopPropagation(); eligeDatos(); }); el('eFiles', e => { e.stopPropagation(); eligeMusica(); }); } };
   const con = LIB.lists.filter(l => l.ids.length), porUso = orden(con, l => (P.source === 'list:' + l.name ? 9e15 : 0) + (cUltima(l) || l.c || 0)), mx = mixes(), ahora = Date.now();
   const fav = listOf('Favoritas'), amano = porUso.slice(0, 14); if (fav?.ids.length && !amano.includes(fav)) amano.splice(3, 0, fav);
@@ -161,15 +162,17 @@ Pages.home = () => {
   const vivos = Soc.amigos.filter(a => a.ult?.[0]).slice(0, 12); if (vivos.length) x += bloque('Tus amigos', tira(orden(vivos, a => (a.suena ? 1e15 : 0) + a.ult[0].t).map(vivo).join('') + hueco(), 'vivos'), { ir: 'amigos' });
   const fus = Juntos.fus.filter(f => f.canciones.length);
   const sem = Semanal.hay(), nov = novOrden(); if (mx.length || fus.length || sem || nov?.s.length) x += bloque(sem || nov?.s.length ? 'Hecho para ti' : 'Mixes de hoy', tira((sem ? Semanal.ficha() : '') + (nov?.s.length ? fichaRadar(nov.s) : '') + fus.map(fichaFusion).join('') + mx.map(m => { const p = Arte.PAL[arteMix(m).pal]; return `<button class="ficha" data-mix="${m.n}" aria-label="${esc(m.nom)}"><span class="papel" style="background:${p[0]};color:${p[1]}">${mixTile(m)}<b>${esc(m.quien)}</b></span><small class="dos">${esc(m.corto)}</small></button>`; }).join('')));
-  const pun = i => plays(i) * Math.pow(0.5, (ahora - ultima(i)) / (30 * DIA)), top = orden(LIB.items.filter(i => plays(i) >= 2), pun).slice(0, 5);
-  if (top.length > 2) { const rows = top.map(it => ({ it })); const n1 = partes(top[0]); x += bloque('Tus más escuchadas', `<div class="uno"><button class="uno1" id="hUno"><b class="cifra">1</b>${cover(hd(top[0].cover), top[0].song)}<span class="txt"><b class="rotulo">${esc(n1.t)}</b><small>${esc(n1.a)}</small></span></button><button class="ib" id="hUnoM" aria-label="Más opciones">${ic('more')}</button></div>` + trackTable(rows.slice(1), { puesto: true, desde: 2, play: i => play(top.map(qFromItem), i + 1, 'Tus más escuchadas') }).html, { ir: 'stats' }); }
+  const pun = i => plays(i) * Math.pow(0.5, (ahora - ultima(i)) / (30 * DIA)), top = orden(fondo().filter(i => plays(i) >= 2), pun).slice(0, 5), qi = r => qDe(deGusto(r));
+  if (top.length > 2) { const rows = top.map(deGusto); const n1 = partes(top[0]); x += bloque('Tus más escuchadas', `<div class="uno"><button class="uno1" id="hUno"><b class="cifra">1</b>${cover(hd(top[0].cover), top[0].song)}<span class="txt"><b class="rotulo">${esc(n1.t)}</b><small>${esc(n1.a)}</small></span></button><button class="ib" id="hUnoM" aria-label="Más opciones">${ic('more')}</button></div>` + trackTable(rows.slice(1), { puesto: true, desde: 2, play: i => play(top.map(qi), i + 1, 'Tus más escuchadas') }).html, LIB.items.length ? { ir: 'stats' } : {}); }
   const des = surco.ls.get('descubre', null); if (des?.items.length) x += bloque('Discos por descubrir', tira(des.items.slice(0, 10).map(fichaDisco).join(''), 'media'), { ir: 'descubrir' });
   const rec = sugiere(con, h); if (rec) x += `<section class="bl"><div class="banda tinte espejo" data-abre="${esc(rec.l.name)}" data-tlista="${esc(rec.l.name)}"><span class="conBoton">${conDisco(lcv(rec.l))}<button class="redondo peq" data-suena="${esc(rec.l.name)}" aria-label="Reproducir ${esc(rec.l.name)}">${ic('play')}</button></span><button class="txt"><small style="margin:0 0 6px">${rec.t}</small><b class="rotulo">${esc(rec.l.name)}</b><small>${esc(rec.s)}</small></button></div></section>`;
   const mias = porUso.filter(l => !l.album && l !== fav).slice(6, 16); if (mias.length > 2) x += bloque('Más de tus listas', tira(mias.map(fichaLista).join('')), { ir: 'library' });
   const olv = barajar(orden(LIB.items.filter(i => plays(i) >= 2 && ahora - ultima(i) > 21 * DIA), plays).slice(0, 15), dado('olv')).slice(0, 8); if (olv.length > 2) x += bloque('Hace tiempo que no suenan', tira(olv.map(fichaCancion).join(''), 'chica'));
-  const nue = orden(LIB.items, i => i.added).slice(0, 4), nr = nue.map(it => ({ it })); x += bloque('Recién añadidas', trackTable(nr, { play: i => play(orden(LIB.items, i => i.added).slice(0, 100).map(qFromItem), i, 'Recién añadidas') }).html, { ir: 'all' });
+  if (LIB.items.length < 12) { const oi = gusto().filter(i => i.oida && !top.includes(i)).slice(0, 6); if (oi.length) x += bloque('Lo último que has oído', trackTable(oi.map(deGusto), { play: i => play(oi.map(qi), i, 'Lo último que has oído') }).html); }
+  if (!LIB.items.length) x += '<div style="padding:4px 20px 28px"><button class="bt sec" data-go="spotifyTodo">Traer de Spotify</button></div>';
+  const nue = orden(LIB.items, i => i.added).slice(0, 4), nr = nue.map(it => ({ it })); if (nr.length) x += bloque('Recién añadidas', trackTable(nr, { play: i => play(orden(LIB.items, i => i.added).slice(0, 100).map(qFromItem), i, 'Recién añadidas') }).html, { ir: 'all' });
   setTimeout(async () => { await Semanal.haz(); await novedades().catch(() => {}); descubre(); }, 1500);   // de uno en uno: Deezer corta si se le pide mucho a la vez
-  return { html: x, bind: v => { bindCards(v); tineBandas(v); tineLomos(v); el('hUnoM', e => songMenu(e, { it: top[0] }, {})); el('hUno', () => { toque(); play(top.map(qFromItem), 0, 'Tus más escuchadas'); }); el('hDj', e => { e.stopPropagation(); DJ.empieza(); }); } };
+  return { html: x, bind: v => { bindCards(v); tineBandas(v); tineLomos(v); el('hUnoM', e => songMenu(e, deGusto(top[0]), {})); el('hUno', () => { toque(); play(top.map(qi), 0, 'Tus más escuchadas'); }); el('hDj', e => { e.stopPropagation(); DJ.empieza(); }); } };
 };
 /** Una lista para ahora mismo: la que sueles poner a esta hora o una que tienes olvidada */
 function sugiere(ls, h) {
@@ -186,26 +189,26 @@ function tineBandas(v) { for (const b of $$('[data-pal]', v)) Tinte.pon(b, tinte
 
 // ============================================================ Mixes de cada día: 15 tuyas + 15 nuevas parecidas
 function mixes() {
-  const hoy = new Date().toDateString();
-  if (mixes.k === hoy && mixes.n === LIB.items.length) return mixes.v;
+  const hoy = new Date().toDateString(), I = fondo(), solo = I !== LIB.items, cn = LIB.items.length + (solo ? '+' + Math.floor((I.length - LIB.items.length) / 6) : '');
+  if (mixes.k === hoy && mixes.n === cn) return mixes.v;
   const az = dado('mix'), usados = new Set(), out = [];
-  if (LIB.items.length >= 12) for (const a of artistas().slice(0, 14)) {
+  if (I.length >= 12) for (const a of artistas(solo).slice(0, 14)) {
     if (out.length >= 6) break; if (usados.has(a.k)) continue;
     const mios = new Set(a.its.map(i => i.id)), cerca = new Map();
     for (const l of LIB.lists) { const c = l.ids.filter(i => mios.has(i)).length; if (c) for (const i of l.ids) if (!mios.has(i)) cerca.set(i, (cerca.get(i) || 0) + c / l.ids.length); }
     const otras = [...cerca.entries()].sort((p, q) => q[1] - p[1]).slice(0, 50).map(e => BY.get(e[0])).filter(Boolean);
-    const its = barajar([...barajar(a.its, az).slice(0, 7), ...barajar(otras, az).slice(0, 8)], az); if (its.length < 6) continue;
+    const its = barajar([...barajar(a.its, az).slice(0, 7), ...barajar(otras, az).slice(0, 8)], az); if (its.length < (solo ? 3 : 6)) continue;
     const de = [...new Set([a.n, ...its.map(i => Lyrics.cleanArtist(i.artist)).filter(Boolean)])].slice(0, 4); de.slice(0, 2).forEach(n => usados.add(norm(n)));
-    out.push({ n: out.length, nom: 'Mix de ' + a.n, quien: a.n, de: 'Con ' + de.slice(1).join(', ').replace(/, ([^,]*)$/, ' y $1'), corto: 'Con ' + de.slice(1, 3).join(de.length > 3 ? ', ' : ' y ') + (de.length > 3 ? ' y más' : ''), its, sem: a.k + cadaDia('funda' + a.k) });
+    out.push({ n: out.length, nom: 'Mix de ' + a.n, quien: a.n, de: de.length < 2 ? 'Con artistas parecidos' : 'Con ' + de.slice(1).join(', ').replace(/, ([^,]*)$/, ' y $1'), corto: de.length < 2 ? 'Con artistas parecidos' : 'Con ' + de.slice(1, 3).join(de.length > 3 ? ', ' : ' y ') + (de.length > 3 ? ' y más' : ''), its, sem: a.k + cadaDia('funda' + a.k) });
   }
-  mixes.k = hoy; mixes.n = LIB.items.length; return mixes.v = out;
+  mixes.k = hoy; mixes.n = cn; return mixes.v = out;
 }
 const arteMix = m => ({ pal: (Arte.num('mixes' + new Date().toDateString()) + m.n * 5) % 12, fig: (Arte.num('f' + new Date().toDateString()) + m.n * 3) % 10 });
 const mixTile = m => `<span class="cv">${Arte.svg(m.sem, arteMix(m))}</span>`;
 async function nuevasMix(m) {
   const hoy = new Date().toDateString(); let g = surco.ls.get('mixnuevas', null) || {}; if (g.dia !== hoy) g = { dia: hoy, m: {} };
   if (g.m[m.n]) return g.m[m.n];
-  const tengo = new Set(LIB.items.map(i => norm(i.song))), mis = new Set(artistas().map(a => a.k)), az = dado('nm' + m.n), cnt = new Map();
+  const tengo = new Set(gusto().map(i => norm(i.song))), mis = new Set(artistas(true).map(a => a.k)), az = dado('nm' + m.n), cnt = new Map();
   for (const it of m.its) { const n = Lyrics.cleanArtist(it.artist); if (norm(n)) cnt.set(n, (cnt.get(n) || 0) + 1 + plays(it)); }
   const rel = [];
   for (const [n] of [...cnt].sort((a, b) => b[1] - a[1]).slice(0, 4)) { const id = await Similar.artistId(n, ''); if (id) for (const a of (await dz(`artist/${id}/related?limit=12`))?.data || []) if (!mis.has(norm(a.name)) && !rel.some(r => r.id === a.id)) rel.push(a); }
@@ -225,6 +228,8 @@ function hechaParaTi({ nom, src, l, p, art, dia, datos, espera }) {
 /** Pide varias cosas a la vez, de cuatro en cuatro; lo que falle queda en null */
 const cada = async (l, f, n = 4) => { const o = Array(l.length); let k = 0; await Promise.all(Array.from({ length: n }, async () => { while (k < l.length) { const i = k++; try { o[i] = await f(l[i], i); } catch { o[i] = null; } } })); return o; };
 // ============================================================ Descubrimiento semanal: treinta que no has oído, nuevas cada lunes
+/** Se hizo cuando casi no te conocía y ya hay bastante más de donde tirar: toca rehacerla sin esperar a la semana que viene */
+const crecio = g => g.n != null && g.n < 40 && gusto().length >= Math.max(g.n + 8, g.n * 1.5);
 const Semanal = {
   N: 30, va: null, NO: /\b(live|en vivo|en directo|directo|remix|rmx|mix|karaoke|instrumental|acoustic|acustic[oa]|demo|sped up|slowed|version|edit|cover|mash ?up|tribute|intro|interlude|skit)\b/,
   /** En directo, remezclada, acústica…: lo dice lo que va entre paréntesis o tras un guion */
@@ -234,17 +239,17 @@ const Semanal = {
   get g() { const g = surco.ls.get('semanal', null) || {}; return g.de === (surco.yo()?.id || '') ? g : {}; },
   /** Las de esta semana, o [] si aún no están */
   ya() { const g = this.g; return g.sem === this.id() ? g.s : []; },
-  hay() { return artistas().length >= 3 && (this.ya().length > 0 || navigator.onLine !== false); },
+  hay() { return artistas(true).length >= 3 && (this.ya().length > 0 || navigator.onLine !== false); },
   arte() { const p = Arte.num('semanal' + this.id()); return { pal: p % 12, fig: [0, 3, 7, 9, 1, 6][(p >>> 8) % 6] }; },
   tile() { return `<span class="cv">${Arte.svg('semanal' + this.id(), this.arte())}</span>`; },
   ficha() { const p = Arte.PAL[this.arte().pal], s = this.ya(); return `<button class="ficha" data-mix="semanal" aria-label="Descubrimiento semanal"><span class="papel" style="background:${p[0]};color:${p[1]}">${this.tile()}<b class="semT">Descubrimiento semanal</b></span><small class="dos">${s.length || 30} canciones que no has oído</small></button>`; },
   haz() { return this.va = this.va || this.busca().catch(() => []).finally(() => { this.va = null; }); },
   async busca() {
-    const g = this.g, sem = this.id(); if (g.sem === sem && g.s.length >= 10) return g.s; if (artistas().length < 3 || navigator.onLine === false) return [];
+    const g = this.g, sem = this.id(); if (g.sem === sem && g.s.length >= 10 && !crecio(g)) return g.s; if (artistas(true).length < 3 || navigator.onLine === false) return [];
     // la misma semana sale lo mismo en todos tus aparatos
     let x = Arte.num(sem + (surco.yo()?.id || '')); const az = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; };
-    const as = artistas(), mios = new Set(as.map(a => a.k)), hoy = this.lunes().getTime(), peso = a => a.its.reduce((s, i) => s + plays(i) * Math.pow(0.5, Math.max(0, hoy - ultima(i)) / (45 * DIA)), 0) * 3 + Math.sqrt(a.its.length);
-    const oidas = new Set([...LIB.items.map(Oidas.k), ...Oidas.v, ...(g.antes || []), ...(g.s || []).map(Oidas.k)]), titulos = new Set(LIB.items.map(i => norm(i.song)));
+    const as = artistas(true), mios = new Set(as.map(a => a.k)), hoy = this.lunes().getTime(), peso = a => a.its.reduce((s, i) => s + plays(i) * Math.pow(0.5, Math.max(0, hoy - ultima(i)) / (45 * DIA)), 0) * 3 + Math.sqrt(a.its.length);
+    const oidas = new Set([...gusto().map(Oidas.k), ...Oidas.v, ...(g.antes || []), ...(g.s || []).map(Oidas.k)]), titulos = new Set(gusto().map(i => norm(i.song)));
     // de quién se parte: ocho de los que más pones últimamente, distintos cada semana
     const sems = orden(as, peso).slice(0, 24).map((a, i) => [a, Math.pow(az(), 1 / (24 - i))]).sort((p, q) => q[1] - p[1]).slice(0, 8).map(p => p[0]);
     const ids = await cada(sems, a => Similar.artistId(a.n, a.its[0]?.song || '')), rel = await cada(ids, id => id ? dz(`artist/${id}/related?limit=20`) : null);
@@ -259,21 +264,21 @@ const Semanal = {
     deNuevos.forEach((l, i) => { const s = una(l.filter(s => norm(s.artist) === norm(nuevos[i].n)), 4); if (s) s.por = nuevos[i].por; if (out.length < this.N - suyas.length) mete(s); });
     suyas.forEach((s, i) => { if (s) { const n = out.length; mete(s); if (out.length > n) out.splice(Math.min(n, 4 + i * 5), 0, out.pop()); } });
     if (out.length < 10) return out;
-    surco.ls.set('semanal', { de: surco.yo()?.id || '', sem, s: out, antes: [...(g.antes || []), ...(g.s || []).map(Oidas.k)].slice(-300) });
+    surco.ls.set('semanal', { de: surco.yo()?.id || '', sem, n: gusto().length, s: out, antes: [...(g.antes || []), ...(g.s || []).map(Oidas.k)].slice(-300) });
     if (router.cur.page === 'home' || (router.cur.page === 'mix' && router.cur.arg === 'semanal')) router.render(true);
     return out;
   },
   pagina() {
     const l = this.ya(), dentro = () => router.cur.page === 'mix' && router.cur.arg === 'semanal';
-    if (!l.length) this.haz().then(o => { if (o.length < 10 && dentro()) { const e = $('#semE'); if (e) e.textContent = navigator.onLine === false ? 'Sin conexión. Prueba luego.' : 'Aún no te conozco lo suficiente. Guarda y escucha unas cuantas canciones y vuelve.'; } });
+    if (!l.length) this.haz().then(o => { if (o.length < 10 && dentro()) { const e = $('#semE'); if (e) e.textContent = navigator.onLine === false ? 'Sin conexión. Prueba luego.' : 'Aún no te conozco lo suficiente. Escucha canciones de unos cuantos artistas y vuelve.'; } });
     return hechaParaTi({ nom: 'Descubrimiento semanal', src: 'mix:semanal', l, p: Arte.PAL[this.arte().pal], art: this.tile(), dia: this.lunes(), datos: l.length ? `${l.length} canciones que no has oído, por lo que sueles poner. Cambia cada lunes.` : 'Cambia cada lunes.', espera: 'Buscando canciones para ti…' });
   },
 };
 Pages.mix = n => {
   if (n === 'semanal') return Semanal.pagina();
   const m = mixes()[n]; if (!m) return { html: vacio('mix', 'Este mix ya ha cambiado', 'Cada día salen mixes nuevos en Inicio.') };
-  const g = surco.ls.get('mixnuevas', null) || {}, nue = (g.dia === new Date().toDateString() && g.m[n]) || [], rows = [], its = m.its.map(i => BY.get(i.id)).filter(Boolean);
-  for (let i = 0; i < Math.max(its.length, nue.length); i++) { if (its[i]) rows.push({ it: its[i] }); if (nue[i]) { const ya = mia(nue[i]); rows.push(ya ? { it: ya } : { s: nue[i], nueva: true }); } }
+  const g = surco.ls.get('mixnuevas', null) || {}, nue = (g.dia === new Date().toDateString() && g.m[n]) || [], rows = [], its = m.its.map(i => i.oida ? mia(i) || i : BY.get(i.id)).filter(Boolean);
+  for (let i = 0; i < Math.max(its.length, nue.length); i++) { if (its[i]) rows.push(deGusto(its[i])); if (nue[i]) { const ya = mia(nue[i]); rows.push(ya ? { it: ya } : { s: nue[i], nueva: true }); } }
   const qs = () => rows.map(qDe), src = 'mix:' + n;
   if (!nue.length) nuevasMix(m).then(o => { if (o.length && router.cur.page === 'mix' && router.cur.arg === n) router.render(true); });
   const guarda = () => ask('Guardar como lista', m.nom, async x => { const l = await surco.listCreate(x); for (const r of rows) r.it ? await surco.listAdd(l, [r.it.id]) : surco.cloudAdd(r.s, l); await reload(); router.go('list', l); }, { si: 'Guardar' });
@@ -512,10 +517,10 @@ function recientesBusqueda() {
 const enViernes = () => { const d = new Date(); d.setDate(d.getDate() - (d.getDay() - 5 + 7) % 7); return d; }, iso = d => surco.dia(d).replace(/(....)(..)(..)/, '$1-$2-$3');
 /** El radar: lo que han sacado en las cuatro últimas semanas los artistas que escuchas, y algo de otros que se les parecen */
 async function novedades() {
-  const sem = iso(enViernes()), g = surco.ls.get('novedades', null); if ((g?.w === sem && g.v === 2) || novedades.va || !navigator.onLine || !LIB.items.length) return;
+  const sem = iso(enViernes()), g = surco.ls.get('novedades', null); if ((g?.w === sem && g.v === 2 && !crecio(g)) || novedades.va || !navigator.onLine || !gusto().length) return;
   novedades.va = true;
   try {
-    const d0 = enViernes(); d0.setDate(d0.getDate() - 27); const desde = iso(d0), hasta = iso(new Date()), as = artistas().slice(0, 40), mios = new Set(artistas().map(a => a.k)), vistos = new Set();
+    const d0 = enViernes(); d0.setDate(d0.getDate() - 27); const desde = iso(d0), hasta = iso(new Date()), as = artistas(true).slice(0, 40), mios = new Set(artistas(true).map(a => a.k)), vistos = new Set();
     const discos = async (id, n, nuevo) => ((await dz(`artist/${id}/albums?limit=100`))?.data || []).filter(a => a.release_date >= desde && a.release_date <= hasta && a.record_type !== 'compile' && !/\b(live|en vivo|en directo|remix|remixes|remixed|karaoke|instrumental|instrumentals|sped up|slowed)\b/.test(norm(a.title)) && !vistos.has(a.id) && vistos.add(a.id)).sort((x, y) => y.release_date.localeCompare(x.release_date)).slice(0, nuevo ? 1 : 3).map(a => ({ ...a, n, nuevo }));
     const ids = await cada(as, a => Similar.artistId(a.n, a.its[0]?.song || '')), suyos = (await cada(ids, (id, i) => id && ids.indexOf(id) === i ? discos(id, as[i].n) : [])).flatMap(x => x || []);
     const cand = new Map(); (await cada(ids.filter(Boolean).slice(0, 12), id => dz(`artist/${id}/related?limit=20`))).forEach(r => (r?.data || []).forEach((a, j) => { if (mios.has(norm(a.name)) || ids.includes(a.id)) return; const e = cand.get(a.id) || { id: a.id, n: a.name, v: 0 }; e.v += 1 - j / 20; cand.set(a.id, e); }));
@@ -525,20 +530,20 @@ async function novedades() {
     const saca = async a => { let ts = (await dz(`album/${a.id}/tracks?limit=50`))?.data || []; if (a.record_type === 'album') ts = orden(ts, t => t.rank || 0); return ts.filter(t => t.duration > 60 && !Semanal.rara(t.title)).map(t => { const s = { ...dzSong(t), cover: a.cover_medium || a.cover_big, album: a.title, albumId: a.id, sale: a.release_date }; s.artist = s.artist || a.n; if (a.nuevo) s.nuevo = 1; return s; }).filter(s => !mia(s)).slice(0, a.nuevo ? 1 : a.record_type === 'album' ? 3 : 1); };
     const ya = new Set(), junta = (l, max) => { const o = [], por = new Map(); for (const s of l) { const k = norm(partes(s).t) + '|' + norm(Lyrics.cleanArtist(s.artist)), n = por.get(norm(Lyrics.cleanArtist(s.artist))) || 0; if (o.length >= max || ya.has(k) || n >= 3) continue; ya.add(k); por.set(norm(Lyrics.cleanArtist(s.artist)), n + 1); o.push(s); } return o; };
     const de = junta((await cada(suyos.slice(0, 40), saca)).flatMap(x => x || []), 30), mas = junta((await cada(otros.slice(0, 30), saca)).flatMap(x => x || []), Math.max(6, 30 - de.length)), out = [...de.slice(0, 30 - Math.min(6, mas.length)), ...mas].slice(0, 30);
-    if (out.length) { surco.ls.set('novedades', { w: sem, v: 2, s: out }); if (g?.w !== sem) avisa('nov' + sem, 'Ya está tu Radar de novedades de esta semana', 'novedades'); if (router.cur.page === 'home' || router.cur.page === 'novedades') router.render(true); }
+    if (out.length) { surco.ls.set('novedades', { w: sem, v: 2, n: gusto().length, s: out }); if (g?.w !== sem) avisa('nov' + sem, 'Ya está tu Radar de novedades de esta semana', 'novedades'); if (router.cur.page === 'home' || router.cur.page === 'novedades') router.render(true); }
     return out;
   } finally { novedades.va = false; }
 }
 /** Primero lo de los artistas que más pones, sin juntar dos del mismo disco, y cada cuatro uno que no conoces */
 function novOrden() {
   const g = surco.ls.get('novedades', null); if (!g?.s.length) return g;
-  const p = new Map(artistas().map(a => [a.k, a.p])), v = new Map(), l = orden(g.s.filter(s => !s.nuevo), s => p.get(norm(Lyrics.cleanArtist(s.artist))) || 0).map(s => { const k = s.albumId || s.album, n = v.get(k) || 0; v.set(k, n + 1); return [n, s]; }).sort((a, b) => a[0] - b[0]).map(x => x[1]), otros = g.s.filter(s => s.nuevo);
+  const p = new Map(artistas(true).map(a => [a.k, a.p])), v = new Map(), l = orden(g.s.filter(s => !s.nuevo), s => p.get(norm(Lyrics.cleanArtist(s.artist))) || 0).map(s => { const k = s.albumId || s.album, n = v.get(k) || 0; v.set(k, n + 1); return [n, s]; }).sort((a, b) => a[0] - b[0]).map(x => x[1]), otros = g.s.filter(s => s.nuevo);
   g.s = []; while (l.length || otros.length) { g.s.push(...l.splice(0, l.length ? 3 : 0)); if (otros.length) g.s.push(otros.shift()); } return g;
 }
 const palViernes = () => Math.floor(enViernes() / (7 * DIA)) * 5 % 12, fundaViernes = al => `<span class="cv" style="background:${Arte.PAL[palViernes()][al ? 1 : 0]}">${Arte.fecha(enViernes(), palViernes(), al)}</span>`;
 function fichaRadar(l) { const p = Arte.PAL[palViernes()], n = [...new Set(l.map(s => s.artist))].slice(0, 2); return `<button class="ficha" data-go="novedades" aria-label="Radar de novedades"><span class="papel" style="background:${p[1]};color:${p[0]}">${fundaViernes(true)}<b>Radar de novedades</b></span><small class="dos">Lo nuevo de ${esc(n.map(nb).join(', '))} y más</small></button>`; }
 Pages.novedades = () => {
-  if (!LIB.items.length) return { html: vacio('novedades', 'Aún no sé qué te gusta', 'Guarda unas cuantas canciones y cada viernes tendrás aquí lo nuevo de tus artistas.', '<button class="bt pri" data-go="search">Buscar música</button>'), bind: bindCards };
+  if (!gusto().length) return { html: vacio('novedades', 'Aún no sé qué te gusta', 'Escucha unas cuantas canciones y cada viernes tendrás aquí lo nuevo de tus artistas.', '<button class="bt pri" data-go="search">Buscar música</button>'), bind: bindCards };
   const l = novOrden()?.s || [], di = t => { const e = $('#semE'); if (e && router.cur.page === 'novedades') e.textContent = t; };
   novedades().then(o => { if (o && !o.length) di('Tus artistas no han sacado nada estas semanas. El viernes vuelvo a mirar.'); else if (!l.length && !navigator.onLine) di('Sin conexión. Prueba luego.'); }, () => di('No he podido mirar ahora. Prueba luego.'));
   return hechaParaTi({ nom: 'Radar de novedades', src: 'novedades', l, p: Arte.PAL[palViernes()], art: fundaViernes(true), dia: enViernes(), datos: l.length ? 'Lo último de los artistas que escuchas y de otros parecidos. Cambia cada viernes.' : 'Cambia cada viernes.', espera: 'Mirando qué han sacado tus artistas. La primera vez tarda un poco.' });
@@ -553,9 +558,9 @@ async function parecidosA(sem, max) {
   return { artistas: l, items: out };
 }
 async function descubre(ya) {
-  const g = surco.ls.get('descubre', null); if ((!ya && g && Date.now() - g.t < DIA && g.items.length) || descubre.va || !navigator.onLine || !LIB.items.length) return;
+  const g = surco.ls.get('descubre', null); if ((!ya && g && Date.now() - g.t < DIA && g.items.length) || descubre.va || !navigator.onLine || !gusto().length) return;
   descubre.va = true;
-  try { const sem = []; for (const a of artistas().slice(0, 6)) { const id = await Similar.artistId(a.n, ''); if (id) sem.push({ id, name: a.n }); } const r = await parecidosA(sem, 16), i = r.items.filter(x => !x.tengo).map(({ v, ...x }) => x); if (i.length) { surco.ls.set('descubre', { t: Date.now(), items: i }); if (['home', 'descubrir'].includes(router.cur.page)) router.render(true); } } finally { descubre.va = false; }
+  try { const sem = []; for (const a of artistas(true).slice(0, 6)) { const id = await Similar.artistId(a.n, ''); if (id) sem.push({ id, name: a.n }); } const r = await parecidosA(sem, 16), i = r.items.filter(x => !x.tengo).map(({ v, ...x }) => x); if (i.length) { surco.ls.set('descubre', { t: Date.now(), items: i }); if (['home', 'descubrir'].includes(router.cur.page)) router.render(true); } } finally { descubre.va = false; }
 }
 Pages.descubrir = () => { descubre(); const g = surco.ls.get('descubre', null) || { items: [] }, por = new Map(); for (const i of g.items) por.set(i.because, [...(por.get(i.because) || []), i]);
   return { html: `<h1>Descubrir</h1><p class="nota" style="margin:10px 0 26px">Discos para empezar con artistas que aún no tienes.</p>${por.size ? [...por].map(([b, l]) => bloque('Si te gusta ' + esc(b), tira(l.map(fichaDisco).join(''), 'media'))).join('') : LIB.items.length ? huesos.fichas(3) + '<div style="height:34px"></div>' + huesos.fichas(3) : vacio('descubrir', 'Aún no sé qué te gusta', 'Guarda unas cuantas canciones y vuelve.')}`, der: `<button class="ib" id="dA" aria-label="Buscar otros">${ic('repeat')}</button>`, bind: v => { bindCards(v); el('dA', () => { toast('Buscando otros…'); descubre(true); }); } }; };

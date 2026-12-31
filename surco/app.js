@@ -20,8 +20,20 @@ const itemsOf = ids => ids.map(i => BY.get(i)).filter(Boolean);
 /** Lo que has puesto aunque no lo tengas guardado: así el descubrimiento de la semana no repite */
 const Oidas = {
   l: null, get v() { return this.l = this.l || surco.ls.get('oidas', []); }, k: s => norm(Lyrics.cleanArtist(s.artist) || s.artist) + '|' + norm(sinCola(s.song)),
-  pon(s) { const k = this.k(s), v = this.v, i = v.indexOf(k); if (i >= 0) v.splice(i, 1); v.push(k); if (v.length > 4000) v.splice(0, v.length - 4000); surco.ls.set('oidas', v); },
+  pon(s) { const k = this.k(s), v = this.v, i = v.indexOf(k); if (i >= 0) v.splice(i, 1); v.push(k); if (v.length > 4000) v.splice(0, v.length - 4000); surco.ls.set('oidas', v); this.apunta(s); },
+  // y las que no están guardadas, enteras: quien solo escucha también tiene su DJ, sus mixes y sus listas de la semana
+  g: null, ver: 0, get llave() { return 'escuchas' + (surco.yo()?.id || ''); }, get canciones() { const k = this.llave; if (this.g?.k !== k) this.g = { k, l: surco.ls.get(k, []) }; return this.g.l; },
+  apunta(s) {
+    if (mia(s)) return; const l = this.canciones, k = this.k(s); let e = l.find(x => x.id === 'o:' + k);
+    if (e) l.splice(l.indexOf(e), 1); else e = { id: 'o:' + k, oida: 1, song: s.song, artist: s.artist, n: 0 };
+    Object.assign(e, { cover: s.cover || e.cover || null, video: s.video || e.video || null, secs: s.secs || e.secs || 0, n: e.n + 1, t: Date.now() }); l.unshift(e); if (l.length > 300) l.length = 300; this.ver++; surco.ls.set(this.llave, l);
+  },
 };
+/** Tu gusto: lo guardado más lo que has puesto sin guardar */
+function gusto() { const c = gusto.c, l = Oidas.canciones; if (c && c.lib === LIB && c.l === l && c.ver === Oidas.ver) return c.v; const v = l.length ? [...LIB.items, ...l.filter(s => !mia(s))] : LIB.items; gusto.c = { lib: LIB, l, ver: Oidas.ver, v }; return v; }
+/** De dónde tiran el DJ, los mixes y las más escuchadas: con pocas guardadas, también de lo que solo has oído */
+const fondo = () => LIB.items.length < 30 ? gusto() : LIB.items;
+const deGusto = i => i.oida ? { s: i } : { it: i };
 const mia = s => LIB.items.find(x => norm(x.song) === norm(s.song) && Lyrics.same(x.artist, s.artist));
 
 // ---------- portadas que faltan o ya no cargan: se buscan poco a poco en varios sitios

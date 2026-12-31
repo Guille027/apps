@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '2.15.0';
+  const VERSION = '2.16.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -115,6 +115,22 @@ const surco = (() => {
   const dia = (d = new Date()) => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
   const hist = () => S.st.hist[dev] = S.st.hist[dev] || { v: 0, t: {}, d: {}, x: {} };
   function histToca() { const h = hist(); h.v = Math.max(Date.now(), h.v + 1); S.histNuevo = 1; guarda(); sincLuego(20000); }
+  // lo que oyes sin guardarlo y las listas de la semana van dentro del historial: así llegan solas a tus otros aparatos
+  let oV = 0, oMemo = null;
+  function apuntaOida(k, s) {
+    const h = hist(), l = h.o = h.o || [], i = l.findIndex(x => x.k === k), e = i < 0 ? { k, song: limpio(s.song), artist: limpio(s.artist), n: 0 } : l.splice(i, 1)[0];
+    e.cover = s.cover || e.cover || null; e.secs = Math.round(s.secs || e.secs || 0); e.n++; e.t = Date.now(); delete e.r; l.unshift(e); if (l.length > 300) l.length = 300; oV++; histToca();
+  }
+  /** Canciones de antes de que esto se apuntara: [{k, song, artist, cover, secs, n, t, r}]. Lo que ya esté no se toca */
+  function oyeAntes(xs) { const h = hist(), l = h.o = h.o || [], ya = new Set(l.map(x => x.k)), n = xs.filter(x => !ya.has(x.k) && ya.add(x.k)); if (!n.length) return; h.o = [...l, ...n].sort((a, b) => b.t - a.t).slice(0, 300); oV++; histToca(); }
+  /** Las de todos tus aparatos, la más reciente delante */
+  function oidas() {
+    if (oMemo && oMemo.S === S && oMemo.v === oV) return oMemo.l; const m = new Map();
+    for (const h of Object.values(S.st.hist)) for (const x of h.o || []) { const e = m.get(x.k); if (!e) m.set(x.k, { ...x, id: 'o:' + x.k, oida: 1 }); else { e.n += x.n; e.t = Math.max(e.t, x.t); e.cover = e.cover || x.cover; e.secs = e.secs || x.secs; if (!x.r) delete e.r; } }
+    oMemo = { S, v: oV, l: [...m.values()].sort((a, b) => b.t - a.t) }; return oMemo.l;
+  }
+  function semanaPon(k, x) { const h = hist(); (h.w = h.w || {})[k] = { ...x, ts: Date.now() }; oV++; histToca(); }
+  function semanaDe(k, vale = () => true) { let b = null; for (const h of Object.values(S.st.hist)) { const x = h.w && h.w[k]; if (x && vale(x) && (!b || x.ts > b.ts)) b = x; } return b; }
   function oido(id, ms, salto) {
     if (!song(id) || !(ms > 0 || salto)) return;
     const h = hist(), e = h.t[id] = h.t[id] || [0, 0, 0, 0, Array(24).fill(0), 0];
@@ -239,6 +255,7 @@ const surco = (() => {
     if (ov && mio.id === j.id && mio.st.hist[ot].v === ov) mio.otroHist = null;
     mio.id = j.id; mio.rev = j.rev;
     const nue = Mezcla.mezclar(mio.st, j.cambios);
+    if (nue && nue.hist && Object.keys(nue.hist).length) oV++;
     guarda(); ls.set('sinc', Date.now());
     if (nue && (Object.keys(nue.songs).length || Object.keys(nue.lists).length)) { fundeListas(); cambia(); }
     if (Object.keys(mio.dirty).length) sincLuego(1500);
@@ -500,7 +517,7 @@ const surco = (() => {
   const olvidaCuenta = n => ls.set('cuentas', ls.get('cuentas', []).filter(c => c.nombre !== n));
 
   return {
-    ls, limpio, listSet, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
+    ls, limpio, listSet, apuntaOida, oyeAntes, oidas, oVer: () => oV, semanaPon, semanaDe, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
     enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, trae, djUrl: id => `${srv.base}/api/dj/audio/${id}.m4a?k=${srv.pase}`, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, versiones, sabe: x => (LOCAL && x === 'versiones') || (srv.sabe || []).includes(x), local: LOCAL, spotify: u => pideYt('/api/spotify?u=' + q(u)),
     VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },

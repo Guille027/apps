@@ -20,14 +20,25 @@ const itemsOf = ids => ids.map(i => BY.get(i)).filter(Boolean);
 /** Lo que has puesto aunque no lo tengas guardado: así el descubrimiento de la semana no repite */
 const Oidas = {
   l: null, get v() { return this.l = this.l || surco.ls.get('oidas', []); }, k: s => norm(Lyrics.cleanArtist(s.artist) || s.artist) + '|' + norm(sinCola(s.song)),
-  pon(s) { const k = this.k(s), v = this.v, i = v.indexOf(k); if (i >= 0) v.splice(i, 1); v.push(k); if (v.length > 4000) v.splice(0, v.length - 4000); surco.ls.set('oidas', v); this.apunta(s); },
+  pon(s) { const k = this.k(s), v = this.v, i = v.indexOf(k); if (i >= 0) v.splice(i, 1); v.push(k); if (v.length > 4000) v.splice(0, v.length - 4000); surco.ls.set('oidas', v); if (!mia(s)) surco.apuntaOida(k, s); },
   // y las que no están guardadas, enteras: quien solo escucha también tiene su DJ, sus mixes y sus listas de la semana
-  g: null, ver: 0, get llave() { return 'escuchas' + (surco.yo()?.id || ''); }, get canciones() { const k = this.llave; if (this.g?.k !== k) this.g = { k, l: surco.ls.get(k, []) }; return this.g.l; },
-  apunta(s) {
-    if (mia(s)) return; const l = this.canciones, k = this.k(s); let e = l.find(x => x.id === 'o:' + k);
-    if (e) l.splice(l.indexOf(e), 1); else e = { id: 'o:' + k, oida: 1, song: s.song, artist: s.artist, n: 0 };
-    Object.assign(e, { cover: s.cover || e.cover || null, video: s.video || e.video || null, secs: s.secs || e.secs || 0, n: e.n + 1, t: Date.now() }); l.unshift(e); if (l.length > 300) l.length = 300; this.ver++; surco.ls.set(this.llave, l);
+  get ver() { return surco.oVer(); }, get canciones() { return surco.oidas(); },
+  /** Una vez por cuenta y aparato: lo que se escuchó antes de que se apuntara. Queda rastro en la cola, en el audio guardado y en los vídeos ya buscados */
+  async rescata() {
+    const id = surco.yo()?.nombre || '', hecho = 'rescatado' + id; if (surco.ls.get(hecho)) return;
+    const pon = l => surco.oyeAntes(l.filter(s => s.song && s.artist && !mia(s)).map(s => ({ k: this.k(s), song: s.song, artist: s.artist, cover: s.cover || null, secs: Math.round(s.secs || 0), n: s.n || 1, t: s.t || Date.now() - 30 * 864e5, ...(s.r ? { r: 1 } : {}) })));
+    pon(surco.ls.get('escuchas', [])); const c = surco.ls.get('cola', null); if (c?.q) pon(c.q.slice(0, c.pos + 1).filter(q => q.temp).map((q, i) => ({ ...q, n: 1, t: Date.now() - (c.pos - i + 1) * 24e4 })));
+    if (!navigator.onLine) return;
+    const oro = surco.ls.get('cache', {}) || {}, ks = Object.keys(VID).reverse().map(k => ({ k, t: oro[VID[k]]?.[1] || 0 })), nueva = x => { const [a, t] = x.k.split('|'); return a && t && !mia({ artist: a, song: t }); };
+    const con = ks.filter(x => x.t && nueva(x)).sort((a, b) => b.t - a.t).slice(0, 150), sin = gusto().length < 60 ? ks.filter(x => !x.t && nueva(x)).slice(0, 80) : [], todas = [...con, ...sin]; let fallos = 0;
+    for (let i = 0; i < todas.length; i += 20) pon((await cada(todas.slice(i, i + 20), async x => {
+      const [a, t] = x.k.split('|'), r = await dz(`search?limit=8&q=${encodeURIComponent(a + ' ' + t)}`); if (!r?.data) { fallos++; return null; }
+      const d = r.data.find(d => [d.title, d.title_short].some(y => norm(y) === t) && (norm(d.artist?.name) === a || a.startsWith(norm(d.artist?.name) + ' '))); return d && { ...dzSong(d), t: x.t || 0, r: !x.t };
+    }, 3)).filter(Boolean));
+    if (fallos < 5) { surco.ls.set(hecho, 1); surco.ls.set('escuchas', null); }
   },
+  /** Al abrir: primero lo que traigan tus otros aparatos y lo de antes, y luego ya se hacen las listas */
+  junta() { return this.jP = this.jP || (async () => { const v = this.ver; await Promise.race([surco.listo().then(ok => ok && surco.sinc()).catch(() => {}), sleep(9000)]); await this.rescata().catch(() => {}); if (this.ver !== v && router.cur.page === 'home') router.render(true); })(); },
 };
 /** Tu gusto: lo guardado más lo que has puesto sin guardar */
 function gusto() { const c = gusto.c, l = Oidas.canciones; if (c && c.lib === LIB && c.l === l && c.ver === Oidas.ver) return c.v; const v = l.length ? [...LIB.items, ...l.filter(s => !mia(s))] : LIB.items; gusto.c = { lib: LIB, l, ver: Oidas.ver, v }; return v; }

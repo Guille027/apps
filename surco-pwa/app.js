@@ -802,7 +802,7 @@ function cierraTodo() { cierraHoja(); closeModal(); cierraLado(); openNow(false)
 
 // ============================================================ navegación
 const RAICES = ['home', 'search', 'library', 'amigos'];
-const PESTANA = { searchQ: 'search', dzlist: 'search', como: 'search', novedades: 'search', descubrir: 'search', list: 'library', loose: 'library', all: 'library', descargadas: 'library', carpeta: 'library', mia: 'library', editar: 'library', spotify: 'library', spotifyTodo: 'library', amigo: 'amigos', chat: 'amigos', listaDe: 'amigos', fusion: 'amigos' };
+const PESTANA = { searchQ: 'search', dzlist: 'search', como: 'search', descubrir: 'search', list: 'library', loose: 'library', all: 'library', descargadas: 'library', carpeta: 'library', mia: 'library', editar: 'library', spotify: 'library', spotifyTodo: 'library', amigo: 'amigos', chat: 'amigos', listaDe: 'amigos', fusion: 'amigos' };
 const Pages = {};
 const router = {
   stack: [], idx: -1, cur: null, quieta: false, tinte: null,

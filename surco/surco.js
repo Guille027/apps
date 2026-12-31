@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '2.17.0';
+  const VERSION = '2.18.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -128,6 +128,14 @@ const surco = (() => {
     if (oMemo && oMemo.S === S && oMemo.v === oV) return oMemo.l; const m = new Map();
     for (const h of Object.values(S.st.hist)) for (const x of h.o || []) { const e = m.get(x.k); if (!e) m.set(x.k, { ...x, id: 'o:' + x.k, oida: 1 }); else { e.n += x.n; e.t = Math.max(e.t, x.t); e.cover = e.cover || x.cover; e.secs = e.secs || x.secs; if (!x.r) delete e.r; } }
     oMemo = { S, v: oV, l: [...m.values()].sort((a, b) => b.t - a.t) }; return oMemo.l;
+  }
+  /** «No me gusta»: por canción, vale lo último que dijeras en cualquiera de tus aparatos */
+  function noGusta(k, s, on) { const h = hist(), m = h.m = h.m || {}; m[k] = { song: limpio(s.song), artist: limpio(s.artist), cover: s.cover || null, secs: Math.round(s.secs || 0), t: Date.now(), on: on ? 1 : 0 }; const ks = Object.keys(m); if (ks.length > 600) delete m[ks.sort((a, b) => m[a].t - m[b].t)[0]]; oV++; histToca(); }
+  let mMemo = null;
+  function noGustan() {
+    if (mMemo && mMemo.S === S && mMemo.v === oV) return mMemo.m; const m = new Map();
+    for (const h of Object.values(S.st.hist)) for (const [k, x] of Object.entries(h.m || {})) if (!m.has(k) || m.get(k).t < x.t) m.set(k, x);
+    mMemo = { S, v: oV, m: new Map([...m].filter(([, x]) => x.on).sort((a, b) => b[1].t - a[1].t)) }; return mMemo.m;
   }
   function semanaPon(k, x) { const h = hist(); (h.w = h.w || {})[k] = { ...x, ts: Date.now() }; oV++; histToca(); }
   function semanaDe(k, vale = () => true) { let b = null; for (const h of Object.values(S.st.hist)) { const x = h.w && h.w[k]; if (x && vale(x) && (!b || x.ts > b.ts)) b = x; } return b; }
@@ -523,7 +531,7 @@ const surco = (() => {
   const olvidaCuenta = n => ls.set('cuentas', ls.get('cuentas', []).filter(c => c.nombre !== n));
 
   return {
-    ls, limpio, listSet, apuntaOida, oyeAntes, oidas, oVer: () => oV, semanaPon, semanaDe, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
+    ls, limpio, listSet, apuntaOida, oyeAntes, oidas, noGusta, noGustan, oVer: () => oV, semanaPon, semanaDe, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
     enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, trae, djUrl: id => `${srv.base}/api/dj/audio/${id}.m4a?k=${srv.pase}`, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, versiones, reconoce, sabe: x => (LOCAL && (x === 'versiones' || x === 'reconoce')) || (srv.sabe || []).includes(x), local: LOCAL, spotify: u => pideYt('/api/spotify?u=' + q(u)),
     VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },

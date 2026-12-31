@@ -127,7 +127,7 @@ const DJ = {
   k: s => norm(Lyrics.cleanArtist(s.artist)) + '|' + norm(Lyrics.cleanTitle(s.song)),
   /** Cómo se dice una canción en voz alta: sin invitados, remasterizaciones ni corchetes */
   di: s => (partes(s).t.replace(/\s*[([][^)\]]*[)\]]\s*$/g, '').trim() || s.song),
-  libre(s) { return !this.usadas.has(this.k(s)); },
+  libre(s) { return !this.usadas.has(this.k(s)) && gusta(s); },
   /** Coge unas cuantas sin repetir y con como mucho «max» por artista */
   elige(l, n, max = 1) { const por = new Map(), out = []; for (const s of l) { if (out.length >= n) break; const a = norm(Lyrics.cleanArtist(s.artist)); if (!this.libre(s) || (por.get(a) || 0) >= max || out.some(x => this.k(x) === this.k(s))) continue; por.set(a, (por.get(a) || 0) + 1); out.push(s); } return out; },
   async bloque(primero) {

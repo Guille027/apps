@@ -40,10 +40,27 @@ const Oidas = {
   /** Al abrir: primero lo que traigan tus otros aparatos y lo de antes, y luego ya se hacen las listas */
   junta() { return this.jP = this.jP || (async () => { const v = this.ver; await Promise.race([surco.listo().then(ok => ok && surco.sinc()).catch(() => {}), sleep(9000)]); await this.rescata().catch(() => {}); if (this.ver !== v && router.cur.page === 'home') router.render(true); })(); },
 };
-/** Tu gusto: lo guardado más lo que has puesto sin guardar */
-function gusto() { const c = gusto.c, l = Oidas.canciones; if (c && c.lib === LIB && c.l === l && c.ver === Oidas.ver) return c.v; const v = l.length ? [...LIB.items, ...l.filter(s => !mia(s))] : LIB.items; gusto.c = { lib: LIB, l, ver: Oidas.ver, v }; return v; }
+/** ¿Se te puede recomendar? No, si has dicho que no te gusta, o si has dicho que no a tres del mismo artista y no tienes nada suyo guardado */
+function gusta(s) {
+  const m = surco.noGustan(); if (!m.size) return true; let c = gusta.c;
+  if (!c || c.m !== m || c.lib !== LIB) { const n = new Map(); for (const x of m.values()) { const a = norm(Lyrics.cleanArtist(x.artist)); n.set(a, (n.get(a) || 0) + 1); } const tengo = new Set(LIB.items.map(i => norm(Lyrics.cleanArtist(i.artist)))); c = gusta.c = { m, lib: LIB, as: new Set([...n].filter(([a, k]) => k > 2 && !tengo.has(a)).map(x => x[0])) }; }
+  return !m.has(Oidas.k(s)) && !c.as.has(norm(Lyrics.cleanArtist(s.artist)));
+}
+/** Dice que no te gusta (o lo retira): deja de sonar y no se te vuelve a proponer */
+function diNoGusta(s, on = !surco.noGustan().has(Oidas.k(s))) {
+  toque(); const k = Oidas.k(s), it = s.id && BY.get(s.id) || mia(s), fav = on && it && isFav(it.id), suena = P.cur && !P.cur.voz && Oidas.k(P.cur) === k;
+  surco.noGusta(k, s, on); if (fav) { surco.listRemove('Favoritas', it.id); reload(); }
+  if (on && !P.jam) {   // tampoco se queda esperando en la cola, salvo dentro de una mezcla ya hecha del DJ
+    if (!DJ.on) { P.order = P.order.filter((i, p) => p <= P.pos || Oidas.k(P.queue[i]) !== k); P.radioPool = P.radioPool.filter(gusta); }
+    if (suena) { if (P.pos + 1 < P.order.length || P.radio) { const r = P.repeat; if (r === 2) P.repeat = 0; next(); P.repeat = r; } else if (!audio.paused) audio.pause(); } renderQueue(); guardaCola();
+  }
+  toast(on ? 'No te la volveré a proponer' : 'Quitada de «No me gusta»', on ? () => { surco.noGusta(k, s, false); if (fav) { surco.listAdd('Favoritas', [it.id]); reload(); } if (P.cur) pintaFav(); toast('Como si nada'); if (['home', 'mix', 'novedades', 'nogustan'].includes(router.cur.page)) router.render(true); } : null);
+  if (P.cur) pintaFav(); if (['home', 'mix', 'novedades', 'nogustan'].includes(router.cur.page)) router.render(true);
+}
+/** Tu gusto: lo guardado más lo que has puesto sin guardar, menos lo que has dicho que no */
+function gusto() { const c = gusto.c, l = Oidas.canciones; if (c && c.lib === LIB && c.l === l && c.ver === Oidas.ver) return c.v; let v = l.length ? [...LIB.items, ...l.filter(s => !mia(s))] : LIB.items; if (surco.noGustan().size) v = v.filter(gusta); gusto.c = { lib: LIB, l, ver: Oidas.ver, v }; return v; }
 /** De dónde tiran el DJ, los mixes y las más escuchadas: con pocas guardadas, también de lo que solo has oído */
-const fondo = () => LIB.items.length < 30 ? gusto() : LIB.items;
+const fondo = () => LIB.items.length < 30 ? gusto() : surco.noGustan().size ? LIB.items.filter(gusta) : LIB.items;
 const deGusto = i => i.oida ? { s: i } : { it: i };
 const mia = s => LIB.items.find(x => norm(x.song) === norm(s.song) && Lyrics.same(x.artist, s.artist));
 
@@ -138,7 +155,7 @@ const Similar = {
     if (!id) return [];
     let d = await dz(`artist/${id}/radio?limit=${limit}`);
     if (!d?.data?.length) d = await dz(`artist/${id}/top?limit=${Math.min(limit, 20)}`);
-    return (d?.data || []).map(dzSong);
+    return (d?.data || []).map(dzSong).filter(gusta);
   },
 };
 
@@ -581,6 +598,7 @@ function pintaFav() {
   const q = P.cur, f = $('#npFav'), ya = q.id ? BY.get(q.id) : mia(q), fav = !!ya && isFav(ya.id), antes = f.classList.contains('on');
   f.innerHTML = ic('heart', fav); f.classList.toggle('on', fav); f.setAttribute('aria-label', fav ? 'Quitar de Favoritas' : 'Añadir a Favoritas');
   if (fav && !antes && pintaFav.k === q.key) f.firstChild.classList.add('salta'); pintaFav.k = q.key;
+  const no = surco.noGustan().has(Oidas.k(q)), h = $('#npNo'); h.classList.toggle('on', no); h.classList.toggle('hidden', !!P.jam || !!q.voz); h.setAttribute('aria-label', no ? 'Quitar de «No me gusta»' : 'No me gusta');
   const g = $('#npAdd'); g.innerHTML = ic('guardar'); g.classList.toggle('hidden', !!ya);
 }
 /** Marca la fila de lo que suena */
@@ -723,7 +741,7 @@ function enListas(it) {
   });
 }
 async function alternaFav(q) {
-  toque(); let it = q.id ? BY.get(q.id) : mia(q);
+  toque(); let it = q.id ? BY.get(q.id) : mia(q); if (!(it && isFav(it.id)) && surco.noGustan().has(Oidas.k(q))) surco.noGusta(Oidas.k(q), q, false);
   if (!it) { await surco.cloudAdd({ song: q.song, artist: q.artist, cover: q.cover, video: q.video, secs: q.secs }, 'Favoritas'); toast('En Favoritas'); return reload(); }
   if (isFav(it.id)) surco.listRemove('Favoritas', it.id); else surco.listAdd('Favoritas', [it.id]);
   await reload();
@@ -786,6 +804,7 @@ function songMenu(e, r, ctx = {}) {
   menu(e, [
     { label: fav ? 'Quitar de Favoritas' : 'Añadir a Favoritas', icon: 'heart', lleno: fav, run: () => alternaFav(it ? qFromItem(it) : s) },
     { label: 'Añadir a una lista', icon: 'alista', run: () => it ? enListas(it) : saveSong(s) },
+    { label: surco.noGustan().has(Oidas.k(s)) ? 'Quitar de «No me gusta»' : 'No me gusta', nota: surco.noGustan().has(Oidas.k(s)) ? 'Podrá volver a salirte' : 'No te la vuelvo a proponer', icon: 'nogusta', run: () => diNoGusta(s) },
     ...(ctx.sinCola ? [] : [{ label: 'Poner a continuación', icon: 'next', run: () => { addNext(q()); toast('Sonará a continuación'); } }, { label: 'Añadir a la cola', icon: 'cola', run: () => { addCola([q()]); toast('Añadida a la cola'); } }]),
     { label: 'Poner su radio', nota: 'Suena y siguen otras parecidas', icon: 'radio', run: () => playRadio({ song: s.song, artist: s.artist, cover: s.cover, video: it?.video || s.video }) },
     { label: 'Enviar a un amigo', icon: 'avion', run: () => mandaCancion({ ...s, video: it?.video || s.video }) },

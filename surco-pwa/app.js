@@ -825,7 +825,7 @@ function cierraTodo() { cierraHoja(); closeModal(); cierraLado(); openNow(false)
 
 // ============================================================ navegación
 const RAICES = ['home', 'search', 'library', 'amigos'];
-const PESTANA = { searchQ: 'search', dzlist: 'search', como: 'search', descubrir: 'search', list: 'library', loose: 'library', all: 'library', descargadas: 'library', carpeta: 'library', mia: 'library', editar: 'library', spotify: 'library', spotifyTodo: 'library', amigo: 'amigos', chat: 'amigos', listaDe: 'amigos', fusion: 'amigos' };
+const PESTANA = { searchQ: 'search', reconoce: 'search', dzlist: 'search', como: 'search', descubrir: 'search', list: 'library', loose: 'library', all: 'library', descargadas: 'library', carpeta: 'library', mia: 'library', editar: 'library', spotify: 'library', spotifyTodo: 'library', amigo: 'amigos', chat: 'amigos', listaDe: 'amigos', fusion: 'amigos' };
 const Pages = {};
 const router = {
   stack: [], idx: -1, cur: null, quieta: false, tinte: null,
@@ -895,10 +895,11 @@ const HUESO = {
 // ============================================================ buscador
 let qT = null;
 $('#q').addEventListener('input', () => {
-  clearTimeout(qT); const v = $('#q').value.trim(); $('#qx').classList.toggle('hidden', !v);
+  clearTimeout(qT); const v = $('#q').value.trim(); $('#qx').classList.toggle('hidden', !v); $('#qOye').classList.toggle('hidden', !!v);
   qT = setTimeout(() => { if (router.cur.page !== 'searchQ') return; router.cur.arg = v; router.render(true); $('#view').scrollTop = 0; if (v) { clearTimeout(busco.t); busco.t = setTimeout(() => busco('q', { song: v }), 1800); } }, v ? 260 : 0);
 });
 $('#q').addEventListener('keydown', e => { if (e.key === 'Enter') e.target.blur(); });
+$('#qOye').onclick = e => { e.preventDefault(); $('#q').blur(); Oreja.abre(); };
 $('#qx').onclick = e => { e.preventDefault(); $('#q').value = ''; $('#q').dispatchEvent(new Event('input')); $('#q').focus(); };
 
 const enMiMusica = q => { const n = norm(q), ps = n.split(' '); return n ? LIB.items.filter(i => { const x = norm(i.song + ' ' + i.artist); return x.includes(n) || ps.every(w => x.includes(w)); }) : []; };
@@ -944,7 +945,7 @@ async function elMejor(q, nq, songs, artists, albums) {
   elMejor.cancion = g?.t === 'so' ? g.x : null; elMejor.antes = g && { q: nq, k: g.k }; const p = new Map(c.map(x => [x.x, x.n])); return { g, p };
 }
 Pages.searchQ = async (q, token) => {
-  if ($('#q').value.trim() !== q) $('#q').value = q; $('#qx').classList.toggle('hidden', !q);
+  if ($('#q').value.trim() !== q) $('#q').value = q; $('#qx').classList.toggle('hidden', !q); $('#qOye').classList.toggle('hidden', !!q);
   if (!q) { verDe = 0; return recientesBusqueda(); }
   const enc = encodeURIComponent(q), nq = norm(q), mios = enMiMusica(q), listas = LIB.lists.filter(l => norm(l.name).includes(nq)), yt = surco.ytSearch(q);
   const [tr, ar, al] = await Promise.all([dz(`search?limit=40&q=${enc}`), dz(`search/artist?limit=20&q=${enc}`), dz(`search/album?limit=30&q=${enc}`)]);

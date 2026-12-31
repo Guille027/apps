@@ -37,6 +37,15 @@ class Yt {
     static String manda(String u, String ua, JSONObject b, int ms, String... cab) throws IOException {
         for (int k = 0; ; k++) try { return manda1(u, ua, b, ms, cab); } catch (IOException e) { if (k >= 3 || !u.contains("/search") || !String.valueOf(e.getMessage()).startsWith("HTTP ")) throw e; try { Thread.sleep(200L * (k + 1)); } catch (InterruptedException x) { throw e; } }
     }
+    /** ¿Qué canción es? Se manda la huella (picos de sonido), no la grabación */
+    static JSONObject reconoce(String h, int ms) throws Exception {
+        if (!h.matches("[A-Za-z0-9+/]{80,50000}={0,2}") || ms < 1000 || ms > 20000) throw new Error("Huella incorrecta");
+        String u = java.util.UUID.randomUUID().toString().toUpperCase(Locale.ROOT), v = java.util.UUID.randomUUID().toString().toUpperCase(Locale.ROOT);
+        JSONObject b = new JSONObject().put("timezone", "Europe/Madrid").put("signature", new JSONObject().put("uri", "data:audio/vnd.shazam.sig;base64," + h).put("samplems", ms)).put("timestamp", System.currentTimeMillis()).put("context", new JSONObject()).put("geolocation", new JSONObject());
+        JSONObject t = new JSONObject(manda1("https://amp.shazam.com/discovery/v5/es/ES/iphone/-/tag/" + u + "/" + v + "?sync=true&webv3=true&sampling=true&connected=&shazamapiversion=v3&sharehub=true&hubv5minorversion=v5.1&hidelb=true&video=v3", WEB, b, 10000, "X-Shazam-Platform", "IPHONE", "X-Shazam-AppVersion", "14.1.0", "Accept-Language", "es-ES")).optJSONObject("track");
+        if (t == null || t.optString("title").isEmpty()) return new JSONObject().put("song", JSONObject.NULL);
+        JSONObject i = t.optJSONObject("images"); return new JSONObject().put("song", t.optString("title")).put("artist", t.optString("subtitle")).put("cover", i == null || i.optString("coverart").isEmpty() ? JSONObject.NULL : i.optString("coverart"));
+    }
     static String manda1(String u, String ua, JSONObject b, int ms, String... cab) throws IOException {
         HttpURLConnection c = con(u, ua, ms); c.setRequestMethod("POST"); c.setDoOutput(true); c.setRequestProperty("Content-Type", "application/json");
         for (int i = 0; i + 1 < cab.length; i += 2) if (cab[i + 1] != null) c.setRequestProperty(cab[i], cab[i + 1]);

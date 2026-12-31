@@ -34,6 +34,11 @@ public class Principal extends Activity {
                 if (elige != null) elige.onReceiveValue(null); elige = cb; Intent i = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, p.getMode() == FileChooserParams.MODE_OPEN_MULTIPLE);
                 String[] t = p.getAcceptTypes(); if (t != null && t.length == 1 && t[0].startsWith("image/")) i.setType("image/*"); try { startActivityForResult(i, 7); } catch (ActivityNotFoundException e) { elige = null; return false; } return true;
             }
+            @Override public void onPermissionRequest(PermissionRequest p) {
+                boolean mic = false; for (String r : p.getResources()) mic |= PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r); if (!mic || !"127.0.0.1".equals(p.getOrigin().getHost())) { p.deny(); return; }
+                if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED) p.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                else { if (micro != null) micro.deny(); micro = p; requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO}, 9); }
+            }
             @Override public boolean onConsoleMessage(ConsoleMessage m) { android.util.Log.i("SurcoWeb", m.message() + " " + m.sourceId() + ":" + m.lineNumber()); return true; }
         });
         if ((getApplicationInfo().flags & 2) != 0) WebView.setWebContentsDebuggingEnabled(true);
@@ -45,6 +50,8 @@ public class Principal extends Activity {
         if (r == RESULT_OK && d != null) { ClipData c = d.getClipData(); if (c != null) { u = new Uri[c.getItemCount()]; for (int i = 0; i < u.length; i++) u[i] = c.getItemAt(i).getUri(); } else if (d.getData() != null) u = new Uri[]{d.getData()}; }
         elige.onReceiveValue(u); elige = null;
     }
+    PermissionRequest micro;
+    @Override public void onRequestPermissionsResult(int q, String[] p, int[] r) { if (q != 9 || micro == null) return; PermissionRequest m = micro; micro = null; if (r.length > 0 && r[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) m.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}); else m.deny(); }
     @Override public void onBackPressed() { if (web != null && web.canGoBack()) web.goBack(); else moveTaskToBack(true); }
     @Override protected void onDestroy() { if (yo == this) yo = null; if (web != null) { web.destroy(); web = null; } stopService(new Intent(this, Musica.class)); super.onDestroy(); }
 

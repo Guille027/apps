@@ -1,7 +1,7 @@
 // Lo que en el PC hace el proceso principal, aquí en el móvil: biblioteca, archivos guardados, cuenta y servidor.
 'use strict';
 const surco = (() => {
-  const VERSION = '2.16.0';
+  const VERSION = '2.17.0';
   const ls = { get(k, d) { try { const v = localStorage.getItem('surco.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { v == null ? localStorage.removeItem('surco.' + k) : localStorage.setItem('surco.' + k, JSON.stringify(v)); } catch {} } };
   const rid = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => x.toString(16).padStart(2, '0')).join('');
   const oye = {};
@@ -356,6 +356,12 @@ const surco = (() => {
   // ---------- YouTube (a través del servidor)
   const q = encodeURIComponent;
   const yt = f => async (...a) => { if (!yo && !LOCAL) return null; try { return await f(...a); } catch { return null; } };
+  /** ¿Qué canción es? Solo viaja la huella, nunca lo grabado */
+  async function reconoce(h, ms) {
+    if (LOCAL) return mio(`/api/reconoce?c=${q(h)}&s=${ms}`, 15000);
+    if (!await listo()) throw new Fallo('Sin conexión con el servidor', 0); if (!(srv.sabe || []).includes('reconoce')) { try { srv.sabe = (await (await conTiempo(srv.base + '/api/hola', 7000)).json()).sabe || []; } catch {} if (!(srv.sabe || []).includes('reconoce')) throw Object.assign(new Fallo('El servidor es antiguo', 0), { viejo: 1 }); }
+    return pide('/api/reconoce', { h, ms }, 15000);
+  }
   const pideYt = (ruta, ms = 30000) => LOCAL ? mio(ruta, ms) : pide(ruta, null, ms);
   const ytFind = yt(async (t, a, s) => (await pideYt(`/api/yt/encontrar?t=${q(t)}&a=${q(a || '')}&s=${Math.round(s || 0)}`)).id);
   const versiones = (t, a, s) => pideYt(`/api/yt/versiones?t=${q(t)}&a=${q(a || '')}&s=${Math.round(s || 0)}`);
@@ -518,7 +524,7 @@ const surco = (() => {
 
   return {
     ls, limpio, listSet, apuntaOida, oyeAntes, oidas, oVer: () => oV, semanaPon, semanaDe, oido, historial, dia, abrir, calentar, hlsUrl, enCache, cacheLee, cacheGuarda, cacheVacia, cacheBytes, otras, cambiaCuenta, otraCuenta,
-    enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, trae, djUrl: id => `${srv.base}/api/dj/audio/${id}.m4a?k=${srv.pase}`, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, versiones, sabe: x => (LOCAL && x === 'versiones') || (srv.sabe || []).includes(x), local: LOCAL, spotify: u => pideYt('/api/spotify?u=' + q(u)),
+    enLinea: () => !!srv.base, buscando: () => !!srv.buscando, vive, trae, djUrl: id => `${srv.base}/api/dj/audio/${id}.m4a?k=${srv.pase}`, kvGet, kvSet, juntos, juntaHaz, juntaFuera, juntaSuelta, hayJuntas: () => locales().length > 0, versiones, reconoce, sabe: x => (LOCAL && (x === 'versiones' || x === 'reconoce')) || (srv.sabe || []).includes(x), local: LOCAL, spotify: u => pideYt('/api/spotify?u=' + q(u)),
     VERSION, on, abre, lib: async () => lib(), listCreate, listAdd, listRemove, listRename, listDelete, songDelete, fileDelete, cloudAdd,
     cloudSetVideo: (id, v) => metaSet(id, { video: v }), metaSet, playLog, recsSet: (n, r) => { S.recs[n] = r; guarda(); },
     download, jobs: () => [...jobs.values()], ytSearch, ytFind, ytAlt, json, baja, blob, audioUrl, listo, conectado, addFiles, espacio, dataExport, dataImport,

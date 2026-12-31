@@ -75,7 +75,7 @@ async function rutas(req, res) {
     res.setHeader('Access-Control-Max-Age', '86400');
   }
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
-  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam', 'jam2', 'dj', 'djmezcla', 'djelige', 'djpuente', 'versiones'], t: Date.now() });
+  if (p === '/api/hola') return json(res, { surco: 1, version: VERSION, sabe: ['juntos', 'jam', 'jam2', 'dj', 'djmezcla', 'djelige', 'djpuente', 'versiones', 'reconoce'], t: Date.now() });
 
   const ip = ipDe(req);
   if (p.startsWith('/api/audio/') && ['GET', 'HEAD'].includes(req.method)) {
@@ -143,6 +143,7 @@ async function rutas(req, res) {
     if (b.audio !== false) for (const v of new Set(ids.filter(Boolean))) audio.calentar(v);
     return json(res, { ids });
   }
+  if (p === '/api/reconoce' && post) { frena('oye:' + yo.id, 60, 10 * 60000); const b = await cuerpo(req, 60000); return json(res, await require('./reconoce')(b.h, +b.ms)); }
   if (p === '/api/spotify') return json(res, await require('./spotify')(q.get('u') || ''));
   if (p === '/api/yt/preparar') { const v = q.get('v'); if (!VIDEO.test(v || '')) throw D.error(400, 'Vídeo incorrecto'); await audio.archivo(v); return json(res, { ok: true }); }
 

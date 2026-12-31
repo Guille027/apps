@@ -51,6 +51,7 @@ class Servidor {
                 if (au) for (int i = 0; i < Math.min(3, ids.length()); i++) { String v = ids.optString(i); if (video(v)) Yt.HILOS.execute(() -> { try { Yt.enlace(v, false, false); } catch (Exception e) { /* ya se verá al ponerla */ } }); }
                 return new JSONObject().put("ids", ids);
             }
+            case "/api/reconoce": return Yt.reconoce(q(m, "c"), num(m));
             case "/api/spotify": return Yt.spotify(q(m, "u"));
         }
         throw new Yt.Error("No existe");

@@ -394,3 +394,10 @@ input.f, textarea.f { width: 100%; height: 54px; padding: 0 18px; border: 0; bor
 .dgT { white-space: pre-wrap; overflow-wrap: anywhere; font: 11px/1.45 ui-monospace, monospace; -webkit-user-select: text; user-select: text; margin: 16px 0 0; }
 .papel b.semT { font-size: 21px; }
 .tira > .ficha { align-self: flex-start; }
+/* ¿Qué suena? */
+.cajaW { position: relative; } .oyeB { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; flex: none; background: #E9512E; color: #fff; transition: transform .25s var(--muelle); } .oyeB:active { transform: scale(.9); } .oyeB svg.i { width: 21px; height: 21px; } .cajaW .oyeB { position: absolute; right: 7px; top: 7px; } .oyeB.hidden { display: none; } .buscador .oyeB { width: 36px; height: 36px; margin-right: -2px; }
+.oreja { display: flex; flex-direction: column; align-items: center; text-align: center; padding-bottom: 34px; } .oreja h1 { margin: 26px 0 0; font-size: 38px; line-height: 1; text-wrap: balance; } .oreja > p { margin: 10px 0 0; max-width: 300px; font-size: 16.5px; line-height: 1.35; opacity: .85; text-wrap: balance; }
+#orDisco { --n: 0; position: relative; width: min(66vw, 270px); aspect-ratio: 1; margin-top: 14px; display: grid; place-items: center; } #orDisco > svg:first-child { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; } #orDisco .aro { fill: none; stroke: currentColor; stroke-width: 3.2; transform-origin: 50px 50px; transition: transform .14s linear, opacity .3s; opacity: calc(.95 - var(--i) * -.0); }
+#orDisco .gall { fill: #E9512E; } #orDisco > svg.i { position: relative; width: 38px; height: 38px; color: #fff; } .oreja.oye .aro { transform: scale(calc(.9 + var(--n) * (.26 - var(--i) * .05))); opacity: calc(.45 + var(--n) * .55); } .oreja.oye #orDisco > svg.i { width: 30px; height: 30px; }
+.orCar { width: min(58vw, 240px); margin-top: 8px; } .orCar > * { width: 100%; height: auto; aspect-ratio: 1; border-radius: 6px; } .orMan { display: flex; align-items: center; gap: 12px; margin: 22px 0 8px; }
+.pc .oreja { padding-top: 20px; }

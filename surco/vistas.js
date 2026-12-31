@@ -142,7 +142,7 @@ function bindCards(v) {
     if (Date.now() - largo < 700 || e.target.closest('.tr[data-i]')) return;
     const lm = e.target.closest('.lomo'); if (lm && !lm.classList.contains('on')) return abreLomo(lm);
     const d = (k, f) => { const x = e.target.closest(`[data-${k}]`); if (x) { f(x.dataset[k], x); return true; } };
-    d('invita', () => anadeAlguien()) || d('suena', n => { toque(); P.source === 'list:' + n && P.cur ? toggle() : playList(n); }) || d('ponal', id => { toque(); P.source === 'album:' + id && P.cur ? toggle() : ponAlbum(+id); }) || d('abre', n => router.go('list', n)) || d('ya', k => ({ nov: () => { const s = novOrden()?.s || []; play(s.map(qFromSong), 0, 'Novedades del viernes', 'novedades'); } })[k]?.()) || d('go', p => router.go(p)) || d('mix', n => router.go('mix', +n)) || d('l', n => router.go('list', n)) || d('carpeta', n => router.go('carpeta', n)) || d('ar', n => router.go('artistName', n)) || d('al', n => router.go('album', +n)) || d('am', n => router.go('amigo', n))
+    d('invita', () => anadeAlguien()) || d('suena', n => { toque(); P.source === 'list:' + n && P.cur ? toggle() : playList(n); }) || d('ponal', id => { toque(); P.source === 'album:' + id && P.cur ? toggle() : ponAlbum(+id); }) || d('abre', n => router.go('list', n)) || d('ya', k => ({ nov: () => { const s = novOrden()?.s || []; play(s.map(qFromSong), 0, 'Novedades del viernes', 'novedades'); } })[k]?.()) || d('go', p => router.go(p)) || d('mix', n => router.go('mix', n === 'semanal' ? n : +n)) || d('l', n => router.go('list', n)) || d('carpeta', n => router.go('carpeta', n)) || d('ar', n => router.go('artistName', n)) || d('al', n => router.go('album', +n)) || d('am', n => router.go('amigo', n))
       || d('it', (id, x) => { const ids = $$('[data-it]', x.parentElement).map(y => y.dataset.it), t = x.closest('.bl')?.querySelector('h2')?.textContent; play(itemsOf(ids).map(qFromItem), ids.indexOf(id), t || 'Inicio'); });
   };
 }
@@ -160,7 +160,7 @@ Pages.home = () => {
   let x = cab + `<button class="djf ${deNaranja ? 'mostaza' : ''}" id="hDj"><b class="rotulo">Modo DJ</b><small>${djHoy()}</small><svg class="gato" viewBox="14 8 116 96" preserveAspectRatio="xMidYMax slice" aria-hidden="true">${Arte.gato}</svg><span class="redondo">${ic('play')}</span></button>${amano.length > 2 ? bloque('Lo último que has puesto', tira(amano.map(fichaLista).join(''), 'chica'), { ir: 'library' }) : amano.map(filaLista).join('')}`;
   const vivos = Soc.amigos.filter(a => a.ult?.[0]).slice(0, 12); if (vivos.length) x += bloque('Tus amigos', tira(orden(vivos, a => (a.suena ? 1e15 : 0) + a.ult[0].t).map(vivo).join('') + hueco(), 'vivos'), { ir: 'amigos' });
   const fus = Juntos.fus.filter(f => f.canciones.length);
-  if (mx.length || fus.length) x += bloque('Mixes de hoy', tira(fus.map(fichaFusion).join('') + mx.map(m => { const p = Arte.PAL[arteMix(m).pal]; return `<button class="ficha" data-mix="${m.n}" aria-label="${esc(m.nom)}"><span class="papel" style="background:${p[0]};color:${p[1]}">${mixTile(m)}<b>${esc(m.quien)}</b></span><small class="dos">${esc(m.corto)}</small></button>`; }).join('')));
+  const sem = Semanal.hay(); if (mx.length || fus.length || sem) x += bloque(sem ? 'Hecho para ti' : 'Mixes de hoy', tira((sem ? Semanal.ficha() : '') + fus.map(fichaFusion).join('') + mx.map(m => { const p = Arte.PAL[arteMix(m).pal]; return `<button class="ficha" data-mix="${m.n}" aria-label="${esc(m.nom)}"><span class="papel" style="background:${p[0]};color:${p[1]}">${mixTile(m)}<b>${esc(m.quien)}</b></span><small class="dos">${esc(m.corto)}</small></button>`; }).join('')));
   const nov = novOrden();
   if (nov?.s.length) { const as = [...new Set(nov.s.map(s => s.artist))]; x += `<section class="bl"><div class="banda tinte" data-go="novedades" data-pal="${palViernes()}"><span class="conBoton">${conDisco(fundaViernes(true))}</span><span class="txtB"><button class="txt"><b class="rotulo">Novedades del viernes</b><small>De ${esc(as.slice(0, 2).map(nb).join(', '))}${as.length > 2 ? ' y más' : ''}</small></button><button class="redondo peq" data-ya="nov" aria-label="Reproducir las novedades">${ic('play')}</button></span></div></section>`; }
   const pun = i => plays(i) * Math.pow(0.5, (ahora - ultima(i)) / (30 * DIA)), top = orden(LIB.items.filter(i => plays(i) >= 2), pun).slice(0, 5);
@@ -170,7 +170,7 @@ Pages.home = () => {
   const mias = porUso.filter(l => !l.album && l !== fav).slice(6, 16); if (mias.length > 2) x += bloque('Más de tus listas', tira(mias.map(fichaLista).join('')), { ir: 'library' });
   const olv = barajar(orden(LIB.items.filter(i => plays(i) >= 2 && ahora - ultima(i) > 21 * DIA), plays).slice(0, 15), dado('olv')).slice(0, 8); if (olv.length > 2) x += bloque('Hace tiempo que no suenan', tira(olv.map(fichaCancion).join(''), 'chica'));
   const nue = orden(LIB.items, i => i.added).slice(0, 4), nr = nue.map(it => ({ it })); x += bloque('Recién añadidas', trackTable(nr, { play: i => play(orden(LIB.items, i => i.added).slice(0, 100).map(qFromItem), i, 'Recién añadidas') }).html, { ir: 'all' });
-  setTimeout(() => { novedades(); descubre(); }, 1500);
+  setTimeout(() => { novedades(); descubre(); Semanal.haz(); }, 1500);
   return { html: x, bind: v => { bindCards(v); tineBandas(v); tineLomos(v); el('hUnoM', e => songMenu(e, { it: top[0] }, {})); el('hUno', () => { toque(); play(top.map(qFromItem), 0, 'Tus más escuchadas'); }); el('hDj', e => { e.stopPropagation(); DJ.empieza(); }); } };
 };
 /** Una lista para ahora mismo: la que sueles poner a esta hora o una que tienes olvidada */
@@ -216,7 +216,55 @@ async function nuevasMix(m) {
   if (out.length) { g = surco.ls.get('mixnuevas', null) || {}; if (g.dia !== hoy) g = { dia: hoy, m: {} }; g.m[m.n] = out; surco.ls.set('mixnuevas', g); }
   return out;
 }
+// ============================================================ Descubrimiento semanal: treinta que no has oído, nuevas cada lunes
+const Semanal = {
+  N: 30, va: null, NO: /\b(live|en vivo|en directo|directo|remix|rmx|mix|karaoke|instrumental|acoustic|acustic[oa]|demo|sped up|slowed|version|edit|cover|mash ?up|tribute|intro|interlude|skit)\b/,
+  lunes() { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7); return d; },
+  id() { const d = this.lunes(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); },
+  get g() { const g = surco.ls.get('semanal', null) || {}; return g.de === (surco.yo()?.id || '') ? g : {}; },
+  /** Las de esta semana, o [] si aún no están */
+  ya() { const g = this.g; return g.sem === this.id() ? g.s : []; },
+  hay() { return artistas().length >= 3 && (this.ya().length > 0 || navigator.onLine !== false); },
+  arte() { const p = Arte.num('semanal' + this.id()); return { pal: p % 12, fig: [0, 3, 7, 9, 1, 6][(p >>> 8) % 6] }; },
+  tile() { return `<span class="cv">${Arte.svg('semanal' + this.id(), this.arte())}</span>`; },
+  ficha() { const p = Arte.PAL[this.arte().pal], s = this.ya(); return `<button class="ficha" data-mix="semanal" aria-label="Descubrimiento semanal"><span class="papel" style="background:${p[0]};color:${p[1]}">${this.tile()}<b class="semT">Descubrimiento semanal</b></span><small class="dos">${s.length || 30} canciones que no has oído</small></button>`; },
+  haz() { return this.va = this.va || this.busca().catch(() => []).finally(() => { this.va = null; }); },
+  async busca() {
+    const g = this.g, sem = this.id(); if (g.sem === sem && g.s.length >= 10) return g.s; if (artistas().length < 3 || navigator.onLine === false) return [];
+    // la misma semana sale lo mismo en todos tus aparatos
+    let x = Arte.num(sem + (surco.yo()?.id || '')); const az = () => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return x / 4294967296; };
+    const as = artistas(), mios = new Set(as.map(a => a.k)), hoy = this.lunes().getTime(), peso = a => a.its.reduce((s, i) => s + plays(i) * Math.pow(0.5, Math.max(0, hoy - ultima(i)) / (45 * DIA)), 0) * 3 + Math.sqrt(a.its.length);
+    const oidas = new Set([...LIB.items.map(Oidas.k), ...Oidas.v, ...(g.antes || []), ...(g.s || []).map(Oidas.k)]), titulos = new Set(LIB.items.map(i => norm(i.song)));
+    // de quién se parte: ocho de los que más pones últimamente, distintos cada semana
+    const sems = orden(as, peso).slice(0, 24).map((a, i) => [a, Math.pow(az(), 1 / (24 - i))]).sort((p, q) => q[1] - p[1]).slice(0, 8).map(p => p[0]);
+    const cada = async (l, f, n = 4) => { const o = Array(l.length); let k = 0; await Promise.all(Array.from({ length: n }, async () => { while (k < l.length) { const i = k++; try { o[i] = await f(l[i], i); } catch { o[i] = null; } } })); return o; };
+    const ids = await cada(sems, a => Similar.artistId(a.n, a.its[0]?.song || '')), rel = await cada(ids, id => id ? dz(`artist/${id}/related?limit=20`) : null);
+    // quién se parece a varios de los tuyos va por delante
+    const cand = new Map(); rel.forEach((r, i) => (r?.data || []).forEach((a, j) => { const k = norm(a.name); if (mios.has(k) || ids.includes(a.id)) return; const e = cand.get(a.id) || { id: a.id, n: a.name, v: 0, por: sems[i].n }; e.v += 1 - j / 30; cand.set(a.id, e); }));
+    const nuevos = orden([...cand.values()], a => a.v * (0.6 + az() * 0.8)).slice(0, this.N + 12);
+    const vale = s => s.song && !this.NO.test(norm(String(s.song).replace(/^[^([]*/, ''))) && !oidas.has(Oidas.k(s)) && !titulos.has(norm(s.song)) && s.secs > 75 && s.secs < 600;
+    const una = (l, hasta) => { const v = l.filter(vale).slice(0, hasta); return v[Math.floor(az() * v.length)]; }, tops = async (l, n) => (await cada(l, id => id ? dz(`artist/${id}/top?limit=${n}`) : null)).map(r => (r?.data || []).map(dzSong));
+    const out = [], mete = s => { if (!s || out.some(o => norm(o.artist) === norm(s.artist) || norm(o.song) === norm(s.song))) return; out.push(s); };
+    // unas pocas son de artistas que ya te gustan, pero que nunca has puesto
+    const suyas = (await tops(ids, 40)).map(l => una(l.filter((_, i) => i > 1), 12)).filter(Boolean).slice(0, 6), deNuevos = await tops(nuevos.map(a => a.id), 10);
+    deNuevos.forEach((l, i) => { const s = una(l.filter(s => norm(s.artist) === norm(nuevos[i].n)), 4); if (s) s.por = nuevos[i].por; if (out.length < this.N - suyas.length) mete(s); });
+    suyas.forEach((s, i) => { if (s) { const n = out.length; mete(s); if (out.length > n) out.splice(Math.min(n, 4 + i * 5), 0, out.pop()); } });
+    if (out.length < 10) return out;
+    surco.ls.set('semanal', { de: surco.yo()?.id || '', sem, s: out, antes: [...(g.antes || []), ...(g.s || []).map(Oidas.k)].slice(-300) });
+    if (router.cur.page === 'home' || (router.cur.page === 'mix' && router.cur.arg === 'semanal')) router.render(true);
+    return out;
+  },
+  pagina() {
+    const l = this.ya(), rows = l.map(s => { const y = mia(s); return y ? { it: y } : { s }; }), nom = 'Descubrimiento semanal', src = 'mix:semanal', qs = () => rows.map(qDe), p = Arte.PAL[this.arte().pal];
+    if (!l.length) this.haz().then(o => { if (o.length < 10 && router.cur.page === 'mix' && router.cur.arg === 'semanal') { const e = $('#semE'); if (e) e.textContent = navigator.onLine === false ? 'Sin conexión. Prueba luego.' : 'Aún no te conozco lo suficiente. Guarda y escucha unas cuantas canciones y vuelve.'; } });
+    const guarda = () => ask('Guardar como lista', nom + ' del ' + this.lunes().toLocaleDateString('es-ES', { day: 'numeric', month: 'long' }), async x => { const n = await surco.listCreate(x); for (const r of rows) r.it ? await surco.listAdd(n, [r.it.id]) : surco.cloudAdd(r.s, n); await reload(); router.go('list', n); }, { si: 'Guardar' });
+    return { campo: true, tinte: Promise.resolve(tinteContra(p)), der: l.length ? `<button class="ib" id="aMas" aria-label="Más opciones">${ic('more')}</button>` : '', html: `${partida({ t: nom, pal: p, art: this.tile(), datos: l.length ? `${l.length} canciones que no has oído, por lo que sueles poner. Cambia cada lunes.` : 'Cambia cada lunes.', acc: l.length ? mandos([['aSave', 'guardar', 'Guardar como lista']]) : '' })}${l.length ? trackTable(rows, { play: i => play(qs(), i, nom, src) }).html : '<p class="apagado" id="semE" style="padding:28px 20px">Buscando canciones para ti…</p>'}`,
+      bind: v => { bindCards(v); if (!l.length) return; bindMandos(qs, nom, src); el('aSave', guarda);
+        el('aMas', e => menu(e, [{ label: 'Guardar como lista', icon: 'guardar', run: guarda }, { label: 'Añadir a la cola', icon: 'cola', run: () => { addCola(qs()); toast('Añadido a la cola'); } }, { label: 'Enviar a un amigo', icon: 'avion', run: () => eligeAmigo(a => mandaSueltas(a, nom, rows.map(r => r.it || r.s))) }], { cv: this.tile(), t: nom, s: nc(rows.length) })); } };
+  },
+};
 Pages.mix = n => {
+  if (n === 'semanal') return Semanal.pagina();
   const m = mixes()[n]; if (!m) return { html: vacio('mix', 'Este mix ya ha cambiado', 'Cada día salen mixes nuevos en Inicio.') };
   const g = surco.ls.get('mixnuevas', null) || {}, nue = (g.dia === new Date().toDateString() && g.m[n]) || [], rows = [], its = m.its.map(i => BY.get(i.id)).filter(Boolean);
   for (let i = 0; i < Math.max(its.length, nue.length); i++) { if (its[i]) rows.push({ it: its[i] }); if (nue[i]) { const ya = mia(nue[i]); rows.push(ya ? { it: ya } : { s: nue[i], nueva: true }); } }

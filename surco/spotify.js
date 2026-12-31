@@ -94,7 +94,7 @@ Pages.spotifyTodo = () => {
       el('eT', () => { esp.on = new Set(on.size === n ? [] : r.listas.keys()); router.render(true); }); el('eN', () => { esp = null; router.render(); });
       el('eS', async () => {
         toast('Guardando…'); await sleep(60);
-        try { const o = aSurco(r, { listas: r.listas.filter((l, i) => esp.on.has(i)), gusta: esp.gusta, esc: esp.esc }), x = surco.dataImport(o, 'spotify'); esp = null; for (const k of ['novedades', 'descubre', 'mixnuevas']) surco.ls.set(k, null); mixes.k = null; await reload();
+        try { const o = aSurco(r, { listas: r.listas.filter((l, i) => esp.on.has(i)), gusta: esp.gusta, esc: esp.esc }), x = surco.dataImport(o, 'spotify'); esp = null; for (const k of ['novedades', 'descubre', 'mixnuevas', 'semanal']) surco.ls.set(k, null); mixes.k = null; await reload();
           cuenta('Ya está todo en Surco', `${x.lists} ${x.lists === 1 ? 'lista' : 'listas'} y ${nc(x.added)} ${x.added === 1 ? 'nueva' : 'nuevas'}. Los mixes, las novedades y las recomendaciones ya parten de lo que escuchas. Las portadas van saliendo poco a poco.`, 'Ir a Inicio', () => router.go('home'));
         } catch (e) { toast(e.message); } });
     } };

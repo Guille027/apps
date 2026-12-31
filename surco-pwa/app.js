@@ -17,6 +17,11 @@ function repinta() { const a = document.activeElement; if (router.cur && DE_BIB.
 const listOf = name => LIB.lists.find(l => l.name === name);
 const isFav = id => (listOf('Favoritas')?.ids || []).includes(id);
 const itemsOf = ids => ids.map(i => BY.get(i)).filter(Boolean);
+/** Lo que has puesto aunque no lo tengas guardado: así el descubrimiento de la semana no repite */
+const Oidas = {
+  l: null, get v() { return this.l = this.l || surco.ls.get('oidas', []); }, k: s => norm(Lyrics.cleanArtist(s.artist) || s.artist) + '|' + norm(sinCola(s.song)),
+  pon(s) { const k = this.k(s), v = this.v, i = v.indexOf(k); if (i >= 0) v.splice(i, 1); v.push(k); if (v.length > 4000) v.splice(0, v.length - 4000); surco.ls.set('oidas', v); },
+};
 const mia = s => LIB.items.find(x => norm(x.song) === norm(s.song) && Lyrics.same(x.artist, s.artist));
 
 // ---------- portadas que faltan o ya no cargan: se buscan poco a poco en varios sitios
@@ -492,7 +497,7 @@ audio.addEventListener('timeupdate', () => {
   if (cargando && !audio.paused && !callado() && audio.readyState > 2) setPlayIcon();
   if (P.source === 'dj') { if (P.tramo) sigueTramo(); entraTramo(); } else if (P.tramo) sigueTramo(); updateTime(); DJ.subtitula();
   const q = P.cur;
-  if (q && !q.voz && !P.logged && P.puesta === q.key && audio.currentTime - (marcaYa()?.t || 0) > 30) { P.logged = true; surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now();  }
+  if (q && !q.voz && !P.logged && P.puesta === q.key && audio.currentTime - (marcaYa()?.t || 0) > 30) { P.logged = true; Oidas.pon(q); surco.playLog(idDe(q) || q.key, Date.now() - Esc.cuando < 20 * 60000 ? Esc.antes : null); Esc.antes = idDe(q); Esc.cuando = Date.now();  }
   if (P.cur && !Lista.key && (!Lista.haciendo || Date.now() - Lista.desde > 60000) && Math.floor(audio.currentTime) % 6 === 5) warmNext();
 });
 audio.addEventListener('error', async () => {

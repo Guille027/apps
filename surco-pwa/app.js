@@ -844,7 +844,7 @@ function cierraTodo() { cierraHoja(); closeModal(); cierraLado(); openNow(false)
 
 // ============================================================ navegación
 const RAICES = ['home', 'search', 'library', 'amigos'];
-const PESTANA = { searchQ: 'search', reconoce: 'search', dzlist: 'search', como: 'search', descubrir: 'search', list: 'library', loose: 'library', all: 'library', descargadas: 'library', carpeta: 'library', mia: 'library', editar: 'library', spotify: 'library', spotifyTodo: 'library', amigo: 'amigos', chat: 'amigos', listaDe: 'amigos', fusion: 'amigos' };
+const PESTANA = { searchQ: 'search', reconoce: 'search', genero: 'search', dzlist: 'search', como: 'search', descubrir: 'search', list: 'library', loose: 'library', all: 'library', descargadas: 'library', carpeta: 'library', mia: 'library', editar: 'library', spotify: 'library', spotifyTodo: 'library', amigo: 'amigos', chat: 'amigos', listaDe: 'amigos', fusion: 'amigos' };
 const Pages = {};
 const router = {
   stack: [], idx: -1, cur: null, quieta: false, tinte: null,
@@ -967,14 +967,26 @@ Pages.searchQ = async (q, token) => {
   if ($('#q').value.trim() !== q) $('#q').value = q; $('#qx').classList.toggle('hidden', !q); $('#qOye').classList.toggle('hidden', !!q);
   if (!q) { verDe = 0; return recientesBusqueda(); }
   const enc = encodeURIComponent(q), nq = norm(q), mios = enMiMusica(q), listas = LIB.lists.filter(l => norm(l.name).includes(nq)), yt = surco.ytSearch(q);
+  // ¿es un género? Entonces manda el género, y lo que se llame así va debajo. Se espera un poco por si se sigue escribiendo
+  let gx = navigator.onLine && Genero.entiende(q), gr = null; const gp = gx && sleep(300).then(() => token === router.token ? Genero.trae(gx) : null).catch(() => null);
   const [tr, ar, al] = await Promise.all([dz(`search?limit=40&q=${enc}`), dz(`search/artist?limit=20&q=${enc}`), dz(`search/album?limit=30&q=${enc}`)]);
   if (token !== router.token) return null;
   const songs = (tr?.data || []).map(dzSong), artists = ar?.data || [], albums = (al?.data || []).filter(a => a.record_type !== 'single' || norm(a.title) !== norm(songs[0]?.song || ''));
   const { g: top, p: puntos } = await elMejor(q, nq, songs, artists, albums); if (token !== router.token) return null;
   const topA = top?.t === 'ar' ? top.x : null, otrosA = artists.filter(a => a !== topA).sort((x, y) => (puntos.get(y) || 0) - (puntos.get(x) || 0)), discos = sinRepes(albums, nq).filter(a => !(top?.t === 'al' && norm(sinCola(a.title)) === norm(sinCola(top.x.title)) && a.artist?.id === top.x.artist?.id)); let ys = null;
-  const filaA = a => `<button class="fila red" data-ar="${esc(a.name)}">${cover(a.picture_medium, a.name)}<span class="txt"><b>${esc(a.name)}</b><small>${gente(a.nb_fan || 0)} fans</small></span></button>`, filaD = a => `<button class="fila" data-al="${a.id}">${cover(a.cover_medium, a.title)}<span class="txt"><b>${esc(a.title)}</b><small>${a.record_type === 'album' ? '' : 'Sencillo, '}${esc(a.artist?.name || '')}</small></span></button>`;
+  const filaA = a => `<button class="fila red" data-ar="${esc(a.name)}">${cover(a.picture_medium, a.name)}<span class="txt"><b>${esc(a.name)}</b>${a.nb_fan ? `<small>${gente(a.nb_fan)} fans</small>` : ''}</span></button>`, filaD = a => `<button class="fila" data-al="${a.id}">${cover(a.cover_medium, a.title)}<span class="txt"><b>${esc(a.title)}</b><small>${!a.record_type || a.record_type === 'album' ? '' : 'Sencillo, '}${esc(a.artist?.name || '')}</small></span></button>`;
+  /** La búsqueda de un género */
+  const deGenero = () => {
+    const toca = i => play(gr.songs.map(s => qFromSong(s)), i, gx.nom, 'gen:' + gx.k), filas = n => trackTable(gr.songs.slice(0, n).map(s => { const y = mia(s); return y ? { it: y } : { s }; }), { play: toca }).html;
+    if (gr && verDe === 1) return filas(100); if (gr && verDe === 2) return gr.albums.map(filaD).join(''); if (gr && verDe === 3) return gr.artists.map(filaA).join('');
+    const famoso = topA && norm(topA.name) === nq && topA.nb_fan > 3e5 ? filaA(topA) : '';   // si además hay un artista muy conocido que se llama así
+    let h = famoso + `<button class="fila mejor" data-genero="1">${cartelDe(gx.nom)}<span class="txt"><b class="rotulo">${esc(gx.nom)}</b><small>${gr ? 'Género, ' + nc(gr.songs.length) : 'Buscando lo más conocido…'}</small></span>${gr ? ic('right') : ''}</button>` + (listas.length ? bloque('En tu biblioteca', listas.slice(0, 2).map(filaLista).join('')) : '');
+    if (gr) h += bloque('Canciones', filas(6), { b: '<button data-ver="1">Ver todas</button>' }) + (gr.albums.length ? bloque('Discos', tira(gr.albums.slice(0, 12).map(a => fichaAlbum({ ...a, title: sinCola(a.title) }, a.artist.name)).join('')), { b: '<button data-ver="2">Ver todos</button>' }) : '') + (gr.artists.length ? bloque('Artistas', tira(gr.artists.slice(0, 12).map(a => fichaArtista(a.name, a.picture_medium)).join(''), 'chica'), { b: '<button data-ver="3">Ver todos</button>' }) : '');
+    const rows = (mios.length ? mios.slice(0, 2).map(it => ({ it })) : []).concat(songs.filter(s => !mia(s)).slice(0, mios.length ? 2 : 4).map(s => ({ s })));
+    return h + (gr && rows.length ? bloque('Con ese nombre', trackTable(rows, { play: i => playRadio(rows[i].s || rows[i].it) }).html) : '');
+  };
   const monta = () => {
-    ttN = 100; let h = `<div class="filtros">${['Todo', 'Canciones', 'Discos', 'Artistas'].map((t, i) => `<button data-ver="${i}" class="${verDe === i ? 'on' : ''}" aria-pressed="${verDe === i}">${t}</button>`).join('')}</div>`; const sin = h.length;
+    ttN = 100; let h = `<div class="filtros">${['Todo', 'Canciones', 'Discos', 'Artistas'].map((t, i) => `<button data-ver="${i}" class="${verDe === i ? 'on' : ''}" aria-pressed="${verDe === i}">${t}</button>`).join('')}</div>`; if (gx) return h + deGenero(); const sin = h.length;
     const deYt = n => { const r = (ys || []).slice(0, n).map(v => ({ s: { song: v.song, artist: v.artist, cover: v.thumb, video: v.id, secs: v.secs } })); return r.length ? bloque('Más versiones', trackTable(r, { play: i => playRadio(r[i].s) }).html, { sub: 'Directos, remezclas y lo que no está en los discos' }) : ''; };
     const mio = (n, m) => { const rows = mios.slice(0, n).map(it => ({ it })); return rows.length || (m && listas.length) ? bloque('En tu biblioteca', (m ? listas.slice(0, 2).map(filaLista).join('') : '') + (rows.length ? trackTable(rows, { play: i => play(mios.map(qFromItem), i, 'Tu biblioteca') }).html : ''), mios.length > n ? { b: '<button data-mias="1">Ver todas</button>' } : {}) : ''; };
     if (verDe === 3) h += [...(topA ? [topA] : []), ...otrosA].map(filaA).join('');
@@ -991,8 +1003,9 @@ Pages.searchQ = async (q, token) => {
     }
     return h.length > sin ? h : h + (navigator.onLine ? vacio(q, 'Nada con ese nombre', 'Prueba con otras palabras o con el nombre del artista.') : vacio('sinred', 'Sin internet', 'Puedes buscar en lo que ya tienes guardado.'));
   };
-  const enlaza = v => { bindCards(v); const o = v.onclick; v.onclick = e => { const b = e.target.closest('[data-ver]'); if (e.target.closest('[data-mias]')) { busca = { n: 'mia', t: q }; return router.go('mia'); } if (e.target.closest('[data-topso]')) { toque(); return playRadio(top.x); } if (!b) return o(e); toque(); verDe = +b.dataset.ver; router.pinta({ html: monta(), bind: enlaza }, true); v.scrollTop = 0; }; };
-  yt.then(r => { if (r && r.length) { ys = r; if (token === router.token) router.pinta({ html: monta(), bind: enlaza }, true); } });
+  const enlaza = v => { bindCards(v); const o = v.onclick; v.onclick = e => { const b = e.target.closest('[data-ver]'); if (e.target.closest('[data-mias]')) { busca = { n: 'mia', t: q }; return router.go('mia'); } if (e.target.closest('[data-genero]')) { toque(); return gr && router.go('genero', gx.nom); } if (e.target.closest('[data-topso]')) { toque(); return playRadio(top.x); } if (!b) return o(e); toque(); verDe = +b.dataset.ver; router.pinta({ html: monta(), bind: enlaza }, true); v.scrollTop = 0; }; };
+  gp && gp.then(r => { if (token !== router.token) return; if (r && r.songs.length > 9) gr = r; else gx = null; router.pinta({ html: monta(), bind: enlaza }, true); });
+  yt.then(r => { if (gx) { ys = r; return; } if (r && r.length) { ys = r; if (token === router.token) router.pinta({ html: monta(), bind: enlaza }, true); } });
   return { html: monta(), bind: enlaza };
 };
 

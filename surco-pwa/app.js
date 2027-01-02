@@ -435,7 +435,7 @@ async function insiste() {
   for (let n = 0; Date.now() - t0 < 20 * 60000; n++) { await sleep(Math.min(15000, 3000 + n * 2000)); if (P.loadingKey !== k || P.cur !== q) return; if (await surco.listo() || await surco.conecta() && await surco.listo()) { if (P.loadingKey === k) load(true); return; } }
   if (P.loadingKey === k) para();
 }
-function para() { P.loadingKey = null; clearInterval(vigila.t); audio.pause(); setPlayIcon(); updateTime(); renderQueue(); }
+function para() { P.loadingKey = null; P.radioWaiting = false; nota(''); clearInterval(vigila.t); audio.pause(); setPlayIcon(); updateTime(); renderQueue(); }
 
 const siguiente = () => P.repeat === 2 ? null : P.queue[P.order[P.pos + 1]] || (P.repeat === 1 ? P.queue[P.order[0]] : null);
 async function warmNext() {
@@ -492,7 +492,7 @@ function next(auto) {
   if (auto && P.repeat === 2) { audio.currentTime = marcaYa()?.limpio || 0; audio.play(); return; }
   if (auto) adelanta();
   if (P.pos + 1 < P.order.length) { P.pos++; load(true); }
-  else if (P.radio && P.repeat !== 1) { P.radioWaiting = true; if (document.hidden) Espera.pon(); radioTopUp(); }
+  else if (P.radio && P.repeat !== 1) { P.radioWaiting = Date.now(); P.puesta = null; P.sigue = 0; if (document.hidden) Espera.pon(); setPlayIcon('loading'); nota('Buscando otra parecida…'); radioTopUp(); }   // ya no hay canción puesta: el silencio de espera no se enseña como si lo fuera
   else if (P.repeat === 1 || !auto) { P.pos = 0; load(true); }
   else para();
   renderQueue();
@@ -508,7 +508,7 @@ function toggle() {
   if (audio.paused) audio.play().catch(() => {}); else audio.pause();
 }
 function seek(t) { if (!isFinite(t) || (P.jam && P.jam.salta(t))) return; const m = marcaYa(); audio.currentTime = m ? Math.max(m.t, Math.min(m.sale, m.t + t - m.off)) : t; updateTime(); }
-const duracion = () => P.cur && P.puesta === P.cur.key && !(P.jam && !P.jam.oye) && isFinite(audio.duration) && audio.duration > 0 ? durAudio() : P.cur?.secs || 0;
+const duracion = () => P.cur && P.puesta === P.cur.key && !callado() && !(P.jam && !P.jam.oye) && isFinite(audio.duration) && audio.duration > 0 ? durAudio() : P.cur?.secs || 0;
 
 audio.addEventListener('play', () => { if (!callado()) setPlayIcon(); });
 audio.addEventListener('pause', () => { if (!callado()) setPlayIcon(); });
@@ -611,7 +611,7 @@ function marcaSuena() {
 let arrastra = false;
 function updateTime() {
   if (arrastra || Disco.cogida) return;
-  const q = P.cur, puesta = q && P.puesta === q.key, d = duracion(), mudo = P.jam && !P.jam.oye, t = mudo ? Math.max(0, P.jam.donde())  : puesta ? tAhora() : P.sigue || 0, f = d > 0 ? Math.min(1, t / d) : 0;
+  const q = P.cur, puesta = q && P.puesta === q.key && !callado(), d = duracion(), mudo = P.jam && !P.jam.oye, t = mudo ? Math.max(0, P.jam.donde())  : puesta ? tAhora() : P.sigue || 0, f = d > 0 ? Math.min(1, t / d) : 0;
   $('#tNow').textContent = fmt(t); $('#tDur').textContent = d ? '-' + fmt(Math.max(0, d - t)) : '';
   $('#nowN').textContent = P.nota; $('#anillo')?.style.setProperty('--f', f.toFixed(4));
   $('#seek .fl').style.transform = `scaleX(${f.toFixed(4)})`; $('#seek .kn').style.left = (f * 100).toFixed(2) + '%';
@@ -637,17 +637,21 @@ document.addEventListener('keydown', e => {
 async function radioTopUp() {
   if (!P.radio || P.radioBusy || P.jam || P.pos < P.order.length - 2) return;   // con dos por delante, para que nunca pille a medias
   const q = P.queue[P.order[P.order.length - 1]] || P.cur; if (!q) return; const otra = () => { clearTimeout(P.radioT); P.radioT = setTimeout(radioTopUp, 6000); };
-  P.radioBusy = true;
+  P.radioBusy = true; const cola = P.queue;
   try {
     P.radioSeen.add(norm(q.song));
-    if (!P.radioPool.length) P.radioPool = await Similar.radio(await Similar.artistId(q.artist, q.song), 50);
-    let ok = P.radioPool.filter(s => !P.radioSeen.has(norm(s.song)));
-    if (!ok.length) { P.radioPool = await Similar.radio(await Similar.artistId(q.artist, q.song), 50); ok = P.radioPool.filter(s => !P.radioSeen.has(norm(s.song))); }
+    const nuevas = l => l.filter(s => !P.radioSeen.has(norm(s.song))); let ok = nuevas(P.radioPool);
+    if (!ok.length) {
+      // de artistas muy pequeños no hay parecidos: se tira de lo que sonó antes en la cola, luego de los que más pones y, si no, de tu música
+      const vistos = new Set(), semillas = [q, ...P.order.slice(0, -1).reverse().map(i => P.queue[i]).filter(x => !x.voz).slice(0, 12), ...barajar(artistas(true).slice(0, 15), Math.random).map(a => ({ artist: a.n, song: a.its[0]?.song || '' }))].filter(x => { const k = norm(Lyrics.cleanArtist(x.artist)); return !vistos.has(k) && vistos.add(k); }).slice(0, 7);
+      for (const x of semillas) { P.radioPool = await Similar.radio(await Similar.artistId(x.artist, x.song), 50).catch(() => []); if (P.queue !== cola || !P.radio) return void setTimeout(radioTopUp, 50); if ((ok = nuevas(P.radioPool)).length) break; }
+      if (!ok.length) ok = P.radioPool = nuevas(barajar(fondo(), Math.random).map(i => i.oida ? i : { ...i, secs: i.secs || i.dur || 0 }));
+    }
     const s = ok.slice(0, 12)[Math.floor(Math.random() * Math.min(12, ok.length))];
-    if (!s) return otra();
+    if (!s) { if (P.radioWaiting && Date.now() - P.radioWaiting > 60000) return para(); return otra(); }
     P.radioPool = P.radioPool.filter(x => x !== s);
     P.radioSeen.add(norm(s.song));
-    P.queue.push(qFromSong(s)); P.order.push(P.queue.length - 1);
+    P.queue.push(s.id && BY.has(s.id) ? qFromItem(BY.get(s.id)) : qFromSong(s)); P.order.push(P.queue.length - 1);
     renderQueue();
     if (P.radioWaiting) { P.radioWaiting = false; P.pos++; load(true); }
     else warmNext();

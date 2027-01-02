@@ -2,7 +2,10 @@
 name: Vigia de Surco
 on:
   schedule:
-    - cron: '3-59/10 * * * *'
+    - cron: '*/10 * * * *'
+  push:
+    branches: [main]
+    paths: ['.github/vigia/**', '.github/workflows/vigia-surco.yml']
   workflow_dispatch:
     inputs:
       prueba:

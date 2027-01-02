@@ -1,0 +1,25 @@
+# Mira desde fuera si el servidor de Surco contesta y avisa en el canal de Telegram cuando se para y cuando vuelve.
+name: Vigia de Surco
+on:
+  schedule:
+    - cron: '3-59/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      prueba:
+        description: 'Mandar un aviso de prueba al canal'
+        type: boolean
+        default: true
+permissions:
+  contents: write
+concurrency: vigia-surco
+jobs:
+  mira:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - run: node .github/vigia/vigia.js
+        env:
+          TELEGRAM: ${{ secrets.TELEGRAM }}
+          GITHUB_TOKEN: ${{ github.token }}
+          PRUEBA: ${{ inputs.prueba }}

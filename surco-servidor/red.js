@@ -37,9 +37,9 @@ async function publicar(cfg) {
 }
 
 function tunel(cfg, puerto, avisa) {
-  let hijo = null, parado = false, falla = 0;
+  let hijo = null, parado = false, falla = 0, turno = null;
   const abre = () => {
-    if (parado) return;
+    turno = null; if (parado) return;
     const desde = Date.now();
     hijo = spawn('cloudflared', ['tunnel', '--no-autoupdate', '--protocol', 'http2', '--url', 'http://127.0.0.1:' + puerto], { stdio: ['ignore', 'ignore', 'pipe'] });
     hijo.stderr.on('data', d => {
@@ -51,11 +51,11 @@ function tunel(cfg, puerto, avisa) {
       red.tunel = null; if (parado) return;
       falla = Date.now() - desde > 600000 ? 0 : falla + 1;
       const s = Math.min(60, 2 * 2 ** Math.min(5, falla));
-      log(`El túnel se ha cortado; se reabre en ${s} s`); setTimeout(abre, s * 1000);
+      log(`El túnel se ha cortado; se reabre en ${s} s`); turno = setTimeout(abre, s * 1000);
     });
   };
   abre();
-  return { reabrir: () => hijo && hijo.kill(), parar: () => { parado = true; hijo && hijo.kill(); } };
+  return { reabrir: () => hijo && hijo.kill(), ya: () => { if (turno) { clearTimeout(turno); falla = 0; abre(); } }, parar: () => { parado = true; hijo && hijo.kill(); } };
 }
 
 const corre = (cmd, a, opt) => new Promise((res, rej) => execFile(cmd, a, { timeout: 15 * 60000, maxBuffer: 1e7, ...opt }, (e, o, er) => e ? rej(Object.assign(e, { salida: String(o) + er })) : res(o)));

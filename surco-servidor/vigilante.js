@@ -29,11 +29,23 @@ setInterval(pub, 5 * 60000);
 
 // el túnel puede quedarse colgado sin cerrarse: cada 3 min se comprueba y, si falla dos veces, se reabre
 let mal = 0;
-setInterval(async () => {
+const mira = async () => {
   if (!tun || !red.tunel) return;
   try { const r = await fetch(red.tunel + '/api/hola', { signal: AbortSignal.timeout(20000) }); mal = r.ok ? 0 : mal + 1; } catch { mal++; }
   if (mal >= 2) { mal = 0; log('El túnel no responde: se abre otro'); tun.reabrir(); }
-}, 3 * 60000);
+};
+setInterval(mira, 3 * 60000);
+
+// Android puede dormir el móvil entero aunque se le pida que no (pasa de noche): los relojes se paran y se va la red. Se nota porque el tiempo salta.
+// Al despertar se vuelve a pedir que no se duerma y se recupera la conexión al momento, sin esperar turno
+const despierto = () => { if (process.platform === 'android') try { require('child_process').spawn('termux-wake-lock', { stdio: 'ignore' }).on('error', () => {}); } catch {} };
+setInterval(despierto, 15 * 60000);
+const TIC = +process.env.SURCO_TIC || 20000; let tic = Date.now();
+setInterval(async () => {
+  const s = Date.now() - tic - TIC; tic = Date.now(); if (s < 4 * TIC) return;
+  log(`El móvil se ha dormido ${Math.max(1, Math.round(s / 60000))} min`); despierto(); if (!tun) return; tun.ya();
+  for (let i = 0; i < 2; i++) { const t = red.tunel; await new Promise(r => setTimeout(r, 5000)); if (red.tunel === t) await mira(); } pub();
+}, TIC);
 
 async function diario() {
   await cert();

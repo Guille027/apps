@@ -14,6 +14,7 @@ module.exports = async version => {
   return tapa(['Surco ' + version + ', Node ' + process.version, `${modelo || os.type()} ${android ? 'Android ' + android : process.platform}, ${os.cpus().length || '?'} núcleos`,
     `Encendido hace ${Math.round(process.uptime() / 60)} min. Memoria libre ${Math.round(os.freemem() / 1e6)} de ${Math.round(os.totalmem() / 1e6)} MB. Retraso ${retraso} ms`, 'Disco: ' + esp.split('\n').pop().replace(/\s+/g, ' '),
     `En las últimas 24 h: ${cuenta(/servidor se ha parado/)} paradas del servidor, ${cuenta(/túnel se ha cortado/)} cortes del túnel, ${cuenta(/túnel no responde/)} túneles colgados, ${cuenta(/hay otro servidor/)} avisos de otro servidor`,
+    (n => `El móvil se ha dormido ${n.length} veces` + (n.length ? `, ${n.reduce((a, b) => a + b, 0)} min en total (mira los ajustes de batería)` : ''))(ls.map(l => +(/se ha dormido (\d+) min/.exec(l) || [])[1]).filter(Boolean)),
     `Certificado: ${fs.existsSync(path.join(DIR, 'cert', 'cadena.pem')) ? 'sí' : 'no'}. Voz: ${fs.existsSync(path.join(DIR, 'voz2', 'lista')) ? 'nueva' : fs.existsSync(path.join(DIR, 'voz', 'lista')) ? 'antigua' : 'NO ESTÁ'}`, ...red,
     '--- programas', ...ps.split('\n').filter(l => /node|cloudflared|ffmpeg|yt-dlp|python/.test(l)).slice(0, 14).map(l => l.trim().slice(0, 110)), '--- últimas líneas', ...log.trim().split('\n').slice(-45)].join('\n'));
 };

@@ -64,5 +64,6 @@ const O = {
   surco restaurar ARCHIVO      recuperar una copia
   surco actualizar`); return;
   }
-  try { await O[orden](...a); } catch (e) { console.error('Error: ' + e.message); process.exitCode = 1; }
+  const vivo = setInterval(() => {}, 1000);   // que no se cierre callado a mitad de una espera
+  try { await O[orden](...a); } catch (e) { console.error('Error: ' + e.message); process.exitCode = 1; } clearInterval(vivo);
 })();

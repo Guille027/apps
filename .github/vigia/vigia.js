@@ -20,7 +20,14 @@ async function escribe(e, sha) { const r = await fetch(FICHA, { method: 'PUT', h
 
 const tg = async (m, b) => { const j = await pide(`${TG}/bot${E.TELEGRAM.trim()}/${m}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }); if (!j.ok) throw new Error('Telegram: ' + j.description); return j.result; };
 /** El canal donde han hecho administrador al bot: así no hay que buscar su número */
-async function canal() { for (const u of (await tg('getUpdates')).reverse()) { const c = (u.my_chat_member && u.my_chat_member.new_chat_member.status === 'administrator' && u.my_chat_member.chat) || (u.channel_post && u.channel_post.chat); if (c && c.type === 'channel') return c.id; } return null; }
+let visto = null;
+async function canal() {
+  const us = (await tg('getUpdates')).reverse(); visto = [...new Set(us.map(u => { const k = Object.keys(u).find(x => x !== 'update_id'), c = (u[k] || {}).chat || {}; return `${k}:${c.type}${u.my_chat_member ? ':' + u.my_chat_member.new_chat_member.status : ''}`; }))].slice(0, 6);   // solo de qué tipo es, para saber qué falta
+  for (const tipos of [['channel'], ['group', 'supergroup']]) for (const u of us) {
+    const m = u.my_chat_member, c = m ? (m.new_chat_member.status === 'administrator' || (m.new_chat_member.status === 'member' && m.chat.type !== 'channel')) && m.chat : (u.channel_post || u.message || {}).chat; if (c && tipos.includes(c.type)) return c.id;
+  }
+  return null;
+}
 
 const hora = t => new Date(t).toLocaleTimeString('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit' });
 const rato = ms => { const m = Math.max(1, Math.round(ms / 60000)), h = Math.floor(m / 60); return h ? `${h} h${m % 60 ? ` ${m % 60} min` : ''}` : `${m} min`; };
@@ -28,7 +35,7 @@ const rato = ms => { const m = Math.max(1, Math.round(ms / 60000)), h = Math.flo
 (async () => {
   let va = false; for (let i = 0; i < 4 && !(va = await contesta()); i++) if (i < 3) await espera(PAUSA);   // un corte de un momento no cuenta
   const { sha, e } = await lee(), antes = JSON.stringify(e), ahora = Date.now(), textos = [];
-  if (E.TELEGRAM && !e.canal) { e.canal = await canal(); if (e.canal) textos.push(`✅ Avisos de Surco activados. Ahora mismo el servidor ${va ? 'funciona' : 'no contesta'}.`); else console.log('Falta hacer administrador de un canal al bot'); }
+  if (E.TELEGRAM && !e.canal) { e.canal = await canal(); if (e.canal) delete e.visto; else e.visto = visto; if (e.canal) textos.push(`✅ Avisos de Surco activados. Ahora mismo el servidor ${va ? 'funciona' : 'no contesta'}.`); else console.log('Falta hacer administrador de un canal al bot'); }
   if (!va && !e.caido) { e.caido = ahora; textos.push(`🔴 Surco no contesta (visto a las ${hora(ahora)}).\n\nLo normal es que el Oppo se haya dormido o esté sin WiFi: desbloquéalo y mira si vuelve. Si no, abre Termux y escribe:\nsurco encender`); }
   if (va && e.caido) { textos.push(`🟢 Surco ya funciona otra vez. Ha estado parado unos ${rato(ahora - e.caido)}.`); e.caido = null; }
   if (E.PRUEBA === 'true' && !textos.length) textos.push(`🔔 Prueba. El servidor de Surco ${va ? 'funciona' : 'no contesta'}.`);

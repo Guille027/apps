@@ -618,7 +618,14 @@ function updateTime() {
   Disco.estado({ on: mudo ? P.jam.s.suena : !audio.paused && !cargando, f, hay: !!q });
 }
 
-if ('mediaSession' in navigator) for (const [a, f] of [['play', () => { if (P.cur && P.puesta !== P.cur.key) load(true); else if (P.jam) toggle(); else audio.play().catch(() => {}); }], ['pause', () => P.jam ? toggle() : callado() ? para() : audio.pause()], ['nexttrack', () => next(false)], ['previoustrack', prev], ['seekto', d => seek(d.seekTime)]]) { try { navigator.mediaSession.setActionHandler(a, f); } catch {} }
+/** Los botones de la pantalla bloqueada, los cascos y el coche. El iPhone a veces los olvida (se quedan en gris) cuando la música lleva un rato parada o cambia de dueño: se vuelven a dar de alta en cada canción */
+const MANDOS = [['play', () => { if (P.cur && P.puesta !== P.cur.key) load(true); else if (P.jam) toggle(); else audio.play().catch(() => {}); }], ['pause', () => P.jam ? toggle() : callado() ? para() : audio.pause()], ['nexttrack', () => next(false)], ['previoustrack', prev], ['seekto', d => seek(d.seekTime)]];
+const ponMandos = (ms = MANDOS) => { if ('mediaSession' in navigator) for (const [a, f] of ms) { try { navigator.mediaSession.setActionHandler(a, f); } catch {} } };
+/** Quitar y poner: si solo se repite lo mismo, iOS cree que no ha cambiado nada */
+const refrescaMandos = () => { if (!('mediaSession' in navigator) || audio.paused) return; const ms = MANDOS.filter(m => /track$/.test(m[0])); ponMandos(ms.map(m => [m[0], null])); setTimeout(() => ponMandos(), 40); };
+let mandosT = 0; ponMandos();
+audio.addEventListener('playing', () => { ponMandos(); clearTimeout(mandosT); mandosT = setTimeout(refrescaMandos, 1500); });
+document.addEventListener('visibilitychange', () => { ponMandos(); if (!document.hidden) setTimeout(refrescaMandos, 300); });
 document.addEventListener('keydown', e => {
   if (e.target.closest('input, textarea')) return;
   if (e.code === 'Space') { e.preventDefault(); toggle(); }

@@ -6,7 +6,7 @@ const mide = async (n, u, o) => { const t = Date.now(); try { const r = await fe
 module.exports = async version => {
   let log = ''; try { log = fs.readFileSync(path.join(DIR, 'registro.txt'), 'utf8').slice(-400000); } catch {}
   let cfg = {}; try { cfg = JSON.parse(fs.readFileSync(path.join(DIR, 'config.json'), 'utf8')); } catch {}
-  const tapa = t => { for (const x of [cfg.token]) if (x) t = t.replaceAll(x, '***'); return t.replace(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g, m => '(túnel ' + m.slice(8, 13) + '…)'); };
+  const tapa = t => { for (const x of [cfg.token, cfg.latido]) if (x) t = t.replaceAll(x, '***'); return t.replace(/https:\/\/[a-z0-9-]+\.trycloudflare\.com/g, m => '(túnel ' + m.slice(8, 13) + '…)'); };
   const dia = Date.now() - 864e5, ls = log.split('\n').filter(l => { const t = Date.parse((/^\d{4}-\d\d-\d\dT[\d:.]+Z?/.exec(l) || [''])[0].replace(/Z?$/, 'Z')); return !t || t > dia; }), cuenta = r => ls.filter(l => r.test(l)).length;
   const a = Date.now(); await new Promise(r => setTimeout(r, 200)); const retraso = Date.now() - a - 200;
   const [esp, android, modelo, ps, ...red] = await Promise.all([manda('df', ['-h', DIR]), manda('getprop', ['ro.build.version.release']), manda('getprop', ['ro.product.model']), manda('ps', ['-A', '-o', 'pcpu,rss,args']),
@@ -16,5 +16,5 @@ module.exports = async version => {
     `En las últimas 24 h: ${cuenta(/servidor se ha parado/)} paradas del servidor, ${cuenta(/túnel se ha cortado/)} cortes del túnel, ${cuenta(/túnel no responde/)} túneles colgados, ${cuenta(/hay otro servidor/)} avisos de otro servidor`,
     (n => `El móvil se ha dormido ${n.length} veces` + (n.length ? `, ${n.reduce((a, b) => a + b, 0)} min en total (mira los ajustes de batería)` : ''))(ls.map(l => +(/se ha dormido (\d+) min/.exec(l) || [])[1]).filter(Boolean)),
     `Certificado: ${fs.existsSync(path.join(DIR, 'cert', 'cadena.pem')) ? 'sí' : 'no'}. Voz: ${fs.existsSync(path.join(DIR, 'voz2', 'lista')) ? 'nueva' : fs.existsSync(path.join(DIR, 'voz', 'lista')) ? 'antigua' : 'NO ESTÁ'}`, ...red,
-    '--- programas', ...ps.split('\n').filter(l => /node|cloudflared|ffmpeg|yt-dlp|python/.test(l)).slice(0, 14).map(l => l.trim().slice(0, 110)), '--- últimas líneas', ...log.trim().split('\n').slice(-45)].join('\n'));
+    'Avisos si se para: ' + (cfg.latido ? 'sí' : 'no'), '--- programas', ...ps.split('\n').filter(l => /node|cloudflared|ffmpeg|yt-dlp|python/.test(l)).slice(0, 14).map(l => l.trim().slice(0, 110)), '--- últimas líneas', ...log.trim().split('\n').slice(-45)].join('\n'));
 };

@@ -28,10 +28,10 @@ pub(); setTimeout(cert, 6 * 60000);   // el certificado ocupa un par de minutos 
 setInterval(pub, 5 * 60000);
 
 // el túnel puede quedarse colgado sin cerrarse: cada 3 min se comprueba y, si falla dos veces, se reabre
-let mal = 0;
+let mal = 0, fuera = 0;   // «fuera»: la última vez que se entró bien desde internet
 const mira = async () => {
   if (!tun || !red.tunel) return;
-  try { const r = await fetch(red.tunel + '/api/hola', { signal: AbortSignal.timeout(20000) }); mal = r.ok ? 0 : mal + 1; } catch { mal++; }
+  try { const r = await fetch(red.tunel + '/api/hola', { signal: AbortSignal.timeout(20000) }); mal = r.ok ? 0 : mal + 1; if (r.ok) fuera = Date.now(); } catch { mal++; }
   if (mal >= 2) { mal = 0; log('El túnel no responde: se abre otro'); tun.reabrir(); }
 };
 setInterval(mira, 3 * 60000);
@@ -46,6 +46,9 @@ setInterval(async () => {
   log(`El móvil se ha dormido ${Math.max(1, Math.round(s / 60000))} min`); despierto(); if (!tun) return; tun.ya();
   for (let i = 0; i < 2; i++) { const t = red.tunel; await new Promise(r => setTimeout(r, 5000)); if (red.tunel === t) await mira(); } pub();
 }, TIC);
+
+// latido: mientras se pueda entrar desde fuera se avisa a un vigilante de internet; cuando deja de llegarle, es él quien manda el aviso (este móvil, dormido o sin red, no podría)
+if (cfg.latido) { setTimeout(mira, 45000); setInterval(() => { if (Date.now() - fuera < 7 * 60000) fetch(cfg.latido, { signal: AbortSignal.timeout(15000) }).catch(() => {}); }, 60000); }
 
 async function diario() {
   await cert();

@@ -43,6 +43,11 @@ const O = {
     console.log('Dominio guardado: ' + nombre + '.duckdns.org');
     if (pid()) await O.reiniciar();
   },
+  async avisos(u) {
+    if (u === 'quitar') u = ''; else if (!/^https:\/\/hc-ping\.com\/[\w-]+(\/[\w-]+)?$/.test(u || '')) throw new Error('Uso: surco avisos DIRECCIÓN   (la que te da healthchecks.io, empieza por https://hc-ping.com/)   o: surco avisos quitar');
+    if (u) { let r; try { r = await fetch(u, { signal: AbortSignal.timeout(15000) }); } catch { throw new Error('No he podido llegar a healthchecks.io. Prueba otra vez.'); } if (!r.ok) throw new Error('healthchecks.io no reconoce esa dirección. Cópiala otra vez.'); }
+    const c = cfg(); c.latido = u || undefined; fs.writeFileSync(CFG, JSON.stringify(c, null, 2), { mode: 0o600 }); console.log(u ? 'Avisos puestos.' : 'Avisos quitados.'); if (pid()) await O.reiniciar();
+  },
   async invitar(x) { const admin = x === 'admin'; const o = await local('POST', '/api/admin/invitar', { usos: admin ? 1 : +x || 1, admin }); console.log(`Código de invitación${admin ? ' de ADMINISTRADOR' : ''}: ${o.codigo}   (vale 14 días)`); },
   async clave(u, nueva) { if (!u || !nueva) throw new Error('Uso: surco clave USUARIO CONTRASEÑA_NUEVA'); await local('POST', '/api/admin/clave', { id: u, nueva }); console.log('Contraseña cambiada.'); },
   async borrar(u) { await local('POST', '/api/admin/borrar', { id: u }); console.log('Cuenta borrada.'); },
@@ -61,6 +66,7 @@ const O = {
   surco clave USUARIO NUEVA    si alguien olvida su contraseña
   surco borrar USUARIO
   surco dominio NOMBRE CLAVE   tu dominio de duckdns.org
+  surco avisos DIRECCIÓN       que te avisen si se para (healthchecks.io)
   surco restaurar ARCHIVO      recuperar una copia
   surco actualizar`); return;
   }
